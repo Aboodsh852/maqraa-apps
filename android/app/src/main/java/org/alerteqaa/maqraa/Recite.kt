@@ -1,0 +1,58 @@
+package org.alerteqaa.maqraa
+
+import android.content.ComponentName
+import android.content.Context
+import android.net.Uri
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.MoreExecutors
+
+/** Verses in the voice of a master reciter (human recordings, EveryAyah), one after another. It goes on with the screen off. */
+class ReciteService : MediaSessionService() {
+    private var session: MediaSession? = null
+    override fun onCreate() { super.onCreate(); session = MediaSession.Builder(this, ExoPlayer.Builder(this).setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), true).setHandleAudioBecomingNoisy(true).build()).build() }
+    override fun onGetSession(info: MediaSession.ControllerInfo) = session
+    override fun onTaskRemoved(i: android.content.Intent?) { session?.player?.stop(); stopSelf() }
+    override fun onDestroy() { session?.run { player.release(); release() }; session = null; super.onDestroy() }
+}
+object Recite {
+    val VOICES = listOf("Husary_128kbps" to "الحصري", "Minshawy_Murattal_128kbps" to "المنشاوي", "Alafasy_128kbps" to "العفاسي")
+    var key by mutableStateOf(""); var playing by mutableStateOf(false); var at by mutableIntStateOf(0); var size by mutableIntStateOf(0)
+    var voice by mutableIntStateOf(0); var loop by mutableStateOf(false); var label by mutableStateOf("")
+    private var app: Context? = null; private var c: MediaController? = null; private var last: Pair<Span, Int>? = null
+    fun start(x: Context) { app = x.applicationContext; voice = Api.plain.getInt("voice", 0); loop = Api.plain.getBoolean("loop", false) }
+    private fun pad(n: Int) = "%03d".format(java.util.Locale.ROOT, n)
+    private fun items(x: Span): List<MediaItem> { val out = ArrayList<MediaItem>()
+        fun add(file: String, title: String) { out += MediaItem.Builder().setUri(Uri.parse("https://everyayah.com/data/${VOICES[voice].first}/$file.mp3")).setMediaId(title).setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(VOICES[voice].second).setAlbumTitle("مقرأة الارتقاء").build()).build() }
+        for (i in x.from.index..minOf(x.to.index, x.from.index + 400)) { val r = refAt(i); if (r.a == 1 && r.s != 1 && r.s != 9) add("001001", "البسملة"); add(pad(r.s) + pad(r.a), "${SURAHS[r.s - 1]}، الآية ${ar(r.a)}") }; return out }
+    private fun with(act: (MediaController) -> Unit) { c?.let { return act(it) }; val a = app ?: return
+        val f = MediaController.Builder(a, SessionToken(a, ComponentName(a, ReciteService::class.java))).buildAsync()
+        f.addListener({ runCatching { f.get() }.onSuccess { p -> c = p; p.addListener(object : Player.Listener { override fun onIsPlayingChanged(on: Boolean) { playing = on }; override fun onMediaItemTransition(m: MediaItem?, r: Int) { at = p.currentMediaItemIndex; label = m?.mediaId ?: "" }; override fun onPlaybackStateChanged(s: Int) { if (s == Player.STATE_ENDED) stop() }; override fun onPlayerError(e: PlaybackException) { App.tell("تعذّر الصوت. تحقّق من الشبكة.", true); stop() } }); act(p) } }, MoreExecutors.directExecutor()) }
+    fun play(x: Span, k: String, times: Int = 1) { if (key == k) { toggle(); return }; last = x to times; key = k; at = 0
+        val l = if (times > 1) List(times) { items(x).last() } else items(x); size = l.size; with { it.setMediaItems(l); it.repeatMode = if (loop && times == 1) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF; it.prepare(); it.play() } }
+    fun toggle() = with { if (it.isPlaying) it.pause() else it.play() }
+    fun stop() { key = ""; playing = false; label = ""; c?.run { stop(); clearMediaItems() } }
+    fun setVoice(i: Int) { voice = i; Api.plain.edit().putInt("voice", i).apply(); val k = key; val l = last; if (k.isNotEmpty() && l != null) { key = ""; play(l.first, k, l.second) } }
+    fun setLoop(on: Boolean) { loop = on; Api.plain.edit().putBoolean("loop", on).apply(); c?.repeatMode = if (on) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF }
+}
+@Composable fun Listen(x: Span, key: String, label: String = "اسمعه") {
+    var open by remember { mutableStateOf(false) }; val mine = Recite.key == key
+    Row { Chip(if (mine) Recite.label.ifEmpty { "لحظة…" } else label, mine, if (mine && Recite.playing) "pause" else if (mine) "play" else "sound") { Recite.play(x, key) }; if (mine) Round("more", "القارئ والتكرار", fill = androidx.compose.ui.graphics.Color.Transparent) { open = true } }
+    if (open) Sheet("الصوت", close = { open = false }) { Tiles(Recite.VOICES.mapIndexed { i, v -> i to v.second }, 3, { it == Recite.voice }) { Recite.setVoice(it) }; Toggle("أعد المقطع كلّما انتهى", on = Recite.loop) { Recite.setLoop(it) }; Btn("أوقفه", Look.Soft, "stop") { Recite.stop(); open = false } }
+}

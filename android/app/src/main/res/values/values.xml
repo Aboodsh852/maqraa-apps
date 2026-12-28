@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">المقرأة</string>
+    <color name="purple">#4a3e97</color>
+    <color name="ground">#f6f5fb</color>
+    <style name="Theme.Maqraa" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:colorAccent">@color/purple</item>
+    </style>
+    <style name="Theme.Maqraa.Start" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/purple</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.Maqraa</item>
+    </style>
+</resources>

@@ -1,0 +1,35 @@
+# iOS kit contract (every file codes against exactly these names; Kit.swift, Mushaf.swift, Live.swift supply them)
+Colours (global lets): Purple Green Wash Tint Tint2 Ground Hair ; fills: PurpleFill GreenFill DeepFill HeroFill (LinearGradient)
+enum TS { case display, headlineM, headline, title, medium, small, large, body, caption, label, tiny }   // sizes 30b 25b 22b 19b 16sb 14sb 16 15 13 15sb 12sb, Plex, relativeTo Dynamic Type
+Txt(_ t: String, _ style: TS = .body, _ color: Color? = nil, center: Bool = false, lines: Int? = nil)
+Icon(_ name: String, _ size: CGFloat = 22, _ tint: Color = Purple, weight: CGFloat = 1.8)
+enum Look { case main, go, soft, light, line }
+Btn(_ text: String, _ look: Look = .main, icon: String = "", wide: Bool = true, small: Bool = false, on: Bool = true, act: @escaping () -> Void)
+LinkBtn(_ text: String, _ icon: String = "", _ color: Color = Green, on: Bool = true, act:)      Round(_ icon: String, _ about: String, on: Bool = true, fill: Color = .white, size: CGFloat = 44, act:)
+Chip(_ text: String, _ on: Bool = false, icon: String = "", act:)      Pill(_ text: String, _ fill: Color = Tint, _ color: Color = Purple, icon: String = "")
+Rate(_ r: Int)   Ava(_ name: String, _ f: Bool = false, _ size: CGFloat = 46)   Ico(_ icon: String, _ green: Bool = false, _ size: CGFloat = 44)
+Card(pad: CGFloat = 18) { }   Hero { }   Deep { } (white text inside: Txt inherits foregroundStyle when color is nil)
+Head(_ title: String, _ sub: String = "", _ icon: String = "", _ green: Bool = false) { trailing }  and without trailing closure
+Line(_ title: String, _ sub: String = "", _ icon: String = "", _ green: Bool = false, ava: String = "", f: Bool = false, act: (() -> Void)? = nil) { trailing }  and without trailing closure (shows a chevron when act != nil)
+Sep()   Rows(_ list: [J], key: String = "id") { (J) in row }   Note(_ t: String)   Warn(_ t: String, _ icon: String = "")   Nothing(_ icon: String, _ title: String, _ sub: String = "")
+Meter(_ v: Double, green: Bool = true)   Wrap { } (flow layout)   Side { } (horizontal scroll)   Seg(_ list: [(X, String)], _ value: X, pick: @escaping (X) -> Void)   Tiles(_ list: [(X, String)], _ cols: Int, on: @escaping (X) -> Bool, pick: @escaping (X) -> Void)  (X: Hashable)
+Switch(_ title: String, _ sub: String = "", on: Bool, enabled: Bool = true, set: @escaping (Bool) -> Void)   Check(_ title: String, _ sub: String = "", on: Bool, set:)
+Field(_ label: String, _ text: Binding<String>, max: Int = 200, lines: Int = 1, type: UIKeyboardType = .default, ltr: Bool = false, secure: Bool = false)
+Pick(_ label: String, _ list: [(X, String)], _ value: X, pick: @escaping (X) -> Void)  (native menu / navigation picker)
+SheetBox(_ title: String, _ sub: String = "") { content }  // used INSIDE .sheet { }; scrolls, detents, drag indicator, own close button via dismiss; RTL
+DateField(_ label: String, _ at: Int?, pick: @escaping (Int) -> Void) // midnight of Amman in ms      TimeField(_ minute: Int, pick: @escaping (Int) -> Void)
+Load(_ url: String, every: Double = 0) { (d: J) in }   // kept copy at once, then fresh; spinner, or error with «أعد المحاولة»; every in seconds; reload on foreground
+Page(_ urls: String...) { }   // ScrollView + VStack spacing 14, padding 14, .refreshable loads the urls
+extension View { func ask(_ a: Binding<Asking?>) -> some View }   struct Asking: Identifiable { title, text, yes: String; act: () -> Void }  // confirmation, init(_ title, _ text, _ yes, act)
+share(_ text: String)   copyText(_ t: String)   whatsapp(_ phone: String, _ text: String = "")
+Mushaf.swift: struct Word: Hashable, Identifiable { g: String; s, a, w: Int; text: String; end: Bool; page: Int }  actor/enum Quran { static func page(_ n) async throws -> QPage; words(_ x: Span) async throws -> [Word]; word(s,a,w) async throws -> Word?; static func plain(_ s: String) -> String }
+ WordAt(_ s: Int, _ a: Int, _ w: Int, _ size: CGFloat = 34)  Glyph(_ w: Word, _ size: CGFloat, hidden: Bool = false)  Glyphs(_ words: [Word], _ size: CGFloat = 28, center: Bool = false, hidden: Set<Int> = [], tap: ((Word) -> Void)? = nil)
+ Passage(_ x: Span, _ size: CGFloat = 28, tap: ((Word) -> Void)? = nil)  Leaf(_ n: Int, max: CGFloat = 40, notes: [J] = [], span: Span? = nil, point: Ref3? = nil, onNotes: (([J]) -> Void)? = nil, tap: ((Word) -> Void)? = nil)   struct Ref3: Hashable { s, a, w: Int }
+ TwinLink(_ x: Span, chip: Bool = false)  MapGrid(_ turns: [J], _ wird: Span?, open: @escaping (Int) -> Void)  MushafScreen(student: String = "")
+ @Observable class Recite { static let shared; key, label: String; playing, loop: Bool; at: Int; func play(_ x: Span, _ key: String, times: Int = 1); toggle(); stop() }   Listen(_ x: Span, _ key: String, _ label: String = "اسمعه")
+Room.swift: RoomScreen(id: String)  SpanPick(_ v: Span, set: @escaping (Span) -> Void)  OpeningWords(_ r: Ref)  Gate(_ title: String, _ sub: String = "", back: (() -> Void)? = nil) { }
+Common.swift: LoginScreen() ActivateScreen(token:) JoinScreen() VerifyScreen(ref:) FollowScreen(token:) GoalView(_ j: J) TurnCard(_ t: J) Details(_ d: J) Skills(_ l: [J]) WeekDots(_ l: [J]) Came(_ l: [J], _ title: String = "الحضور") Sum([(String, String)], deep: Bool = false) Greeting() Agenda(_ l: [Meet], sub: (Meet) -> String, name: ((Meet) -> String)? = nil, f: Bool = false, pick: (Meet) -> Void) DayStrip(week: Binding<Int>, at: Binding<Int>, has: (Int) -> Bool) DatesPick(_ l: [Int], _ v: Int?, set: (Int?) -> Void) TimesPick(_ free: [Time], _ v: [Time], any: Bool = false, set: ([Time]) -> Void) LessonSheet(to: [(String, String)], span: Span?, saved: () -> Void = {}) LessonCard(_ l: J, listen: Bool, remove: (() -> Void)? = nil) KnownSheet(halaqa: String = "", saved: () -> Void = {}) struct Prefs { days = 127, part = "any", week = 2; body: [String: Any?] } PrefsPick(_ v: Prefs, set:) WHO NoticesScreen() MeScreen() MonthScreen(path: String) MonthPaper(_ d: J) CertScreen(id:) IjazahScreen(id:) FindSheet() Tools(_ l: [(String, String, String)], badge: (String) -> Int = { _ in 0 }) BellAsk()
+Student.swift: StudentToday TimesScreen TurnsScreen TrainScreen ReviewScreen PracticeScreen WordsScreen QuizScreen NotebookScreen   (no arguments; read Store.shared.home through Load)
+Sheikh.swift: SheikhToday SheikhCalendar StudentsScreen StudentScreen(id:) PlanScreen HoursScreen IsnadScreen QuestionsScreen LogScreen LessonsScreen AnnounceScreen ; let SHEIKH_TOOLS   Admin.swift: AdminToday RequestsScreen AdminCalendar PeopleScreen PersonScreen(id:) ReportScreen AutomationScreen ; let ADMIN_TOOLS
+Notify.swift: enum Notify { static func clear(); allowed() async -> Bool; ask() async -> Bool; show(...); look() async }  enum Remind { static var lead: Int; plan(home: J, role: String) }  enum Push { static func on(); off() async; send(token: String) async }
+Rules: SwiftUI iOS 17, Swift 5 mode; never a file-scope name twice; split long bodies into small computed views or structs (the compiler gives up on long expressions); mark model classes @MainActor; Arabic words exactly as in the Android files; only the two logo colours.

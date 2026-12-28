@@ -1,0 +1,5 @@
+-keepattributes *Annotation*,Signature
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-keep class org.webrtc.** { *; }
+-dontwarn org.webrtc.**
