@@ -182,7 +182,8 @@ class Live(private val c: Context, private val id: String, expected: String) {
         val up = all.filter { it.type == "remote-inbound-rtp" && it.members["kind"] == "audio" }; val bad = up.any { it.num("fractionLost") > .1 || it.num("roundTripTime") > .9 } || (d[0] + d[1] > 30 && d[1] / (d[0] + d[1]) > .1) || (d[3] > 48_000 && d[2] / d[3] > .12)
         run = if (bad) max(1, run + 1) else min(-1, run - 1); if (if (weak) run > -3 else run < 2) return; if (weak != bad) { weak = bad; send("t" to "net", "bad" to bad) } }
     private fun bill() { toldAt = System.currentTimeMillis(); val b = owed.toLong(); if (b <= 0 || status != "in") return; owed = 0.0; send("t" to "use", "b" to b) }
-    private suspend fun levels() { val all = stats()?.statsMap?.values ?: return; fun at(slot: String) = all.filter { it.type == "inbound-rtp" && it.members["mid"] == chairs[slot]?.mid }.maxOfOrNull { it.num("audioLevel") }?.toFloat() ?: 0f; fun up(x: Float) = min(1f, x * 3.2f)
+    private suspend fun levels() { val all = stats()?.statsMap?.values ?: return; fun at(slot: String) = all.filter { it.type == "inbound-rtp" && it.members["mid"] == chairs[slot]?.mid }.maxOfOrNull { it.num("audioLevel") }?.toFloat() ?: 0f
+    fun up(x: Float) = min(1f, x * 3.2f)
         hostLevel = up(at("host")); readerLevel = up(at("reader")); myLevel = if (mic == "on" && !muted) up(all.filter { it.type == "media-source" && it.members["kind"] == "audio" }.maxOfOrNull { it.num("audioLevel") }?.toFloat() ?: 0f) else 0f }
 
     // ───── Speaking ─────

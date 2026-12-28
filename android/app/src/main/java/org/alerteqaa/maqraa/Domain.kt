@@ -28,10 +28,10 @@ class J(private val v: Any?) {
     val orNull: J? get() = if (no) null else this
     override fun toString() = v?.toString() ?: ""
 }
-fun obj(vararg p: Pair<String, Any?>) = JSONObject().apply { p.forEach { (k, x) -> if (x != null) put(k, when (x) { is Span -> x.json(); is Ref -> x.json(); is List<*> -> JSONArray().also { a -> x.forEach { e -> a.put(when (e) { is Span -> e.json(); is Time -> obj("d" to e.d, "m" to e.m); else -> e }) } }; else -> x }) } }
+fun obj(vararg p: Pair<String, Any?>): JSONObject = JSONObject().apply { p.forEach { (k, x) -> if (x != null) put(k, when (x) { is Span -> x.json(); is Ref -> x.json(); is List<*> -> JSONArray().also { a -> x.forEach { e -> a.put(when (e) { is Span -> e.json(); is Time -> obj("d" to e.d, "m" to e.m); else -> e }) } }; else -> x }) } }
 
 // ───── The mushaf's places ─────
-data class Ref(val s: Int, val a: Int) { val code get() = s * 1000 + a; fun json() = obj("s" to s, "a" to a) }
+data class Ref(val s: Int, val a: Int) { val code get() = s * 1000 + a; fun json(): JSONObject = obj("s" to s, "a" to a) }
 data class Span(val from: Ref, val to: Ref) { fun json(): JSONObject = obj("from" to from, "to" to to) }
 val J.ref get() = Ref(this["s"].i, this["a"].i)
 val J.span: Span? get() = if (this["from"].no) null else Span(this["from"].ref, this["to"].ref)
@@ -136,7 +136,7 @@ fun dayMonth(at: Long) = date(at).let { "${ar(it.dayOfMonth)} ${MONTHS[it.monthV
 fun fullDate(at: Long) = "${dayMonth(at)} ${ar(date(at).year)}"
 fun monthYear(at: Long) = date(at).let { "${MONTHS[it.monthValue - 1]} ${ar(it.year)}" }
 fun hijri(at: Long, year: Boolean = false) = HijrahDate.from(date(at).toLocalDate()).let { "${ar(it.get(ChronoField.DAY_OF_MONTH))} ${HIJRI[it.get(ChronoField.MONTH_OF_YEAR) - 1]}${if (year) " ${ar(it.get(ChronoField.YEAR))}" else ""}" }
-fun day(at: Long, now: Long = System.currentTimeMillis()): String = when (val d = dayIndex(at) - dayIndex(now)) { 0L -> "اليوم"; 1L -> "غدًا"; -1L -> "أمس"; -2L -> "أوّل أمس"; in 2..6 -> DAYS[weekDay(at)]; else -> dayMonth(at) }
+fun day(at: Long, now: Long = System.currentTimeMillis()): String = when (val d = dayIndex(at) - dayIndex(now)) { 0L -> "اليوم"; 1L -> "غدًا"; -1L -> "أمس"; -2L -> "أوّل أمس"; in 2L..6L -> DAYS[weekDay(at)]; else -> dayMonth(at) }
 fun whenText(at: Long, now: Long = System.currentTimeMillis()) = "${day(at, now)} ${clock(at)}"
 fun until(at: Long, now: Long): String { val m = ((at - now) / MIN.toDouble()).roundToInt(); if (m <= 0) return "حان وقته"; if (m < 60) return "بعد " + count(m, "دقيقة", "دقيقتين", "دقائق", "دقيقة"); val h = (m / 60.0).roundToInt(); return if (h < 24) "بعد " + count(h, "ساعة", "ساعتين", "ساعات", "ساعة") else "" }
 fun stopwatch(ms: Long): String { val s = max(0, ms / 1000); return ar(if (s >= 3600) "%d:%02d:%02d".format(java.util.Locale.ROOT, s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(java.util.Locale.ROOT, s / 60, s % 60)) }

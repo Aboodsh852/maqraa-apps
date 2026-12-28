@@ -1,0 +1,33 @@
+# Every build happens here, never on the laptop. Errors, the try-out APK and the logs come back on the branch «results-ios».
+name: ios
+on:
+  push: { branches: [main, 'ci/**'], paths: ['ios/**', '.github/workflows/ios.yml'] }
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: "ios-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: ios
+        run: |
+          mkdir -p ../out; sudo xcode-select -s /Applications/Xcode_16.4.app; brew install xcodegen >/dev/null; xcodegen generate
+          xcodebuild build -project Maqraa.xcodeproj -scheme Maqraa -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > ../out/ios-full.txt 2>&1; code=$?
+          grep -E "error:|BUILD" ../out/ios-full.txt | sort -u | sed "s#$PWD/##" > ../out/ios.txt; tail -40 ../out/ios-full.txt; exit $code
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: { name: ios, path: out }
+  results:
+    needs: [ios]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out }
+      - env: { TOKEN: "${{ github.token }}" }
+        run: |
+          cd out && git init -q -b results-ios && git config user.name ci && git config user.email ci@users.noreply.github.com && git add -A
+          git commit -qm "${{ github.sha }} ios:${{ needs.ios.result }}"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" results-ios
