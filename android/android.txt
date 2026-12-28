@@ -1,0 +1,142 @@
+Downloading https://services.gradle.org/distributions/gradle-8.14.3-all.zip
+.....................10%.....................20%......................30%.....................40%......................50%.....................60%.....................70%......................80%.....................90%......................100%
+
+Welcome to Gradle 8.14.3!
+
+Here are the highlights of this release:
+ - Java 24 support
+ - GraalVM Native Image toolchain selection
+ - Enhancements to test reporting
+ - Build Authoring improvements
+
+For more details see https://docs.gradle.org/8.14.3/release-notes.html
+
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:checkKotlinGradlePluginConfigurationErrors
+> Task :app:generateDebugBuildConfig
+> Task :app:checkDebugAarMetadata
+> Task :app:processDebugNavigationResources
+> Task :app:generateDebugResValues
+> Task :app:compileDebugNavigationResources
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:mergeDebugResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:parseDebugLocalResources
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :app:javaPreCompileDebug
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets
+> Task :app:compressDebugAssets
+> Task :app:desugarDebugFileDependencies
+> Task :app:processDebugResources
+> Task :app:checkDebugDuplicateClasses
+> Task :app:compileDebugKotlin
+> Task :app:mergeExtDexDebug
+
+> Task :app:compileDebugKotlin FAILED
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Admin.kt:38:609 Unexpected tokens (use ';' to separate expressions on the same line)
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Admin.kt:65:425 Unexpected tokens (use ';' to separate expressions on the same line)
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Admin.kt:38:673 Suspend function 'post' should be called only from a coroutine or another suspend function
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Admin.kt:38:697 Unresolved reference: r
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Admin.kt:38:732 Unresolved reference: p
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Admin.kt:39:305 Unresolved reference: accept
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Admin.kt:42:157 Unresolved reference: accept
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Admin.kt:42:248 Unresolved reference: accept
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Admin.kt:43:240 Unresolved reference: accept
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Admin.kt:43:268 Unresolved reference: accept
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Admin.kt:47:626 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Admin.kt:53:912 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Admin.kt:60:889 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Admin.kt:65:431 @Composable invocations can only happen from the context of a @Composable function
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Common.kt:79:394 Unexpected tokens (use ';' to separate expressions on the same line)
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Common.kt:125:161 Unexpected tokens (use ';' to separate expressions on the same line)
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Common.kt:127:179 Unexpected tokens (use ';' to separate expressions on the same line)
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Common.kt:39:328 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Common.kt:61:172 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Common.kt:80:113 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Common.kt:81:168 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Common.kt:84:22 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Common.kt:88:307 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Common.kt:114:348 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Domain.kt:31:262 Type checking has run into a recursive problem. Easiest workaround: specify types of your declarations explicitly
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Domain.kt:34:86 Type checking has run into a recursive problem. Easiest workaround: specify types of your declarations explicitly
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Live.kt:185:242 Unexpected tokens (use ';' to separate expressions on the same line)
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Room.kt:66:312 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Room.kt:89:365 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Room.kt:113:513 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Room.kt:150:53 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:30:540 Unexpected tokens (use ';' to separate expressions on the same line)
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:30:631 Unexpected tokens (use ';' to separate expressions on the same line)
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:30:727 Unexpected tokens (use ';' to separate expressions on the same line)
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:69:364 Unexpected tokens (use ';' to separate expressions on the same line)
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:69:478 Unexpected tokens (use ';' to separate expressions on the same line)
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:76:352 Unexpected tokens (use ';' to separate expressions on the same line)
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:76:476 Unexpected tokens (use ';' to separate expressions on the same line)
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:30:546 Cannot infer a type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:30:551 @Composable invocations can only happen from the context of a @Composable function
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:30:635 Cannot infer a type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:30:640 @Composable invocations can only happen from the context of a @Composable function
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:40:150 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:47:489 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:68:182 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:70:77 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:73:72 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:91:271 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Sheikh.kt:97:258 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Student.kt:89:333 Unexpected tokens (use ';' to separate expressions on the same line)
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Student.kt:99:247 Unexpected tokens (use ';' to separate expressions on the same line)
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Student.kt:81:120 The API of this layout is experimental and is likely to change in the future.
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Student.kt:99:263 @Composable invocations can only happen from the context of a @Composable function
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Student.kt:99:447 @Composable invocations can only happen from the context of a @Composable function
+e: file:///home/runner/work/maqraa-apps/maqraa-apps/android/app/src/main/java/org/alerteqaa/maqraa/Student.kt:100:547 The API of this layout is experimental and is likely to change in the future.
+
+> Task :app:mergeLibDexDebug
+> Task :app:mergeDebugJniLibFolders
+> Task :app:mergeDebugNativeLibs
+> Task :app:validateSigningDebug
+> Task :app:writeDebugAppMetadata
+> Task :app:writeDebugSigningConfigVersions
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:packageDebugUnitTestForUnitTest
+
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so, libjingle_peerconnection_so.so. Run with --info option to learn more.
+
+> Task :app:processDebugUnitTestManifest
+> Task :app:generateDebugUnitTestConfig
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798491452863.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/maqraa-apps/maqraa-apps/android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileDebugKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 2m 32s
+36 actionable tasks: 36 executed
