@@ -538,6 +538,9 @@ private struct PathBody: View {
             facts
             if !days.isEmpty { Card { Head("ستّة أشهر", "كلّ مربّعٍ يوم، والأخضر الداكن يوم لقاء", "map", true); YearDots(days: Set(days), met: met, today: today) } }
             PathStations(l: stationsOf(turns: turns, days: days, run: run, came: came))
+            if let h = d["halaqat"].list.first(where: { !$0["goal"].no }) { Card { GoalView(h["goal"]) } }
+            MarksCard(l: d["marks"].list)
+            Came(d["meetings"].list, "حضورك")
             Btn("اصنع بطاقةً وشاركها", .soft, icon: "send") { card = true }
         }.sheet(isPresented: $card) { PathPicture(d: d, days: days, turns: turns) }
     }

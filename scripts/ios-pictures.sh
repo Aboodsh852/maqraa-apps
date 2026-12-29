@@ -10,9 +10,9 @@ shot() { # role screen name
   xcrun simctl spawn "$phone" launchctl list | grep -q $id && echo "$3 alive" >> ../out/launch.txt || echo "$3 CRASHED" >> ../out/launch.txt
 }
 xcrun simctl launch "$phone" $id > ../out/launch.txt 2>&1; sleep 25; xcrun simctl io "$phone" screenshot $out/0-door.png > /dev/null 2>&1
-shot 333333 /app first 40; for s in session recite khatma path mushaf times practice notices me; do shot 333333 /app/$s $s 11; done; shot 333333 /app today 11; shot 333333 /app/live/h_kygw35x5xy7gb6knx3 room-door 20
-shot 222222 /app today 22; for s in deck calendar students plan log; do shot 222222 /app/$s $s 11; done; SIMCTL_CHILD_MQ_ASK="انقل لقاء أنس إلى الغد الساعة ٧ مساءً" shot 222222 /app/students helper 16
-shot 111111 /app today 22; for s in deck requests calendar people report; do shot 111111 /app/$s $s 11; done
+shot 333333 /app first 40; for s in session recite khatma path mushaf times practice notices me more alerts; do shot 333333 /app/$s $s 11; done; shot 333333 /app today 11; shot 333333 /app/live/h_kygw35x5xy7gb6knx3 room-door 20
+shot 222222 /app today 22; for s in deck calendar students plan log hours more; do shot 222222 /app/$s $s 11; done; SIMCTL_CHILD_MQ_ASK="انقل لقاء أنس إلى الغد الساعة ٧ مساءً" shot 222222 /app/students helper 16
+shot 111111 /app today 22; for s in deck requests calendar people report automation more; do shot 111111 /app/$s $s 11; done
 SIMCTL_CHILD_MQ_SHADE=2 shot 333333 /app night 14; SIMCTL_CHILD_MQ_SHADE=2 shot 333333 /app/mushaf night-mushaf 14
 cp ~/Library/Logs/DiagnosticReports/Maqraa*.ips ../out/ 2>/dev/null; cat ../out/launch.txt; ls $out | wc -l
 ! grep -q CRASHED ../out/launch.txt

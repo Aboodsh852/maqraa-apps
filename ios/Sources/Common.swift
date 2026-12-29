@@ -399,7 +399,7 @@ struct BellAsk: View {
 struct NoticesScreen: View {
     private struct Group_: Identifiable { let id: String; var list: [J] }
     @State private var older: [J] = []; @State private var more: Bool?; @State private var fresh: Set<String> = []; @State private var w = Work()
-    var body: some View { Page("/notices") { BellAsk(); Load("/notices") { d in content(d).task(id: d["unread"].i) { await read(d) } } } }
+    var body: some View { Page("/notices") { BellAsk(); LinkBtn("ما الذي يصلني؟", "bell") { Store.shared.go("/app/alerts") }; Load("/notices") { d in content(d).task(id: d["unread"].i) { await read(d) } } } }
     private func read(_ d: J) async { let n = d["notices"].list.filter { !$0["read"].yes }; if n.isEmpty { return }; fresh.formUnion(n.map { $0["id"].s }); Notify.clear(); if (try? await Api.post("/notices/read")) != nil { await Store.shared.load("/notices") } }
     private func all(_ d: J) -> [J] { var seen = Set<String>(); return (d["notices"].list + older).filter { seen.insert($0["id"].s).inserted } }
     private func days(_ l: [J]) -> [Group_] { var out: [Group_] = []; for n in l { let k = day(n["at"].i); if out.last?.id == k { out[out.count - 1].list.append(n) } else { out.append(Group_(id: k, list: [n])) } }; return out }
@@ -416,21 +416,16 @@ struct NoticesScreen: View {
 private struct ShadeCard: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        Card { Head("المظهر", "الليليّ أرفق بالعين في الظلمة", scheme == .dark ? "moon" : "day", true); Seg([(0, "فاتح"), (2, "ليليّ"), (1, "مثل هاتفك")], Shade.shared.mode) { Shade.shared.mode = $0 } }
+        Card { Head("المظهر", "الليليّ أرفق بالعين في الظلمة", scheme == .dark ? "moon" : "day", true); Seg([(0, "فاتح"), (2, "ليليّ"), (1, "مثل هاتفك")], Shade.shared.mode) { Shade.shared.mode = $0 }; Sep(); Switch("الوضع الميسّر", Store.shared.me?.student == true ? "خطٌّ أكبر، وصفحةٌ أولى فيها لقاؤك ووِردك فقط" : "خطٌّ أكبر في كلّ الصفحات", on: Ease.shared.on, set: { Ease.shared.on = $0 }) }
     }
 }
 /// What the maqraa does outside its own window: the phone's calendar, the home screen, and a word every day.
 private struct AwayCard: View {
     @State private var dates = Dates.on
-    @State private var daily = Daily.minute("day")
-    private var student: Bool { Store.shared.me?.student == true }
-    private var daySub: String { daily >= 0 ? minutesClock(daily) : student ? "بوِردك ومراجعتك" : "بما ينتظرك" }
     var body: some View {
         Card {
             Switch("مواعيدك في تقويم هاتفك", "تُكتب فيه وحدها، وما نُقل أو أُلغي يتغيّر فيه", on: dates, set: calendar); Sep()
-            Line("ودجة الشاشة الرئيسية", "موعدك ووِردك أمامك بلا فتح التطبيق", "grid", true, act: { Store.shared.tell("اضغط مطوّلًا على الشاشة الرئيسية، ثم أضف أداةً، واختر المقرأة.") }); Sep()
-            Switch("ذكّرني كلّ يوم", daySub, on: daily >= 0, set: { $0 ? ring() : keep(-1) })
-            if daily >= 0 { TimeField(daily) { keep($0) } }
+            Line("ودجة الشاشة الرئيسية", "موعدك ووِردك أمامك بلا فتح التطبيق", "grid", true, act: { Store.shared.tell("اضغط مطوّلًا على الشاشة الرئيسية، ثم أضف أداةً، واختر المقرأة.") })
         }
     }
     private func calendar(_ yes: Bool) {
@@ -442,40 +437,25 @@ private struct AwayCard: View {
             s.tell("مواعيدك في تقويم هاتفك، وتتحدّث وحدها.")
         }
     }
-    /// Without leave to notify, nothing would ring: it is asked for here.
-    private func ring() { keep(1200); Task { if !(await Notify.allowed()) { _ = await Notify.ask() } } }
-    private func keep(_ m: Int) {
-        daily = m; let at: Int? = m < 0 ? nil : m
-        Daily.set("day", at, student ? "وِردك اليوم" : "المقرأة اليوم", student ? "دقائق قليلة تحفظ ما حفظت." : "نظرةٌ سريعة تكفي.", "/app")
-    }
 }
 struct MeScreen: View {
-    @State private var on = false; @State private var lead = Remind.lead; @State private var word = false; @State private var log = false; @State private var asking: Asking?; @State private var w = Work(); @Environment(\.openURL) private var openURL
+    @State private var on = false; @State private var many = false; @State private var word = false; @State private var log = false; @State private var asking: Asking?; @State private var w = Work(); @Environment(\.openURL) private var openURL
     private var me: Me? { Store.shared.me }
     var body: some View {
-        Page("/me/devices", "/push") { who; bell; ShadeCard(); if me?.admin == false { AwayCard() }; links; devices; Btn(g("سجّل الخروج", "سجّلي الخروج"), .line, icon: "exit", act: out); Txt("الإصدار \(ar(Api.version))", .caption, center: true).frame(maxWidth: .infinity) }
+        Page("/me/devices") { who; bell; ShadeCard(); if me?.admin == false { AwayCard() }; links; devices; Btn(g("سجّل الخروج", "سجّلي الخروج"), .line, icon: "exit", act: out); Txt("الإصدار \(ar(Api.version))", .caption, center: true).frame(maxWidth: .infinity) }
             .task { on = await Notify.allowed() }.ask($asking).sheet(isPresented: $word) { WordSheet() }.sheet(isPresented: $log) { AuditSheet() }
     }
     private func out() { asking = Asking("تسجيل الخروج؟", "يُمحى ما حُفظ من بياناتك على هذا الجهاز.", "اخرج") { Task { await Store.shared.goodbye() } } }
     private var role: String { me?.student == true ? g("طالب", "طالبة") : me?.sheikh == true ? g("شيخ", "شيخة") : g("مدير", "مديرة") }
     private var who: some View { Hero { HStack(spacing: 14) { Ava(me?.name ?? "", me?.f ?? false, 74); VStack(alignment: .leading) { Txt(me?.name ?? "", .headline); Txt(role); Txt("رقم الدخول \(ar(me?.code ?? ""))", .small) } } } }
-    private var bell: some View {
-        Card { Head("الإشعارات", on ? "تصل هاتفك ولو كان التطبيق مغلقًا" : "تجدها داخل المقرأة، ولا تصل هاتفك بعد", "bell", true)
-            if on { rung } else { Btn("فعّلها", .go, small: true, act: ring) } }
-    }
-    @ViewBuilder private var rung: some View { if me?.admin == false { leads }; doors; Txt("من العاشرة والنصف ليلًا إلى السادسة والنصف صباحًا لا يصلك إلا ما يخصّ لقاءً قريبًا.", .caption); Btn("جرّبها الآن", .soft, small: true, on: !w.busy) { w.run { try await Api.post("/push/try"); await Notify.look() } } }
-    private func ring() { Task { on = await Notify.ask(); if on { Push.on() } else if let u = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(u) } } }
-    @ViewBuilder private var leads: some View { Txt("ذكّرني قبل لقائي بـ", .small); Seg([(10, "١٠ د"), (15, "١٥ د"), (30, "٣٠ د"), (60, "ساعة")], lead, pick: setLead) }
-    private func setLead(_ n: Int) { lead = n; Remind.lead = n; if let d = Store.shared.data[Store.shared.home], let r = me?.role { Remind.plan(home: d, role: r) } }
-    private var kinds: [(String, String, String)] {
-        var l = [("halaqa", "اللقاءات ومواعيدها", "التذكير قبلها، وحين تُفتح، وما أُلغي أو نُقل")]; if me?.student == true { l.append(("wird", "الأوراد والمراجعة", "وِردك الجديد، وتقدير قراءتك")) }
-        l.append(("talk", "الأسئلة والرسائل", "الجواب والفوائد ورسائل الإدارة")); if me?.admin == true { l.append(("admin", "أمور الإدارة", "الطلبات، وما تأخّر، وموجز الصباح")) }; return l
-    }
-    private var doors: some View { Load("/push") { d in VStack(spacing: 0) { ForEach(kinds, id: \.0) { k in Switch(k.1, k.2, on: !muted(d).contains(k.0), enabled: !w.busy) { mute(muted(d), k.0, $0) } } } } }
-    private func muted(_ d: J) -> [String] { d["mute"].list.map { $0.s } }
-    private func mute(_ now: [String], _ k: String, _ v: Bool) { let next = v ? now.filter { $0 != k } : now + [k]; w.run { try await Api.post("/push/mute", ["kinds": next]); await Store.shared.load("/push") } }
+    private var bell: some View { Card(pad: 14) { Line("الإشعارات", on ? "تصل هاتفك. اختر ما يصلك ومتى" : "مغلقة على هاتفك، افتحها", "bell", true, act: { Store.shared.go("/app/alerts") }) } }
     private var links: some View { Card(pad: 14) { Line("تغيير كلمة المرور", "تخرج الأجهزة الأخرى معها", "key", act: { word = true }); Sep(); if me?.admin == true { Line("سجلّ الإدارة", "كلُّ ما غيّرته الإدارة، ومن غيّره", "list", act: { log = true }); Sep() }; Line("صفحة المقرأة", "التعريف بها والأسئلة", "spark", act: { openURL(URL(string: "https://maqraa.alerteqaa.org")!) }) } }
-    private var devices: some View { Card { Head("أجهزتك", "من أين دخلتَ إلى حسابك", "phone"); Load("/me/devices") { d in VStack(spacing: 8) { Rows(d["devices"].list, key: "seenAt") { x in Line(x["device"].s, x["here"].yes ? "هذا الجهاز" : day(x["seenAt"].i), "phone", x["here"].yes) }; if d["devices"].list.count > 1 { Btn("أخرج الأجهزة الأخرى", .soft, small: true, on: !w.busy, act: clear) } } } } }
+    private var devices: some View {
+        Card(pad: 14) { Load("/me/devices") { d in let l: [J] = d["devices"].list; VStack(spacing: 8) {
+            Line("أجهزتك", l.count > 1 ? "دخلتَ من " + count(l.count, "جهاز", "جهازين", "أجهزة", "جهازًا") : "هذا الجهاز وحده", "phone", act: { many.toggle() })
+            if many { Rows(l, key: "seenAt") { x in Line(x["device"].s, x["here"].yes ? "هذا الجهاز" : day(x["seenAt"].i), "phone", x["here"].yes) }; if l.count > 1 { Btn("أخرج الأجهزة الأخرى", .soft, small: true, on: !w.busy, act: clear) } }
+        } } }
+    }
     private func clear() { w.run("خرجت الأجهزة الأخرى.") { try await Api.post("/me/devices/clear"); await Store.shared.load("/me/devices") } }
 }
 private struct WordSheet: View {

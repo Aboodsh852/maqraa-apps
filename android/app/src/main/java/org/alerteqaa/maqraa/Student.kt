@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
         d["last"].orNull?.let { x -> if (x["note"].yes || x["rating"].yes) one { Card { Head(g("كلمة شيخك", "كلمة معلّمتك"), day(x["at"].n, now), "talk") { Rate(x["rating"].i) }; if (x["note"].yes) Note(x["note"].s) } } }
         if (!Ease.on) one { KhatmaCard() }; one { MoreLine() } }
     if (h != null) when (sheet) { "read" -> wird?.let { x -> Sheet(spanText(x), close = { sheet = "" }) { Listen(x, "wird"); Passage(x, 30f); Btn("قرأتُه", Look.Go, "check") { tick("wird:${h["id"].s}", true); sheet = "" } } }; "book" -> BookSheet(h, h["next"].n, q.load) { sheet = "" }; "owed" -> BookSheet(h, null, q.load) { sheet = "" } }
+}
 @Composable fun MarkTile(m: J, act: () -> Unit) = Column(Modifier.clip(RoundedCornerShape(17.dp)).background(Tint).clickable(onClick = act).padding(12.dp, 6.dp), horizontalAlignment = Alignment.CenterHorizontally) { WordAt(m["s"].i, m["a"].i, m["w"].i); Txt(markLabel(m["kind"].s), T.labelSmall) }
 @Composable fun MarkBody(m: J) { Box(Modifier.fillMaxWidth(), Alignment.Center) { WordAt(m["s"].i, m["a"].i, m["w"].i, 58f) }; mark(m["kind"].s)?.let { Note(it.about) }; Listen(one(m["s"].i, m["a"].i), "word", "اسمع آيتها بصوتٍ متقن") }
 @Composable private fun Opening(x: Span) { val w by produceState<List<Word>>(emptyList(), x) { value = runCatching { Quran.words(Span(x.from, x.from)).take(14) }.getOrDefault(emptyList()) }; if (w.isEmpty()) Spacer(Modifier.height(60.dp)) else Glyphs(w, 33f) }

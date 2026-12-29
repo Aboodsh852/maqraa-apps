@@ -13,19 +13,16 @@ private func one(_ s: Int, _ a: Int) -> Span { Span(s, a, s, a) }
 struct StudentToday: View { var body: some View { Page("/student/home", "/student/progress") { Load("/student/home") { TodayBody(d: $0) } } } }
 private struct TodayBody: View {
     let d: J
-    @State private var chosen = ""; @State private var read = false; @State private var book: Booking?; @State private var held: Item?; @State private var w = Work()
+    @State private var chosen = ""; @State private var read = false; @State private var book: Booking?; @State private var w = Work()
     private func rank(_ h: J) -> Int { h["liveAt"].yes ? 0 : h["next"].yes ? h["next"].i : Int.max }
     private var l: [J] { d["halaqat"].list.sorted { rank($0) < rank($1) } }
     private var h: J? { l.first { $0["id"].s == chosen } ?? l.first }
     private var progress: J? { Store.shared.kept("/student/progress") }
-    private var due: Int { progress?["hifz"]["queue"].list.count ?? 0 }
-    private var words: Int { d["words"].i }
     var body: some View {
         VStack(spacing: 15) { if let h { full(h) } else { empty } }
             .task { await Store.shared.load("/student/progress") }
             .sheet(isPresented: $read) { if let h, let s = h["portion"].span { ReadSheet(s: s) { tick("wird:\(h["id"].s)", true) } } }
             .sheet(item: $book) { BookSheet(h: $0.h, at: $0.at) }
-            .sheet(item: $held) { HeldWord(m: $0.j) }
     }
     @ViewBuilder private var empty: some View {
         Hero { Seats(f: Store.shared.me?.f ?? false, .rest, host: false) { Txt("قريبًا", .title) }; Txt("نختار لك شيخًا وموعدًا يناسب ما كتبته في طلبك", .headline); Txt("يصلك الخبر هنا حين يتمّ. وحتى ذلك، ابدأ من الآن:") }
@@ -34,28 +31,10 @@ private struct TodayBody: View {
     @ViewBuilder private func full(_ h: J) -> some View {
         if l.count > 1 { Side { ForEach(l.map { Item($0) }) { x in Chip(kind(x.j["kind"].s).label, x.id == h["id"].s, icon: kind(x.j["kind"].s).icon) { chosen = x.id } } } }
         NextCard(h: h, move: { book = Booking(h: h, at: h["next"].i) }, owed: { book = Booking(h: h, at: nil) }, back: { unexcuse(h) })
-        DayPath(d: d, p: progress)
+        BellAsk()
+        if !Ease.shared.on { DayPath(d: d, p: progress) }
         WirdCard(h: h) { read = true }
-        facts; KhatmaCard(); todo; further(h)
-    }
-    @ViewBuilder private func further(_ h: J) -> some View {
-        if !h["goal"].no { Card { GoalView(h["goal"]) } }
-        BellAsk(); marks; last
-        Tools(tools) { $0 == "/app/train" ? due + words : 0 }
-        Came(d["meetings"].list, "حضورك")
-    }
-    /// The days without a break, what he has by heart, and how often he came.
-    private var facts: some View {
-        let run = d["run"].i, came: [J] = d["meetings"].list, was = came.filter { $0["present"].yes }.count
-        let days = (3...10).contains(run) ? "أيّام متواصلة" : "يوم متواصل", pages = progress?["hifz"]["pages"].i ?? 0, share = ar(pct(was, max(1, came.count))) + "٪"
-        let a = Fact(ar(max(0, run)), days, "flame", true, act: { Store.shared.go("/app/path") })
-        let b = Fact(ar(pages), "صفحة تحفظها", "mushaf", act: { Store.shared.go("/app/turns") })
-        let c = Fact(share, "حضورك", "check", true, act: { Store.shared.go("/app/month") })
-        return Facts([a, b, c])
-    }
-    private var tools: [(String, String, String)] {
-        let all: [(String, String, String)] = [("/app/path", "path", "مسيرتي"), ("/app/khatma", "mushaf", "ختمة التلاوة"), ("/app/train", "phones", "تدريب اليوم"), ("/app/quiz", "spark", "اختبر نفسك"), ("/app/notebook", "bookmark", "دفتري وأسئلتي"), ("/app/month", "table", "تقرير الشهر")]
-        return Ear.shared.able ? [("/app/recite", "mic", "المُسمِّع")] + all : all
+        todo; last; if !Ease.shared.on { KhatmaCard() }; MoreLine()
     }
     private func unexcuse(_ h: J) { w.run("سُحب اعتذارك، وننتظرك.", then: reloadHome) { try await Api.post("/student/halaqat/\(h["id"].s)/excuse", ["at": h["next"].i, "undo": true]) } }
     private func tick(_ k: String, _ on: Bool) { w.run(then: reloadHome) { try await Api.post("/student/ticks", ["key": k, "on": on]) } }
@@ -71,9 +50,6 @@ private struct TodayBody: View {
         if !t.isEmpty { Card { Head(n == t.count ? "أتممت ما طلبه شيخك" : "ما طلبه شيخك", "علّم ما أتممته، ويراه", "list", true) { Txt("\(ar(n))/\(ar(t.count))", .title) }
             ForEach(t) { x in Check(x.title, on: x.on, set: { tick(x.id, $0) }) }; WeekDots(d["week"].list) } }
     }
-    @ViewBuilder private var marks: some View {
-        if !d["marks"].list.isEmpty { Card { Head("كلماتٌ تراجعها", "تُطوى الكلمة إذا قرأتها صحيحةً في ثلاثة أيام", "ear", true); Side { ForEach(d["marks"].list.map { Item($0) }) { m in Button { held = m } label: { MarkBox(m: m.j, size: 33) }.buttonStyle(.plain) } } } }
-    }
     @ViewBuilder private var last: some View {
         let x = d["last"]; if x["note"].yes || x["rating"].yes { Card { Head(g("كلمة شيخك", "كلمة معلّمتك"), day(x["at"].i), "talk") { Rate(x["rating"].i) }; if x["note"].yes { Note(x["note"].s) } } }
     }
@@ -82,6 +58,17 @@ private struct Booking: Identifiable { let h: J; let at: Int?; var id: String { 
 private struct ReadSheet: View {
     let s: Span, done: () -> Void; @Environment(\.dismiss) private var dismiss
     var body: some View { SheetBox(spanText(s)) { Listen(s, "wird"); Passage(s, 30); Btn("قرأتُه", .go, icon: "check") { done(); dismiss() } } }
+}
+/// The words his sheikh marked, each with what it needs.
+struct MarksCard: View {
+    let l: [J]
+    @State private var held: Item?
+    var body: some View {
+        if !l.isEmpty {
+            Card { Head("كلماتٌ تراجعها", "تُطوى الكلمة إذا قرأتها صحيحةً في ثلاثة أيام", "ear", true); Side { ForEach(l.map { Item($0) }) { m in Button { held = m } label: { MarkBox(m: m.j, size: 33) }.buttonStyle(.plain) } } }
+                .sheet(item: $held) { HeldWord(m: $0.j) }
+        }
+    }
 }
 private struct HeldWord: View {
     let m: J; @Environment(\.dismiss) private var dismiss
@@ -97,7 +84,7 @@ private struct WirdCard: View {
     private func filled(_ s: Span) -> some View {
         VStack(alignment: .leading, spacing: 13) { Pill(h["kind"].s == "tafsir" ? "درسك القادم" : "وِردك", Wash, Green); Txt(spanText(s), .headline); if let r = h["review"].span { Txt("ومراجعتك: \(spanText(r))", .small) }
             if words.isEmpty { Color.clear.frame(height: 60) } else { Glyphs(words, 33) }
-            HStack(spacing: 9) { Btn(g("اقرأه", "اقرئيه"), icon: "mushaf", act: read); second(s) }; links(s) }
+            HStack(spacing: 9) { Btn(g("اقرأه", "اقرئيه"), icon: "mushaf", act: read); second(s) }; if !Ease.shared.on { links(s) } }
     }
     private func inMushaf(_ s: Span) { Store.shared.page = pageOf(s.from); Store.shared.go("/app/mushaf") }
     /// What he sees on the card is what he recites, though he has more than one portion.
@@ -106,7 +93,7 @@ private struct WirdCard: View {
         if Ear.shared.able && h["kind"].s != "tafsir" { Btn("سمّعه", .light, icon: "mic") { recite(s) } } else { Btn("في المصحف", .light, icon: "page") { inMushaf(s) } }
     }
     private func links(_ s: Span) -> some View {
-        Side { Listen(s, "wird"); if h["kind"].s != "tafsir" { Chip("تدرّب على حفظه", icon: "phones") { Store.shared.go("/app/practice") } }; TwinLink(s, chip: true); Chip("في المصحف", icon: "page") { inMushaf(s) } }
+        Side { Listen(s, "wird"); if h["kind"].s != "tafsir" { Chip("تدرّب على حفظه", icon: "phones") { Store.shared.go("/app/practice") } }; TwinLink(s, chip: true) }
     }
 }
 /// The meeting to come: the two of them on their rugs, the voice waiting between them, and the time in its midst.

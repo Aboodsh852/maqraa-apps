@@ -1,0 +1,128 @@
+import SwiftUI
+import UserNotifications
+
+/// «الوضع الميسّر»: larger words, and a first page with only what the day needs. For the young, and for those whose eyes tire.
+@Observable final class Ease {
+    static let shared = Ease()
+    private var kept: Bool = UserDefaults.standard.bool(forKey: "ease")
+    var on: Bool { get { kept } set { kept = newValue; UserDefaults.standard.set(newValue, forKey: "ease") } }
+    /// Never smaller than what the phone's owner chose.
+    var least: DynamicTypeSize { kept ? .xxLarge : .xSmall }
+}
+
+struct Doorway: Identifiable { let id, icon, title, sub: String; init(_ id: String, _ icon: String, _ title: String, _ sub: String) { self.id = id; self.icon = icon; self.title = title; self.sub = sub } }
+struct Hall: Identifiable { let id: String; let doors: [Doorway] }
+/// Everything the app can do, once, under names that say what it is for.
+@MainActor func hallsOf(_ me: Me, _ home: J?) -> [Hall] {
+    if me.student {
+        var learn: [Doorway] = []
+        if Ear.shared.able { learn.append(Doorway("/app/recite", "mic", "المُسمِّع", "يستمع إلى قراءتك ويتابعك كلمةً كلمة")) }
+        learn.append(Doorway("/app/practice", "phones", "مدرّب الحفظ", "آيةً آية، بالتكرار والستر"))
+        learn.append(Doorway("/app/train", "swap", "تدريب اليوم", "كلماتك وما حان وقت مراجعته"))
+        learn.append(Doorway("/app/quiz", "spark", "اختبر نفسك", "خمسة مواضع من محفوظك"))
+        learn.append(Doorway("/app/khatma", "mushaf", "ختمة التلاوة", "تقسم المصحف على أيّامك"))
+        let far: [Doorway] = [Doorway("/app/path", "path", "مسيرتي", "أيّامك وصفحاتك وحضورك"), Doorway("/app/month", "table", "تقرير الشهر", "صفحةٌ ترسلها لأهلك")]
+        let ask: [Doorway] = [Doorway("/app/notebook", "bookmark", "دفتري وأسئلتي", g("اسأل شيخك، واكتب فوائدك", "اسألي معلّمتك، واكتبي فوائدك"))]
+        return [Hall(id: "احفظ وراجع", doors: learn), Hall(id: "تابع تقدّمك", doors: far), Hall(id: g("شيخك", "معلّمتك"), doors: ask)]
+    }
+    if me.sheikh {
+        let meets: [Doorway] = [Doorway("/app/hours", "clock", "أوقاتي وإجازاتي", "متى تستقبل، ومتى تغيب"), Doorway("/app/log", "table", "سجلّ اللقاءات", "ما مضى منها وما قُرئ فيها")]
+        var pupils: [Doorway] = [Doorway("/app/questions", "talk", "الأسئلة", "ما كتبوه لك، وجوابك عنه"), Doorway("/app/announce", "horn", "رسالةٌ لهم", "تصل هواتفهم دفعةً واحدة"), Doorway("/app/lessons", "bookmark", "الفوائد", "ما تكتبه لهم ليرجعوا إليه")]
+        let pairs: [J] = home?["halaqat"].list ?? []
+        if pairs.contains(where: { $0["kind"].s == "ijazah" }) { pupils.append(Doorway("/app/isnad", "star", "الختمات والإجازات", "ما أتمّوه عليك")) }
+        let own: [Doorway] = [Doorway("/app/mushaf", "mushaf", "المصحف", "اقرأ واستمع"), Doorway("/app/khatma", "day", "ختمة التلاوة", "تقسم المصحف على أيّامك")]
+        return [Hall(id: "لقاءاتك", doors: meets), Hall(id: g("طلابك", "طالباتك"), doors: pupils), Hall(id: "لك", doors: own)]
+    }
+    let daily: [Doorway] = [Doorway("/app/deck", "bolt", "ما ينتظر قرارك", "بطاقةً بطاقة، والمقترح جاهز"), Doorway("/app/announce", "horn", "الرسائل", "إلى الطلاب أو المشايخ أو الجميع")]
+    let place: [Doorway] = [Doorway("/app/report", "chart", "نبض المقرأة", "الحضور والمقاعد وتقارير الشهر"), Doorway("/app/automation", "swap", "العمل التلقائي", "ما ترسله المقرأة وحدها، ومتى")]
+    return [Hall(id: "كلّ يوم", doors: daily), Hall(id: "المقرأة", doors: place)]
+}
+struct MoreScreen: View {
+    private var s: Store { Store.shared }
+    private var home: J? { s.data[s.home] }
+    private var halls: [Hall] { s.me.map { hallsOf($0, home) } ?? [] }
+    private var hint: String { s.me?.student == true ? "مثل: متى لقائي؟ أو: افتح سورة الكهف" : "مثل: انقل لقاء أنس إلى الغد" }
+    var body: some View {
+        Page(s.home) {
+            Card(pad: 14) { Line("اطلب بكلامك", hint, "voice", true, act: { s.asked = true }) { Icon("next", 17) } }
+            ForEach(halls) { hall($0) }
+            Card { Txt("التطبيق", .title); Line("إعدادات الإشعارات", "ما يصلك، ومتى", "bell", act: { s.go("/app/alerts") }); Sep(); Line("حسابي", "المظهر وكلمة المرور وأجهزتك", "me", act: { s.go("/app/me") }) }
+        }
+    }
+    private func hall(_ h: Hall) -> some View {
+        Card { Txt(h.id, .title); VStack(spacing: 0) { ForEach(Array(h.doors.enumerated()), id: \.offset) { x in if x.offset > 0 { Sep() }; door(x.element) } } }
+    }
+    private func door(_ x: Doorway) -> some View {
+        let n: Int = x.id == "/app/questions" ? home?["asks"].i ?? 0 : 0
+        return Line(x.title, x.sub, x.icon, act: { s.go(x.id) }) { if n > 0 { Pill(ar(n), Solid, .white) } else { Icon("next", 17) } }
+    }
+}
+/// The last line of a first page: what is not needed every day is one touch away.
+struct MoreLine: View { var body: some View { Card(pad: 12) { Line("كلّ الأدوات", "كلّ ما في المقرأة، مرتّبًا", "grid", true, act: { Store.shared.go("/app/more") }) { Icon("next", 17) } } } }
+
+/// What reaches the phone, when, and whether anything on the phone stands in its way.
+struct AlertsScreen: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var on = true
+    @State private var banner = true
+    @State private var lead = Remind.lead
+    @State private var daily = Daily.minute("day")
+    @State private var w = Work()
+    private var me: Me? { Store.shared.me }
+    private var student: Bool { me?.student == true }
+    var body: some View {
+        Page("/push") { if on { state; if me?.admin == false { times }; kindsCard } else { closed } }
+            .task(id: phase) { await look() }
+    }
+    /// What was allowed in the phone's settings shows as soon as he is back.
+    private func look() async {
+        on = await Notify.allowed(); let s = await UNUserNotificationCenter.current().notificationSettings()
+        banner = s.alertSetting == .enabled && s.soundSetting == .enabled
+    }
+    private func settings() { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) } }
+    private var closed: some View {
+        Hero { Txt("الإشعارات مغلقة", .headline); Txt("تجدها داخل المقرأة فقط. فعّلها ليصلك تذكير لقائك ولو كان التطبيق مغلقًا."); Btn("فعّلها", .go, icon: "bell") { Task { on = await Notify.ask(); await look() } } }
+    }
+    private var state: some View {
+        Card {
+            Head(banner ? "كلّ شيءٍ جاهز" : "تعمل، وبعضها صامت", Push.live ? "تصلك فور حدوثها" : "تذكير اللقاء من هاتفك نفسه، والجديد حين يسمح به هاتفك", "bell", true)
+            if !banner { Sep(); Line("الصوت والظهور", "أحدهما مغلقٌ في إعدادات هاتفك", "sound") { LinkBtn("افتحها", act: settings) } }
+            Btn("جرّبها الآن", .soft, small: true) { Notify.show("try", "الإشعارات تعمل", "هكذا يصلك تذكير لقائك.", "/app/notices", meet: true) }
+        }
+    }
+    private var times: some View {
+        Card {
+            Head("ذكّرني قبل لقائي بـ", "", "clock")
+            Seg([(10, "١٠ د"), (15, "١٥ د"), (30, "٣٠ د"), (60, "ساعة")], lead, pick: setLead); Sep()
+            Switch("وذكّرني كلّ يوم", daySub, on: daily >= 0, set: { keep($0 ? 1200 : -1) })
+            if daily >= 0 { TimeField(daily) { keep($0) } }
+        }
+    }
+    private var daySub: String { daily >= 0 ? minutesClock(daily) : student ? "بوِردك ومراجعتك" : "بما ينتظرك" }
+    private func setLead(_ n: Int) { lead = n; Remind.lead = n; if let d = Store.shared.data[Store.shared.home], let r = me?.role { Remind.plan(home: d, role: r) } }
+    private func keep(_ m: Int) {
+        daily = m
+        Daily.set("day", m < 0 ? nil : m, student ? "وِردك اليوم" : "المقرأة اليوم", student ? "دقائق قليلة تحفظ ما حفظت." : "نظرةٌ سريعة تكفي.", "/app")
+    }
+    private var kinds: [Doorway] {
+        var l: [Doorway] = [Doorway("halaqa", "", "اللقاءات ومواعيدها", "حين تُفتح، وما أُلغي أو نُقل")]
+        if student { l.append(Doorway("wird", "", "الأوراد والمراجعة", "وِردك الجديد، وتقدير قراءتك")) }
+        l.append(Doorway("talk", "", "الأسئلة والرسائل", "الجواب والفوائد ورسائل الإدارة"))
+        if me?.admin == true { l.append(Doorway("admin", "", "أمور الإدارة", "الطلبات، وما تأخّر، وموجز الصباح")) }
+        return l
+    }
+    private var kindsCard: some View {
+        Card {
+            Head("ما يصلك", "وما أغلقته تجده في صفحة الإشعارات", "inbox")
+            Load("/push") { d in doors(d["mute"].list.map { $0.s }) }
+            Txt("من العاشرة والنصف ليلًا إلى السادسة والنصف صباحًا لا يصلك إلا ما يخصّ لقاءً قريبًا.", .caption)
+        }
+    }
+    private func doors(_ mute: [String]) -> some View {
+        VStack(spacing: 0) { ForEach(kinds) { k in Switch(k.title, k.sub, on: !mute.contains(k.id), enabled: !w.busy, set: { flip(mute, k.id, $0) }) } }
+    }
+    private func flip(_ now: [String], _ k: String, _ v: Bool) {
+        let next: [String] = v ? now.filter { $0 != k } : now + [k]
+        w.run { try await Api.post("/push/mute", ["kinds": next]); await Store.shared.load("/push") }
+    }
+}

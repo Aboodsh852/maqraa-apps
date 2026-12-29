@@ -16,16 +16,14 @@ struct AdminToday: View {
 private struct Want { let title, sub, icon, href: String }
 private struct AdminDay: View {
     let d: J
-    @State private var place: Item?
+    @State private var all = false
     @State private var whole = false
     private var now: Int { Store.shared.tick }
     private var list: [Meet] { agenda(d["halaqat"].list, midnight(now), midnight(now) + DAY, now, d["met"].list, d["excuses"].list) }
     var body: some View {
         let l = list
-        Col { banner; pulse; facts(l); needsCard(needs(l)); unplaced; line(l); BellAsk(); Tools(ADMIN_TOOLS) }
-            .sheet(item: $place) { s in PlaceSheet(who: s.id, name: s.j["name"].s, label: "ضعه") { p in var b = p; b["student"] = s.id; try await Api.post("/admin/halaqat", b); await placed() } }
+        Col { banner; facts(l); needsCard(needs(l)); line(l); pulse; BellAsk(); MoreLine() }
     }
-    @MainActor private func placed() { Store.shared.tell("وُضع مع شيخه، ووصلهما الخبر."); homeAgain() }
     /// What waits for his decision, the answers already chosen.
     private var banner: some View {
         let asked: [J] = Store.shared.data["/admin/requests"]?["requests"].list ?? []
@@ -39,7 +37,7 @@ private struct AdminDay: View {
         return DeckBanner(asked.count + fit + alone, names.joined(separator: "، ") + ". والمقترح جاهز")
     }
     @ViewBuilder private var pulse: some View {
-        if let r = Store.shared.data["/admin/report?days=30"] { PulseCard(pulseOf(r, nil), act: { Store.shared.go("/app/report") }) }
+        if let r = Store.shared.data["/admin/report?days=30"] { PulseLine(n: pulseOf(r, nil).score) }
     }
     private func facts(_ l: [Meet]) -> some View {
         let held: Int = l.filter { $0.state != "off" }.count
@@ -56,22 +54,15 @@ private struct AdminDay: View {
         let c = d["counts"], late = c["supervisors"].i - c["ready"].i, inv = c["invited"].i
         var out: [Want] = []
         for x in l where x.state == "late" && now - x.at > 5 * MIN { out.append(Want(title: "لم يُفتح لقاء \(x.who)", sub: "\(x.h["supervisor"].s)، مضى \(minutes((now - x.at) / MIN))", icon: "clock", href: "/app/people/\(x.h["student"]["id"].s)")) }
+        let alone: Int = d["unplaced"].list.count
+        if alone > 0 { out.append(Want(title: count(alone, "طالبٌ بلا شيخ", "طالبان بلا شيخ", "طلابٌ بلا شيخ", "طالبًا بلا شيخ"), sub: "اختر لهم من «الناس»", icon: "people", href: "/app/people?alone")) }
         for h in d["halaqat"].list where !h["student"].no && h["times"].list.isEmpty && h["next"].no { out.append(Want(title: "\(h["student"]["name"].s) بلا موعد", sub: "مع \(h["supervisor"].s)", icon: "calendar", href: "/app/people/\(h["student"]["id"].s)")) }
         if late > 0 { out.append(Want(title: count(late, "شيخٌ لم يحدّد أوقاته", "شيخان لم يحدّدا أوقاتهما", "مشايخ لم يحدّدوا أوقاتهم", "شيخًا لم يحدّدوا أوقاتهم"), sub: "بأوقاتهم تُقترح المواعيد", icon: "clock", href: "/app/people")) }
-        if inv > 0 { out.append(Want(title: count(inv, "حسابٌ لم يُفعَّل", "حسابان لم يُفعَّلا", "حسابات لم تُفعَّل", "حسابًا لم يُفعَّل"), sub: "أعد إرسال رابط الدعوة", icon: "key", href: "/app/people")) }
+        if inv > 0 { out.append(Want(title: count(inv, "حسابٌ لم يُفعَّل", "حسابان لم يُفعَّلا", "حسابات لم تُفعَّل", "حسابًا لم يُفعَّل"), sub: "أعد إرسال رابط الدعوة", icon: "key", href: "/app/people?new")) }
         for x in d["leaves"].list { let one = x["id"].yes; out.append(Want(title: x["name"].s + (one ? " في إجازة" : ""), sub: "من \(day(x["from"].i)) إلى \(day(x["to"].i - 1))", icon: "calendar", href: one ? "/app/people/\(x["id"].s)" : "/app/calendar")) }
-        return Array(out.prefix(7))
+        return out
     }
-    @ViewBuilder private func needsCard(_ l: [Want]) -> some View { if !l.isEmpty { Card { Head("انظر في هذه", "", "eye", true); WantRows(l: l) } } }
-    @ViewBuilder private var unplaced: some View {
-        let u = d["unplaced"].list
-        if !u.isEmpty {
-            Card {
-                Head(count(u.count, "طالبٌ بلا شيخ", "طالبان بلا شيخ", "طلابٌ بلا شيخ", "طالبًا بلا شيخ"), "المس أحدهم يُقترح له شيخٌ وموعد", "people")
-                Rows(Array(u.prefix(6))) { s in Line(s["name"].s, audience(s["gender"].s, s["child"].yes), ava: s["name"].s, f: s["gender"].s == "f", act: { place = Item(s) }) { Pill("ضعه", Wash) } }
-            }
-        }
-    }
+    @ViewBuilder private func needsCard(_ l: [Want]) -> some View { if !l.isEmpty { Card { Head("انظر في هذه", "", "eye", true); WantRows(l: all ? l : Array(l.prefix(3))); if l.count > 3 && !all { LinkBtn("وغيرها \(ar(l.count - 3))") { all = true } } } } }
     private func line(_ l: [Meet]) -> some View {
         let from = max(0, (l.firstIndex { $0.open } ?? 0) - 2), shown = whole || l.count <= 9 ? l : Array(l.dropFirst(from).prefix(9))
         return Card {
@@ -84,7 +75,16 @@ private struct AdminDay: View {
 private struct WantRows: View {
     let l: [Want]
     var body: some View { VStack(spacing: 0) { ForEach(Array(l.enumerated()), id: \.offset) { x in if x.offset > 0 { Sep() }; row(x.element) } } }
-    private func row(_ x: Want) -> some View { Line(x.title, x.sub, x.icon, act: { Store.shared.go(x.href) }) }
+    private func row(_ x: Want) -> some View { Line(x.title, x.sub, x.icon, act: { if let q = x.href.split(separator: "?").dropFirst().first { Store.shared.text = "=" + String(q) }; Store.shared.go(x.href) }) }
+}
+/// The pulse in one line; the rest of it on its own page.
+private struct PulseLine: View {
+    let n: Int
+    var body: some View {
+        TapCard(pad: 14, act: { Store.shared.go("/app/report") }) {
+            HStack(spacing: 14) { Ring(Double(n) / 100, 56, 6) { Txt(ar(n), .small) }; VStack(alignment: .leading, spacing: 1) { Txt("نبض المقرأة", .medium); Txt("الحضور والمقاعد وتقارير الشهر", .caption) }.frame(maxWidth: .infinity, alignment: .leading); Icon("next", 17) }
+        }
+    }
 }
 
 /// A specialty, then a sheikh from those suggested, then the times free with him. The best is already chosen.
@@ -365,6 +365,8 @@ struct PeopleScreen: View {
     private struct Bulk: Identifiable { let id = UUID(); let text: String }
     @State private var role = "student"
     @State private var find = ""
+    @State private var only = ""
+    @State private var ways = false
     @State private var adding = false
     @State private var bulk: Bulk?
     @State private var made: Invites?
@@ -373,27 +375,36 @@ struct PeopleScreen: View {
     private var addText: String { role == "student" ? "طالبٌ جديد" : role == "supervisor" ? "شيخٌ جديد" : "مديرٌ جديد" }
     var body: some View {
         Page(url) {
-            Seg([("student", "الطلاب"), ("supervisor", "المشايخ"), ("admin", "الإدارة")], role) { role = $0; find = "" }
+            Seg([("student", "الطلاب"), ("supervisor", "المشايخ"), ("admin", "الإدارة")], role) { role = $0; find = ""; only = "" }
             Field("ابحث بالاسم أو الرقم", $find)
-            Btn(addText, icon: "plus") { adding = true }
-            if role == "student" { many }
+            Btn(addText, icon: "plus") { if role == "student" { ways = true } else { adding = true } }
+            if role == "student" { sieve }
             Load(url) { d in list(d["people"].list) }
         }
         .onAppear { take() }.onChange(of: Store.shared.text) { take() }
+        .sheet(isPresented: $ways) { waysSheet }
         .sheet(isPresented: $adding) { AddPerson(role: role, title: addText, done: added) }
         .sheet(item: $bulk) { b in BulkSheet(first: b.text, saved: { Store.shared.refresh(url) }) }
         .sheet(item: $made) { InvitesSheet(list: $0.list, title: "دعواتهم جاهزة") }
     }
     /// Those who were invited and have not come in yet.
     private var waiting: [J] { (Store.shared.data[url]?["people"].list ?? []).filter { $0["status"].s == "invited" } }
-    private var many: some View {
-        let l: [J] = waiting
-        let label: String = l.isEmpty ? "الدعوات مفعّلة" : "أعد " + count(l.count, "دعوة", "دعوتين", "دعوات", "دعوة")
-        return HStack(spacing: 9) {
-            Btn("أضِف عدّةً معًا", .soft, icon: "people", small: true) { bulk = Bulk(text: "") }
-            Btn(label, .soft, icon: "send", small: true, on: !l.isEmpty && !w.busy) { again(l) }
+    private static func held(_ p: J, _ k: String) -> Bool { k == "alone" ? !p["places"].yes : k == "new" ? p["status"].s == "invited" : true }
+    /// Those who need something, one touch away.
+    private var sieve: some View {
+        let l: [J] = Store.shared.data[url]?["people"].list ?? [], ways: [(String, String)] = [("", "الكلّ"), ("alone", "بلا شيخ"), ("new", "لم يُفعَّل")]
+        return Side { ForEach(ways, id: \.0) { k in Chip(k.0.isEmpty || l.isEmpty ? k.1 : k.1 + " " + ar(l.filter { Self.held($0, k.0) }.count), only == k.0) { only = k.0 } } }
+    }
+    private var waysSheet: some View {
+        let out: [J] = waiting
+        return SheetBox("إضافة طلاب") {
+            Line("طالبٌ واحد", "اسمه وهاتفه، وتُجهَّز دعوته", "plus", true, act: { after { adding = true } }); Sep()
+            Line("عدّةٌ معًا", "الصق الأسماء والأرقام دفعةً واحدة", "people", act: { after { bulk = Bulk(text: "") } })
+            if !out.isEmpty { Sep(); Line("أعد " + count(out.count, "دعوةً واحدة", "دعوتين", "دعوات", "دعوة"), "لمن لم يفعّل حسابه بعد", "send", act: { after { if !w.busy { again(out) } } }) }
         }
     }
+    /// This sheet must be gone before the next one comes.
+    private func after(_ then: @escaping @MainActor () -> Void) { ways = false; Task { @MainActor in try? await Task.sleep(for: .milliseconds(600)); then() } }
     /// A new link closes the old one, so what was made is shown even if the rest could not be.
     private func again(_ l: [J]) {
         w.run {
@@ -408,14 +419,15 @@ struct PeopleScreen: View {
     /// «أضف طلابًا …», said to the helper: its sheet must be gone before this one comes.
     private func take() {
         let t: String = Store.shared.text
+        if t.hasPrefix("=") { Store.shared.text = ""; role = "student"; only = String(t.dropFirst()); return }
         if !t.hasPrefix("+") { return }
         Store.shared.text = ""
         Task { try? await Task.sleep(for: .milliseconds(600)); bulk = Bulk(text: String(t.dropFirst())) }
     }
     private func added(_ x: J) { Store.shared.refresh(url); Task { try? await Task.sleep(for: .milliseconds(700)); made = Invites(list: [x]) } }
     private func list(_ all: [J]) -> some View {
-        let raw = find.trimmingCharacters(in: .whitespaces), k = Quran.plain(raw)
-        let l = raw.isEmpty ? all : all.filter { Quran.plain($0["name"].s).contains(k) || $0["code"].s.contains(raw) }
+        let raw = find.trimmingCharacters(in: .whitespaces), k = Quran.plain(raw), some = role == "student" ? all.filter { Self.held($0, only) } : all
+        let l = raw.isEmpty ? some : some.filter { Quran.plain($0["name"].s).contains(k) || $0["code"].s.contains(raw) }
         return LazyVStack(spacing: 12) {
             if l.isEmpty { Card { Nothing("people", find.isEmpty ? "لا أحد بعد" : "لا أحد بهذا الاسم") } }
             ForEach(l.map { Item($0) }) { PersonRow(p: $0.j, role: role) }
@@ -730,8 +742,9 @@ struct AutomationScreen: View {
         Job(id: "digest", title: "موجز الصباح للمدير", text: "لقاءات اليوم وما ينتظر قرارك."),
     ]
     init() {}
-    var body: some View { Page(url) { Load(url) { d in Col { top(d); ForEach(jobs) { row($0, d["on"][$0.id].yes) } } } } }
-    private func row(_ j: Job, _ on: Bool) -> some View { Card(pad: 14) { Switch(j.title, j.text, on: on, enabled: !w.busy, set: { save(["name": j.id, "on": $0]) }) } }
+    var body: some View { Page(url) { Load(url) { d in Col { top(d); part("قبل اللقاء", 0..<3, d); part("بعده", 3..<6, d); part("في مواعيدها", 6..<10, d) } } } }
+    private func part(_ t: String, _ r: Range<Int>, _ d: J) -> some View { Card { Txt(t, .title); ForEach(Array(jobs[r])) { j in if j.id != jobs[r.lowerBound].id { Sep() }; row(j, d["on"][j.id].yes) } } }
+    private func row(_ j: Job, _ on: Bool) -> some View { Switch(j.title, j.text, on: on, enabled: !w.busy, set: { save(["name": j.id, "on": $0]) }) }
     private func top(_ d: J) -> some View {
         Hero {
             Txt(d["ready"].yes ? "\(ar(d["ready"].i)) من \(ar(d["people"].i))" : "لم يفعّلها أحدٌ بعد", .display)

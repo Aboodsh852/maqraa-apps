@@ -30,8 +30,19 @@ enum Notify {
     static func look() async {
         guard Api.cookie != nil, let d = try? await Api.get("/notices") else { return }
         let last = keep.integer(forKey: "noticed")
-        if last > 0 && !Push.live { for n in d["notices"].list.reversed() where !n["read"].yes && n["at"].i > last { if fresh(n["id"].s) { show(n["id"].s, n["title"].s, n["body"].s, n["href"].s, meet: n["kind"].s == "halaqa") } } }
-        saw(d)
+        let new: [J] = last > 0 && !Push.live ? d["notices"].list.filter { !$0["read"].yes && $0["at"].i > last } : []
+        var held = false
+        if !new.isEmpty {
+            let p = try? await Api.get("/push"), mute: [String] = p?["mute"].list.map { $0.s } ?? []
+            let t = Calendar.current.dateComponents([.hour, .minute], from: Date()), m = (t.hour ?? 12) * 60 + (t.minute ?? 0), night = m >= 1350 || m < 390
+            for n in new.reversed() {
+                let kind = n["kind"].s, meet = kind == "halaqa"
+                if mute.contains(kind) { continue }
+                if night && !meet { held = true; continue } // left for the morning
+                if fresh(n["id"].s) { show(n["id"].s, n["title"].s, n["body"].s, n["href"].s, meet: meet) }
+            }
+        }
+        if !held { saw(d) }
         let kept: Any? = Keychain.get("me").flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) }
         let u = J(kept), role = u["role"].s
         if role == "student" || role == "supervisor", let h = try? await Api.get("/\(role)/home") {

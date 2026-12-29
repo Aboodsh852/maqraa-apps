@@ -15,7 +15,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     @MainActor static func lead(_ h: String) { let s = Store.shared; if s.ready && s.me != nil { s.visit(h) } else { waiting = h } }
     func application(_ app: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         let c = UNUserNotificationCenter.current(); c.delegate = self
-        c.setNotificationCategories([UNNotificationCategory(identifier: "meet", actions: [UNNotificationAction(identifier: "enter", title: "ادخل اللقاء", options: [.foreground])], intentIdentifiers: [])])
+        c.setNotificationCategories([UNNotificationCategory(identifier: "meet", actions: [UNNotificationAction(identifier: "enter", title: "ادخل اللقاء", options: [.foreground]), UNNotificationAction(identifier: "move", title: "انقله أو اعتذر", options: [.foreground])], intentIdentifiers: [])])
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Notify.task, using: nil) { t in
             Notify.schedule(); let work = Task { await Notify.look(); t.setTaskCompleted(success: !Task.isCancelled) }; t.expirationHandler = { work.cancel() }
         }
@@ -35,8 +35,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         return await MainActor.run { let s = Store.shared; if s.me != nil { s.refresh("/notices", s.home) }; return s.live.map { href == "/app/live/" + $0 } == true ? [] : [.banner, .list, .sound] }
     }
     func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
-        let href = r.notification.request.content.userInfo["u"] as? String ?? "/app/notices"
-        await MainActor.run { AppDelegate.lead(href) }
+        let href = r.notification.request.content.userInfo["u"] as? String ?? "/app/notices", move = r.actionIdentifier == "move"
+        await MainActor.run { AppDelegate.lead(move ? (Keychain.get("me")?.contains("student") == true ? "/app/times" : "/app/calendar") : href) }
     }
 }
 /// What the phone hands to a window that is already open.
@@ -100,7 +100,7 @@ struct Root: View {
             .onOpenURL { come($0) }
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { a in if let u = a.webpageURL { s.open(u) } }
             .onChange(of: phase) { _, p in if p == .background { Notify.schedule() } else if p == .active { s.tick = nowMs() } }
-            .preferredColorScheme(Shade.shared.scheme)
+            .preferredColorScheme(Shade.shared.scheme).dynamicTypeSize(Ease.shared.least...)
     }
     @ViewBuilder private var inside: some View {
         if !s.ready { Wave(n: 13) { 0.5 }.frame(width: 120, height: 56) }
@@ -226,7 +226,7 @@ private struct Head_: View {
         HStack(spacing: 10) {
             if root { face } else { Round("back", "رجوع") { s.stepBack() } }
             Group { if href == "/app" { hello } else { Txt(titleOf(href), .headline, lines: 1).minimumScaleFactor(0.7) } }.frame(maxWidth: .infinity, alignment: .leading)
-            if root { Round("search", "ابحث أو اطلب") { s.asked = true }; bell }
+            if root { Round("grid", "كلّ الأدوات") { s.go("/app/more") }; bell }
         }.padding(.horizontal, 16).padding(.vertical, 7)
     }
     private var face: some View {
@@ -341,7 +341,7 @@ private struct SwipeBack: UIViewControllerRepresentable {
 }
 
 private let TITLES: [String: String] = ["/app": "المقرأة", "/app/times": "مواعيدي", "/app/mushaf": "المصحف", "/app/turns": "تلاواتي", "/app/train": "تدريب اليوم", "/app/review": "مراجعة اليوم", "/app/practice": "مدرّب الحفظ", "/app/words": "كلماتي", "/app/quiz": "اختبر نفسك", "/app/notebook": "دفتري", "/app/session": "جلسة اليوم", "/app/recite": "المُسمِّع", "/app/khatma": "ختمة التلاوة", "/app/path": "مسيرتي", "/app/deck": "ما ينتظر قرارك",
-    "/app/plan": "الأوراد", "/app/hours": "أوقاتي وإجازاتي", "/app/isnad": "الختمات والإجازات", "/app/log": "سجلّ اللقاءات", "/app/lessons": "الفوائد", "/app/announce": "الرسائل", "/app/requests": "الطلبات", "/app/people": "الناس", "/app/report": "نبض المقرأة", "/app/automation": "العمل التلقائي", "/app/notices": "الإشعارات", "/app/me": "حسابي"]
+    "/app/plan": "الأوراد", "/app/hours": "أوقاتي وإجازاتي", "/app/isnad": "الختمات والإجازات", "/app/log": "سجلّ اللقاءات", "/app/lessons": "الفوائد", "/app/announce": "الرسائل", "/app/requests": "الطلبات", "/app/people": "الناس", "/app/report": "نبض المقرأة", "/app/automation": "العمل التلقائي", "/app/notices": "الإشعارات", "/app/me": "حسابي", "/app/more": "كلّ الأدوات", "/app/alerts": "إعدادات الإشعارات"]
 @MainActor private func titleOf(_ h: String) -> String {
     if let t = TITLES[h] { return t }
     switch h { case "/app/calendar": return Store.shared.me?.admin == true ? "المواعيد" : "التقويم"; case "/app/students": return g("طلابي", "طالباتي"); case "/app/questions": return g("أسئلة طلابك", "أسئلة طالباتك"); default: break }
@@ -355,7 +355,7 @@ struct Screen: View {
     private var id: String { let p = href.split(separator: "/"); return p.count > 2 ? String(p[2]) : "" }
     private var me: Me? { Store.shared.me }
     var body: some View {
-        if href == "/app/notices" { NoticesScreen() } else if href == "/app/me" { MeScreen() } else if href.hasPrefix("/app/cert/") { CertScreen(id: id) } else if href.hasPrefix("/app/ijazah/") { IjazahScreen(id: id) }
+        if href == "/app/notices" { NoticesScreen() } else if href == "/app/me" { MeScreen() } else if href == "/app/more" { MoreScreen() } else if href == "/app/alerts" { AlertsScreen() } else if href.hasPrefix("/app/cert/") { CertScreen(id: id) } else if href.hasPrefix("/app/ijazah/") { IjazahScreen(id: id) }
         else if href == "/app/live" { Nearest() } else if href == "/app/khatma" && me?.admin == false { KhatmaScreen() } else if href == "/app/deck" && me?.student == false { DeckScreen() }
         else { switch me?.role { case "student": student; case "supervisor": sheikh; case "admin": admin; default: EmptyView() } }
     }

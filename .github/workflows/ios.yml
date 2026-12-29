@@ -12,7 +12,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - working-directory: ios
+        env: { PUSH: "${{ secrets.GOOGLE_SERVICE_INFO }}" } # Firebase's file for the iPhone: with it push is instant
         run: |
+          [ -z "$PUSH" ] || printf '%s' "$PUSH" > Resources/GoogleService-Info.plist
           mkdir -p ../out; sudo xcode-select -s /Applications/Xcode_16.4.app; brew install xcodegen >/dev/null; xcodegen generate
           case $(uname -m) in arm64) A=arm64;; *) A=x86_64;; esac
           xcodebuild build -project Maqraa.xcodeproj -scheme Maqraa -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$A CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO > ../out/ios-full.txt 2>&1 && code=0 || code=$?
