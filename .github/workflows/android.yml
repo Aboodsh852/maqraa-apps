@@ -17,9 +17,12 @@ jobs:
       - working-directory: android
         run: |
           mkdir -p ../out; chmod +x gradlew; set -o pipefail
-          ./gradlew assembleDebug testDebugUnitTest --tests '*CaptureTest.key' --tests '*CaptureTest.places' --continue --console=plain "-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8" 2>&1 | tee ../out/android.txt | tail -60
+          ./gradlew assembleDebug testDebugUnitTest --continue --console=plain "-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8" 2>&1 | tee ../out/android.txt | tail -60
       - if: ${{ !cancelled() }}
-        run: cp android/app/build/outputs/apk/debug/*.apk out/ 2>/dev/null || true
+        run: |
+          cp android/app/build/outputs/apk/debug/*.apk out/ || true
+          mkdir -p out/pictures; cp android/app/build/pictures/*.png out/pictures/ || true
+          cp android/app/build/test-results/testDebugUnitTest/*.xml out/ || true
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with: { name: android, path: out }

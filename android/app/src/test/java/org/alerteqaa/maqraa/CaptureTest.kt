@@ -36,7 +36,7 @@ class CaptureTest {
         val all = answers(code); val missing = LinkedHashSet<String>()
         Api.fake = { _, path, _ -> all.optJSONObject(path)?.toString() ?: run { missing += path; throw ApiError(404, "not_found") } }
         val c = RuntimeEnvironment.getApplication(); Api.start(c); Notify.start(c)
-        Quran.local = File("../../../../Users/user/Desktop/maqraa-platform/web/public").takeIf { it.exists() } ?: File("C:/Users/user/Desktop/maqraa-platform/web/public")
+        Quran.local = null // the pages come from the try-out site
         App.data.clear(); App.offline = false; App.become(J(all.getJSONObject("/me").getJSONObject("user"))); App.ready = true; Nav.link = ""; Nav.reset()
         var view: android.view.View? = null
         rule.setContent { view = LocalView.current; MaqraaTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Surface(Modifier.fillMaxSize(), color = Ground, contentColor = Purple) { Root() } } } }

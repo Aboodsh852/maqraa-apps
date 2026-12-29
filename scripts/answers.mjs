@@ -5,10 +5,13 @@ import { pbkdf2 } from 'node:crypto';
 import { promisify } from 'node:util';
 import { writeFileSync } from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 const site = process.argv[2] ?? 'http://127.0.0.1:3100', out = new URL('../android/app/src/test/resources/answers/', import.meta.url);
-if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(site)) throw new Error('local only');
+// Never the real maqraa: a local server, or the try-out copy with its made-up people.
+const demo = site === 'https://maqraa-demo.abdallahshaqoor8.workers.dev';
+if (!demo && !/^http:\/\/(127\.0\.0\.1|localhost):/.test(site)) throw new Error('local or demo only');
 const call = (method, path, body, cookie) => new Promise((ok, no) => {
-  const r = http.request(site + '/api' + path, { method, headers: { 'user-agent': 'MaqraaApp/1.0.0 (Android 16)', ...(cookie ? { cookie } : {}), ...(method === 'POST' ? { origin: site, 'content-type': 'application/json' } : {}) } }, (res) => { let t = ''; res.on('data', (c) => (t += c)); res.on('end', () => ok({ status: res.statusCode, body: JSON.parse(t || '{}'), cookie: res.headers['set-cookie']?.[0]?.split(';')[0] })); });
+  const r = (demo ? https : http).request(site + '/api' + path, { method, headers: { 'user-agent': 'MaqraaApp/1.0.0 (Android 16)', ...(cookie ? { cookie } : {}), ...(method === 'POST' ? { origin: site, 'content-type': 'application/json' } : {}) } }, (res) => { let t = ''; res.on('data', (c) => (t += c)); res.on('end', () => ok({ status: res.statusCode, body: JSON.parse(t || '{}'), cookie: res.headers['set-cookie']?.[0]?.split(';')[0] })); });
   r.on('error', no); r.end(body ? JSON.stringify(body) : undefined);
 });
 const derive = async (salt, n) => (await promisify(pbkdf2)('12345678', Buffer.from(salt, 'base64url'), n, 32, 'sha256')).toString('base64url');
