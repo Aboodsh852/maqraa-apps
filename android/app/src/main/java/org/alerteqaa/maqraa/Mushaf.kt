@@ -16,7 +16,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -109,38 +114,70 @@ private fun glyph(size: TextUnit, font: FontFamily) = TextStyle(fontFamily = fon
 @Composable fun Glyph(w: Word, size: Float, hidden: Boolean = false, modifier: Modifier = Modifier) { val f = Quran.ready(Quran.fontKey(w.page)); if (f != null) Text(w.g, modifier.then(if (hidden) Modifier.clip(RoundedCornerShape(8.dp)).background(Tint2) else Modifier), color = if (hidden) Color.Transparent else Purple, style = glyph(fixed(size), f), softWrap = false) }
 @Composable fun WordAt(s: Int, a: Int, w: Int, size: Float = 34f) { val x by produceState<Word?>(null, s, a, w) { value = runCatching { Quran.word(s, a, w) }.getOrNull() }; Box(Modifier.heightIn(min = (size * 1.6f).dp), Alignment.Center) { x?.let { Glyph(it, size) } } }
 @OptIn(ExperimentalLayoutApi::class) @Composable
-fun Glyphs(words: List<Word>, size: Float = 28f, center: Boolean = false, hidden: (Int) -> Boolean = { false }, tap: ((Word) -> Unit)? = null) = FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(5.dp, if (center) Alignment.CenterHorizontally else Alignment.Start), Arrangement.spacedBy(5.dp)) { words.forEachIndexed { i, w -> Glyph(w, size, hidden(i), if (tap != null && !w.end) Modifier.clickable { tap(w) } else Modifier) } }
+fun Glyphs(words: List<Word>, size: Float = 28f, center: Boolean = false, hidden: (Int) -> Boolean = { false }, under: (Word) -> Int = { 0 }, tap: ((Word) -> Unit)? = null) = FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(5.dp, if (center) Alignment.CenterHorizontally else Alignment.Start), Arrangement.spacedBy(5.dp)) { words.forEachIndexed { i, w -> Glyph(w, size, hidden(i), Modifier.under(under(w)).then(if (tap != null && !w.end) Modifier.clickable { tap(w) } else Modifier)) } }
+/** The place itself, said beneath the word and never on it: 1 a dot for a note, 2 a line for the word chosen now. */
+private fun Modifier.under(k: Int): Modifier = if (k == 0) this else drawBehind { if (k == 2) drawLine(Green, Offset(size.width * .06f, size.height), Offset(size.width * .94f, size.height), 3.dp.toPx(), StrokeCap.Round) else drawCircle(Purple, 2.6.dp.toPx(), Offset(size.width / 2, size.height - 1.dp.toPx())) }
+private fun J.on(w: Word) = this["s"].i == w.s && this["a"].i == w.a && this["w"].i == w.w && !w.end
+private fun Word.same(x: Word?) = x != null && s == x.s && a == x.a && w == x.w && !end
+fun placeOf(w: Word) = "${SURAHS[w.s - 1]}، الآية ${ar(w.a)}، الكلمة ${ar(w.w)}"
+/** What each kind of sheikh looks for, the most his own first. The sheikh of tafsir marks no slips: he writes a benefit. */
+fun groupsFor(kind: String): List<String> = when (kind) { "tafsir" -> emptyList(); "ijazah" -> listOf("لحنٌ جليّ", "التجويد", "الوقف", "الحفظ"); else -> listOf("الحفظ", "لحنٌ جليّ", "التجويد", "الوقف") }
 
 @Composable fun SurahName(s: Int) = Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Tint).padding(5.dp), Alignment.Center) { Txt("سورة ${SURAHS[s - 1]}", T.titleSmall) }
 @Composable fun Basmala(size: Float) { val f by produceState(Quran.ready("bsml")) { if (value == null) value = runCatching { Quran.font("bsml") }.getOrNull() }; f?.let { Text("ﭑﭒﭓ", Modifier.fillMaxWidth(), color = Purple, textAlign = TextAlign.Center, style = glyph(fixed(size), it)) } }
 @Composable
-fun Passage(x: Span, size: Float = 28f, tap: ((Word) -> Unit)? = null) {
+fun Passage(x: Span, size: Float = 28f, notes: List<J> = emptyList(), chosen: Word? = null, fit: Float = 0f, tap: ((Word) -> Unit)? = null) {
     var failed by remember(x) { mutableStateOf(false) }; var turn by remember { mutableIntStateOf(0) }
     val words by produceState<List<Word>>(emptyList(), x, turn) { failed = false; value = try { Quran.words(x) } catch (e: Exception) { failed = true; emptyList() } }
     if (failed) Column { Alert("تعذّر فتح المصحف. تحقّق من الشبكة."); Link("أعد", "refresh") { turn++ } } else if (words.isEmpty()) Wait()
-    else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { words.groupBy { it.s }.forEach { (s, l) -> if (l[0].a == 1) { SurahName(s); if (s != 1 && s != 9) Basmala(size) }; Glyphs(l, size, tap = tap) } }
+    else BoxWithConstraints(Modifier.fillMaxWidth()) { // [fit]: the height it should fill, when it has the whole screen
+        val z = if (fit > 0f) kotlin.math.sqrt(maxWidth.value * fit / (words.size * 4.1f)).coerceIn(20f, 66f) * size else size
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { words.groupBy { it.s }.forEach { (s, l) -> if (l[0].a == 1) { SurahName(s); if (s != 1 && s != 9) Basmala(z) }; Glyphs(l, z, under = { w -> if (w.same(chosen)) 2 else if (notes.any { it.on(w) }) 1 else 0 }, tap = tap) } } }
 }
-/** One page exactly as printed. No colour is ever put on the words: what needs saying is said in the margin. */
+/** One page exactly as printed. No colour is ever put on the words: what needs saying is said in the margin and beneath. [full]: it fills the height it is given. */
 @Composable
-fun Leaf(p: Page?, max: Float = 40f, notes: List<J> = emptyList(), span: Span? = null, point: Triple<Int, Int, Int>? = null, onNotes: ((List<J>) -> Unit)? = null, tap: ((Word) -> Unit)? = null) = BoxWithConstraints(Modifier.fillMaxWidth()) {
-    if (p == null) { Box(Modifier.fillMaxWidth().height(maxWidth * 1.4f), Alignment.Center) { Wait() }; return@BoxWithConstraints }
-    val size = minOf(max, (maxWidth.value - 40f) / maxOf(p.em * 1.03f, 11f)); val font = Quran.ready(Quran.fontKey(p.n)) ?: return@BoxWithConstraints; val style = glyph(fixed(size), font)
-    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy((size * .16f).dp), Alignment.CenterHorizontally) {
+fun Leaf(p: Page?, max: Float = 40f, notes: List<J> = emptyList(), span: Span? = null, point: Triple<Int, Int, Int>? = null, onNotes: ((List<J>) -> Unit)? = null, chosen: Word? = null, full: Boolean = false, tap: ((Word) -> Unit)? = null) = BoxWithConstraints(if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), Alignment.Center) {
+    if (p == null) { Box(Modifier.fillMaxWidth().height(maxWidth * 1.2f), Alignment.Center) { Wait() }; return@BoxWithConstraints }
+    val side = if (full) 13f else 20f; val em = maxOf(p.em * 1.03f, 11f); val wide = (maxWidth.value - side * 2) / em; val size = if (full) minOf(wide, maxHeight.value / maxOf(p.rows.size, 9) / 1.72f) else minOf(max, wide)
+    val font = Quran.ready(Quran.fontKey(p.n)) ?: return@BoxWithConstraints; val style = glyph(fixed(size), font); val spread = full && p.rows.size > 11
+    Column(if (full) Modifier.widthIn(max = (size * em + side * 2).dp).then(if (spread) Modifier.fillMaxHeight() else Modifier) else Modifier.fillMaxWidth(), if (spread) Arrangement.SpaceBetween else Arrangement.spacedBy((size * .16f).dp), Alignment.CenterHorizontally) {
         for (r in p.rows) when {
             r.surah > 0 -> SurahName(r.surah)
             r.basmala -> Basmala(size)
             else -> {
-                val mine = notes.filter { k -> r.words.any { it.s == k["s"].i && it.a == k["a"].i && it.w == k["w"].i } }; val inside = span != null && r.words.any { it.s > 0 && it.s * 1000 + it.a in span.from.code..span.to.code }; val here = point != null && r.words.any { it.s == point.first && it.a == point.second && it.w == point.third && !it.end }
+                val mine = notes.filter { k -> r.words.any { k.on(it) } }; val inside = span != null && r.words.any { it.s > 0 && it.s * 1000 + it.a in span.from.code..span.to.code }; val here = point != null && r.words.any { it.s == point.first && it.a == point.second && it.w == point.third && !it.end }
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(18.dp).fillMaxHeight(), Alignment.CenterStart) { if (inside) Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(Green)) }
-                    Row(Modifier.weight(1f), if (r.full) Arrangement.SpaceBetween else Arrangement.spacedBy((size * .16f).dp, Alignment.CenterHorizontally)) { for (w in r.words) Text(w.g, if (tap != null && !w.end) Modifier.clickable { tap(w) } else Modifier, color = Purple, style = style, softWrap = false) }
-                    Box(Modifier.width(22.dp), Alignment.Center) { if (here) Icon("next", 20.dp, Green, 3.2f) else if (mine.isNotEmpty()) Box(Modifier.size(if (mine.size > 1) 19.dp else 11.dp).clip(CircleShape).background(if (mine.all { it["done"].yes }) Green else Purple).clickable(onNotes != null) { onNotes?.invoke(mine) }, Alignment.Center) { if (mine.size > 1) Txt(ar(mine.size), T.labelSmall, Color.White) } }
+                    Box(Modifier.width((side - 2).dp).fillMaxHeight(), Alignment.CenterStart) { if (inside) Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(Green)) }
+                    Row(Modifier.weight(1f), if (r.full) Arrangement.SpaceBetween else Arrangement.spacedBy((size * .16f).dp, Alignment.CenterHorizontally)) { for (w in r.words) Text(w.g, Modifier.under(if (w.same(chosen)) 2 else if (mine.any { it.on(w) }) 1 else 0).then(if (tap != null && !w.end) Modifier.clickable { tap(w) } else Modifier), color = Purple, style = style, softWrap = false) }
+                    Box(Modifier.width((side + 2).dp), Alignment.Center) { if (here) Icon("next", 20.dp, Green, 3.2f) else if (mine.isNotEmpty()) Box(Modifier.size(if (mine.size > 1) 17.dp else 10.dp).clip(CircleShape).background(if (mine.all { it["done"].yes }) Leafy else Solid).clickable(onNotes != null) { onNotes?.invoke(mine) }, Alignment.Center) { if (mine.size > 1) Txt(ar(mine.size), T.labelSmall, Color.White) } }
                 }
             }
         }
-        Txt(ar(p.n), T.titleSmall)
+        if (!full) Txt(ar(p.n), T.titleSmall)
     }
 }
+/** The whole screen for the mushaf: the page, or the passage alone in the largest letters that fit. Its bar hides by itself. */
+@Composable fun FullMushaf(page: Int, span: Span?, notes: List<J>, point: Triple<Int, Int, Int>?, chosen: Word?, turn: ((Int) -> Unit)?, tap: ((Word) -> Unit)?, close: () -> Unit) = androidx.compose.ui.window.Dialog(close, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val view = androidx.compose.ui.platform.LocalView.current; LaunchedEffect(Unit) { (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w -> w.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); androidx.core.view.WindowInsetsControllerCompat(w, view).run { systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) } } }
+    var text by remember { mutableStateOf(span != null && Api.plain.getBoolean("fulltext", false)) }; var zoom by remember { mutableFloatStateOf(1f) }; var bar by remember { mutableStateOf(true) }; LaunchedEffect(bar, page, zoom, text) { if (bar) { kotlinx.coroutines.delay(5000); bar = false } }; val go by rememberUpdatedState(turn); val n by rememberUpdatedState(page)
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Purple) { Box(Modifier.fillMaxSize().background(Paper).displayCutoutPadding()) {
+        if (text && span != null) BoxWithConstraints(Modifier.fillMaxSize()) { val h = maxHeight.value; Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(16.dp, 12.dp), Arrangement.Center) { Passage(span, zoom, notes, chosen, h - 60f, tap) } }
+        else Box(Modifier.fillMaxSize().padding(vertical = 8.dp).pointerInput(Unit) { var x = 0f; detectHorizontalDragGestures(onDragStart = { x = 0f }, onDragEnd = { if (kotlin.math.abs(x) > 60.dp.toPx()) go?.invoke((n + if (x > 0) 1 else -1).coerceIn(1, 604)) }) { c, dx -> c.consume(); x += dx } }) { Leaf(rememberPage(page), notes = notes, span = span?.takeIf { page in pagesOf(it) }, point = point, chosen = chosen, full = true, tap = tap) }
+        if (bar) Row(Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth().soft(28.dp, a = .35f, blur = 16.dp, dy = 7.dp).clip(RoundedCornerShape(28.dp)).background(if (Shade.night) Tint2 else Color.White).border(1.dp, Tint2, RoundedCornerShape(28.dp)).padding(7.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Round("shrink", "صغّر", fill = Tint, act = close); Column(Modifier.weight(1f)) { Txt(if (text && span != null) spanText(span) else SURAHS[surahOf(page)], T.titleSmall, lines = 1); if (!text) Txt("صفحة ${ar(page)}", T.labelSmall) }
+            if (text) { Round("minus", "أصغر", zoom > .55f, Tint) { zoom -= .12f }; Round("plus", "أكبر", zoom < 1.9f, Tint) { zoom += .12f } } else if (turn != null) { Round("back", "الصفحة السابقة", page > 1, Tint) { turn(page - 1) }; Round("next", "الصفحة التالية", page < 604, Tint) { turn(page + 1) } }
+            if (span != null) Chip(if (text) "الصفحة" else "المقطع", icon = if (text) "page" else "list") { text = !text; Api.plain.edit().putBoolean("fulltext", text).apply() }
+        } else Box(Modifier.align(Alignment.BottomStart).padding(8.dp)) { Round("more", "الأدوات", fill = Tint2.copy(alpha = .75f), size = 38.dp) { bar = true } }
+    } }
+}
+/** A word touched outside the meeting: the sheikh sends what to mend, by his kind; the student asks about it; anyone hears it. */
+@Composable private fun WordSheet(w: Word, student: Boolean, places: List<J>, close: () -> Unit) = Sheet(placeOf(w), if (places.isEmpty()) "" else if (student) "اسأل عنها شيخك، أو اسمعها" else "تصله مهمّةً تظهر في يومه", close) {
+    var at by remember { mutableIntStateOf(0) }; val x = places.getOrNull(at); var picked by remember { mutableStateOf("") }; var t by remember { mutableStateOf("") }; var lesson by remember { mutableStateOf(false) }; val job = work(); val v = one(w.s, w.a)
+    Box(Modifier.fillMaxWidth(), Alignment.Center) { Glyph(w, 52f) }; Row(verticalAlignment = Alignment.CenterVertically) { Listen(v, "w${w.s}:${w.a}", "اسمع آيتها"); TwinLink(v) }
+    if (x != null) { val id = x["halaqa"].s.ifEmpty { x["id"].s }; val k = kind(x["kind"].s); if (places.size > 1) Side { places.forEachIndexed { i, p -> Chip(kind(p["kind"].s).label, i == at) { at = i; picked = "" } } }
+        if (student) { Field("سؤالك عن هذه الكلمة", t, { t = it }, 600, 3); Btn("أرسل السؤال", Look.Go, "send", on = t.trim().length > 2 && !job.busy) { job.run("وصل سؤالك.", close) { if (Api.post("/student/questions", obj("halaqa" to id, "body" to "في «${placeOf(w)}»: ${t.trim()}".take(600), "s" to w.s, "a" to w.a))["full"].yes) throw ApiError(409, "many_tasks") } } }
+        else { groupsFor(k.key).forEach { g -> Txt(g, T.titleSmall); Wrap { MARKS.filter { it.group == g }.forEach { m -> Chip(m.label, picked == m.label) { picked = if (picked == m.label) "" else m.label } } } }; if (!k.recite) Btn("اكتب فائدةً في هذه الآية", Look.Go, "bookmark") { lesson = true }; Field(if (k.recite) "كلمةٌ معها (إن شئت)" else "أو ما تريده منه فيها", t, { t = it }, 60, 2)
+            Btn("أرسلها له", if (k.recite) Look.Go else Look.Soft, "send", on = (picked.isNotEmpty() || t.trim().length > 1) && !job.busy) { job.run("وصلته الملاحظة.", close) { Api.post("/supervisor/halaqat/$id/tasks", obj("title" to listOf(picked, "${SURAHS[w.s - 1]} ${ar(w.a)}، الكلمة ${ar(w.w)}", t.trim()).filter { it.isNotEmpty() }.joinToString(": ").take(120), "daily" to false)) } }; if (lesson) LessonSheet(listOf(id to "له"), v, { lesson = false }) } } }
 @Composable fun rememberPage(n: Int): Page? = produceState<Page?>(null, n) { value = null; while (value == null) { value = runCatching { Quran.page(n) }.getOrNull(); if (value == null) kotlinx.coroutines.delay(4000) } }.value
 
 // ───── Verses that resemble these ─────
@@ -169,7 +206,7 @@ fun MushafScreen(student: String = "") {
     val state = rememberPagerState((if (student.isEmpty()) Api.plain.getInt("page", 0) else 0).let { if (it > 0) it else wird?.let { w -> pageOf(w.from) } ?: 1 } - 1) { 604 }; val n = state.currentPage + 1; val scope = rememberCoroutineScope(); fun go(p: Int) = scope.launch { state.scrollToPage(p - 1) }
     LaunchedEffect(n) { if (student.isEmpty()) Api.plain.edit().putInt("page", n).apply(); runCatching { if (n < 604) Quran.page(n + 1) } }
     LaunchedEffect(Nav.page) { if (Nav.page > 0) { state.scrollToPage(Nav.page - 1); Nav.page = 0 } }
-    var sheet by remember { mutableStateOf("") }; var shown by remember { mutableStateOf<List<J>>(emptyList()) }; val turns = book?.get("turns")?.list ?: emptyList(); val marks = book?.get("marks")?.list ?: emptyList(); val here = spanOfPages(n, n)
+    var full by remember { mutableStateOf(false) }; var word by remember { mutableStateOf<Word?>(null) }; var sheet by remember { mutableStateOf("") }; var shown by remember { mutableStateOf<List<J>>(emptyList()) }; val turns = book?.get("turns")?.list ?: emptyList(); val marks = book?.get("marks")?.list ?: emptyList(); val here = spanOfPages(n, n)
     // «يتابعني»: he reads aloud, the line he is on is marked in the margin, and the page turns by itself
     val c = LocalContext.current; var follow by remember { mutableStateOf(false) }; var spot by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }; val listen = asking(android.Manifest.permission.RECORD_AUDIO) { ok -> if (ok) { follow = true; App.tell("اقرأ من حيث شئت في الصفحة، وأنا أتابعك.") } else App.tell("اسمح بالميكروفون ليتابعك.", true) }
     LaunchedEffect(follow, n) { spot = null; if (!follow) { if (Ear.on) Ear.stop(); return@LaunchedEffect }; val p = runCatching { Quran.page(n) }.getOrNull() ?: return@LaunchedEffect; val l = p.rows.flatMap { it.words }.filter { !it.end && it.s > 0 }; val t = Follow.Track(l.map { it.text }, loose = true); t.begin(); Ear.start(c, l.take(60).map { it.text }, true) { said, last -> t.hear(said); if (last) t.begin(); if (t.done > 0) spot = l[minOf(t.done, l.size - 1)].let { Triple(it.s, it.a, it.w) }; if (t.done >= l.size - 1 && n < 604) { Khatmas.read(n); go(n + 1) } } }
@@ -178,12 +215,14 @@ fun MushafScreen(student: String = "") {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Paper).clickable { sheet = "where" }.padding(15.dp, 9.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Txt(SURAHS[surahOf(n)], T.titleMedium); Txt("الجزء ${ar(juzOf(n))} · صفحة ${ar(n)}", T.bodySmall) }; Icon("down", 17.dp) }
-            if (book != null) Round("map", "الخريطة") { sheet = "map" }; Round("save", "احفظ المصحف على جهازك") { sheet = "save" }
+            Round("expand", "ملء الشاشة") { full = true }; if (book != null) Round("map", "الخريطة") { sheet = "map" }; Round("save", "احفظ المصحف على جهازك") { sheet = "save" }
         }
         Row(Modifier.padding(horizontal = 14.dp)) { Side { if (Ear.able && student.isEmpty()) Chip(if (follow) "يتابعك" else "تابع قراءتي", follow, "mic") { if (follow) follow = false else listen() }; if (!follow) Listen(here, "page$n", "اسمعها"); TwinLink(here, true); if (wird != null && n in pagesOf(wird)) Pill(if (me.student) "وِردك" else "وِرده", Solid, Color.White, "bookmark"); turns.firstOrNull { t -> t["span"].span?.let { n in pagesOf(it) } == true }?.let { Pill("${if (me.student) "قرأتَها" else "قرأها"} ${day(it["at"].n)}${RATING[it["rating"].i]?.let { r -> " · $r" } ?: ""}", Wash, icon = "check") } } }
-        HorizontalPager(state, Modifier.weight(1f), beyondViewportPageCount = 1) { i -> val p = rememberPage(i + 1); Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp, 8.dp).padding(bottom = LocalFoot.current - 14.dp + if (k != null) 58.dp else 0.dp)) { Card(12.dp) { Leaf(p, notes = marks, span = wird?.takeIf { i + 1 in pagesOf(it) }, point = if (follow && i + 1 == n) spot else null, onNotes = if (book != null) ({ shown = it; sheet = "notes" }) else null) } } }
+        HorizontalPager(state, Modifier.weight(1f), beyondViewportPageCount = 1) { i -> val p = rememberPage(i + 1); Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp, 8.dp).padding(bottom = LocalFoot.current - 14.dp + if (k != null) 58.dp else 0.dp)) { Card(12.dp) { Leaf(p, notes = marks, span = wird?.takeIf { i + 1 in pagesOf(it) }, point = if (follow && i + 1 == n) spot else null, onNotes = if (book != null) ({ shown = it; sheet = "notes" }) else null, chosen = word, tap = { word = it }) } } }
     }
     if (k != null) Box(Modifier.fillMaxSize().padding(bottom = LocalFoot.current - 26.dp).padding(horizontal = 16.dp), Alignment.BottomCenter) { val due = k.due(amman(App.tick)); Row(Modifier.fillMaxWidth().soft(24.dp, a = .34f, blur = 18.dp, dy = 8.dp).clip(RoundedCornerShape(24.dp)).background(if (Shade.night) Tint2 else Color.White).border(1.dp, if (Shade.night) Color(0xFF5A4DA6) else Tint2, RoundedCornerShape(24.dp)).padding(start = 9.dp, end = 15.dp, top = 7.dp, bottom = 7.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ring(k.read / 604f, 36.dp, 5.dp, Purple); Column(Modifier.weight(1f)) { Txt("ختمة التلاوة", T.labelMedium); Txt(if (n < k.at) "وصلتَ إلى صفحة ${ar(k.at)}" else if (due == 0) "أتممت نصيب اليوم" else "بقي ${pagesText(due)} اليوم", T.labelSmall) }; if (n >= k.at) Btn("قرأتُ إلى هنا", Look.Go, "check", wide = false, small = true) { Khatmas.read(n) } else Btn("اذهب إليها", Look.Soft, wide = false, small = true) { go(minOf(604, k.at)) } } }
+    if (full) FullMushaf(n, wird, marks, if (follow) spot else null, word, { go(it) }, { word = it }) { full = false }
+    word?.let { w -> WordSheet(w, me.student, if (me.student || student.isNotEmpty()) places ?: emptyList() else emptyList()) { word = null } }
     when (sheet) {
         "where" -> Sheet("إلى أين؟", close = { sheet = "" }) { var juz by remember { mutableStateOf(false) }; var find by remember { mutableStateOf("") }; Seg(listOf(false to "السور", true to "الأجزاء"), juz) { juz = it }
             if (juz) Tiles((1..30).map { it to ar(it) }, 5, { it == juzOf(n) }) { go(JUZ_PAGE[it - 1]); sheet = "" } else { Field("ابحث عن سورة", find, { find = it }); Rows(SURAHS.withIndex().filter { find.isBlank() || find.trim() in it.value }) { (i, s) -> Line(s, "صفحة ${ar(SURAH_PAGE[i])}", act = { go(SURAH_PAGE[i]); sheet = "" }) { Pill(ar(i + 1)) } } } }
