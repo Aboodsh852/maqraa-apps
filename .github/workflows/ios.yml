@@ -7,7 +7,7 @@ permissions: { contents: write }
 concurrency: { group: "ios-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   ios:
-    runs-on: ${{ contains(github.event.head_commit.message, '[arm]') && 'macos-15' || 'macos-15-intel' }} # say [arm] in the commit for the other kind
+    runs-on: ${{ contains(github.event.head_commit.message, '[arm]') && 'macos-15' || 'macos-15-intel' }} # say [arm] in the commit for the other kind. «not acquired by Runner» means no Mac was free, not a fault of the app: push again
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

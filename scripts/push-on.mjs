@@ -5,6 +5,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 
 const from = process.argv[2] ?? join(homedir(), 'Downloads'), server = process.argv[3] ?? join(homedir(), 'Desktop', 'maqraa-platform');
 const APP = 'org.alerteqaa.maqraa', REPO = 'Aboodsh852/maqraa-apps';
@@ -22,8 +23,13 @@ const plist = files.filter((f) => f.endsWith('.plist')).map(read).find((t) => t.
 const run = (what, cmd, input, cwd) => { const r = spawnSync(cmd, { input, cwd, shell: true, encoding: 'utf8' }); console.log((r.status === 0 ? 'done    ' : 'FAILED  ') + what); if (r.status !== 0) { console.error((r.stderr || r.stdout || '').slice(-400)); process.exitCode = 1; } };
 const c = android.client.find((c) => c.client_info.android_client_info?.package_name === APP);
 const values = [`app=${c.client_info.mobilesdk_app_id}`, `key=${c.api_key[0].current_key}`, `project=${project}`, `sender=${android.project_info.project_number}`].join('\n');
-run('Android values to GitHub', `gh secret set PUSH_PROPERTIES --repo ${REPO}`, values);
-if (plist) run('iPhone file to GitHub', `gh secret set GOOGLE_SERVICE_INFO --repo ${REPO}`, plist); else console.log('skipped iPhone: GoogleService-Info.plist was not found');
+// GitHub's own page, the value already copied: he pastes it and saves.
+const paste = async (name, value) => {
+  spawnSync('clip', { input: value, shell: true }); spawnSync(`start "" "https://github.com/${REPO}/settings/secrets/actions/new"`, { shell: true });
+  const ask = createInterface({ input: process.stdin, output: process.stdout }); await ask.question(`\nIn the page that opened:\n  Name:   ${name}\n  Secret: paste (Ctrl+V), then «Add secret».\nPress Enter here when it is saved. `); ask.close();
+};
+await paste('PUSH_PROPERTIES', values);
+if (plist) await paste('GOOGLE_SERVICE_INFO', plist); else console.log('skipped iPhone: GoogleService-Info.plist was not found');
 const key = JSON.stringify(json(account));
 run('server key, try-out site', 'npx wrangler secret put FCM_ACCOUNT --env demo', key, server);
 run('server key, the maqraa', 'npx wrangler secret put FCM_ACCOUNT --env=""', key, server);
