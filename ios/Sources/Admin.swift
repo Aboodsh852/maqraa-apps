@@ -232,13 +232,23 @@ private struct RequestCard: View {
     }
     var body: some View {
         Card {
-            Line(r["name"].s, "\(audience(r["gender"].s, r["child"].yes))، \(whenText(r["created_at"].i))", ava: r["name"].s, f: r["gender"].s == "f") { Round("send", "واتساب", fill: Tint) { whatsapp(r["phone"].s) } }
+            person
             Txt(wish)
-            if r["child"].yes { Txt("وليّ أمره \(r["guardian_name"].s)\(r["solo_ok"].yes ? "، وأذن باللقاء الفرديّ" : "، ولم يأذن باللقاء الفرديّ بعد")") }
+            if r["child"].yes { Txt(guardian) }
             if r["note"].yes { Note(r["note"].s) }
             suggestion
-            HStack(spacing: 9) { Btn(r["suggest"].no ? "اقبله" : "اقبله بهذا", .go, small: true, on: !busy, act: accept); Btn("اعتذر", .soft, small: true, act: decline) }
+            choices
         }
+    }
+    private var person: some View {
+        let name = r["name"].s, f = r["gender"].s == "f", phone = r["phone"].s
+        let sub: String = audience(r["gender"].s, r["child"].yes) + "، " + whenText(r["created_at"].i)
+        return Line(name, sub, ava: name, f: f) { Round("send", "واتساب", fill: Tint) { whatsapp(phone) } }
+    }
+    private var guardian: String { "وليّ أمره " + r["guardian_name"].s + (r["solo_ok"].yes ? "، وأذن باللقاء الفرديّ" : "، ولم يأذن باللقاء الفرديّ بعد") }
+    private var choices: some View {
+        let yes: String = r["suggest"].no ? "اقبله" : "اقبله بهذا"
+        return HStack(spacing: 9) { Btn(yes, .go, small: true, on: !busy, act: accept); Btn("اعتذر", .soft, small: true, act: decline) }
     }
     @ViewBuilder private var suggestion: some View {
         if let s = r["suggest"].orNil { Button(action: change) { suggested(s) }.buttonStyle(.plain) }

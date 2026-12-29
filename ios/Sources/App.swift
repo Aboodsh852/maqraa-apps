@@ -42,7 +42,7 @@ struct Root: View {
             if !s.ready { ProgressView().tint(Purple).controlSize(.large) } else if !s.link.isEmpty { gate } else if s.me == nil { LoginScreen() } else { Shell() }
         }
         .foregroundStyle(Purple).overlay(alignment: .bottom) { ToastView().padding(.bottom, s.me == nil ? 10 : 62) }
-        .task { if !s.ready { await s.boot() }; arrive() }
+        .task { if !s.ready { await s.boot() }; await Studio.pose(); arrive() }
         .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(15)); s.tick = nowMs() } }
         .onChange(of: s.me?.code) { arrive() }
         .onOpenURL { u in if u.scheme == "maqraa" { let p = u.path(); s.link = ""; if s.me != nil { s.go(p.isEmpty ? "/app" : p) } else { AppDelegate.waiting = p } } else { s.open(u); if s.me == nil && s.link.isEmpty { AppDelegate.waiting = u.path() } } }
