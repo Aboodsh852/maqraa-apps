@@ -108,7 +108,7 @@ fun suggest(k: Kind, levels: Map<String, Int>, j: Int, kh: Int, t: Int, touched:
 }
 
 // ───── Words and numbers ─────
-fun ar(n: Any): String = n.toString().map { if (it in '0'..'9') '٠' + (it - '0') else it }.joinToString("")
+fun ar(n: Any): String = (if (n is Double || n is Float) n.toString().replace('.', '٫') else n.toString()).map { if (it in '0'..'9') '٠' + (it - '0') else it }.joinToString("")
 fun count(n: Int, one: String, two: String, few: String, many: String) = when { n == 1 -> one; n == 2 -> two; n % 100 in 3..10 -> "${ar(n)} $few"; else -> "${ar(n)} $many" }
 fun spanText(x: Span): String {
     val a = SURAHS[x.from.s - 1]

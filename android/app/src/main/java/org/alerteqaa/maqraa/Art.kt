@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -115,7 +116,7 @@ private class Trail { val a = FloatArray(40); var at = 0; fun put(v: Float) { at
         Column(Modifier.align(Alignment.TopCenter).padding(top = maxHeight * .17f).widthIn(max = maxWidth * .44f), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally, content = middle)
     }
 }
-private fun DrawScope.figure(d: Drawing, here: Boolean, hand: Float, nod: Float, dip: Float) { if (here) curves(d, hand, nod, dip) else { val v = if (Shade.night) Color(0xFF4A3F85) else Color(0xFFDAD1F6); for (q in d.l) if (q.fill != null && q.a > .9f) drawPath(q.path, v) } }
+private fun DrawScope.figure(d: Drawing, here: Boolean, hand: Float, nod: Float, dip: Float) { if (here) curves(d, hand, nod, dip) else { val c = drawContext.canvas; c.saveLayer(Rect(-120f, -245f, 120f, 20f), Paint().apply { alpha = if (Shade.night) .36f else .32f }); curves(d, hand, 0f, 0f); c.restore() } } // not here yet: the same figure, faint
 private fun DrawScope.rug(x: Float, y: Float, rx: Float, ry: Float, top: Color, foot: Color, side: Color, line: Color, shade: Color) {
     drawOval(Color(0xFF4A3E97).copy(alpha = .1f), Offset(x - rx * .96f, y + 52 - ry), Size(rx * 1.92f, ry * 2)); drawPath(Path().apply { moveTo(x - rx, y); lineTo(x - rx, y + 22); arcTo(Rect(x - rx, y + 22 - ry, x + rx, y + 22 + ry), 180f, -180f, false); lineTo(x + rx, y); close() }, side)
     drawOval(Brush.linearGradient(listOf(top, foot), Offset(x - rx, y - ry), Offset(x + rx, y + ry)), Offset(x - rx, y - ry), Size(rx * 2, ry * 2)); drawOval(line, Offset(x - rx + 17, y - ry + 9), Size(rx * 2 - 34, ry * 2 - 18), style = Stroke(2.6f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 10f)))); drawOval(shade.copy(alpha = .3f), Offset(x - rx * .7f, y + 8 - ry * .4f), Size(rx * 1.4f, ry * .8f))

@@ -122,7 +122,7 @@ val LocalOpening = compositionLocalOf<Opening?> { null }
 @Composable fun Enter(content: @Composable () -> Unit) {
     val o = LocalOpening.current; val i = remember { if (o != null && o.fresh) o.n++ else -1 }; if (i < 0) { content(); return }
     val a = remember { Animatable(0f) }; LaunchedEffect(Unit) { delay(i * 48L); a.animateTo(1f, tween(460, easing = CubicBezierEasing(.2f, .8f, .2f, 1f))) }
-    Box(Modifier.graphicsLayer { alpha = a.value; translationY = (1 - a.value) * 26.dp.toPx() }) { content() }
+    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = a.value; translationY = (1 - a.value) * 26.dp.toPx() }) { content() }
 }
 
 // ───── Words and drawings ─────
@@ -144,7 +144,7 @@ fun Icon(name: String, size: Dp = 22.dp, tint: Color = LocalContentColor.current
 @Composable fun Txt(t: String, style: TextStyle = T.bodyMedium, color: Color = Color.Unspecified, align: TextAlign? = null, lines: Int = Int.MAX_VALUE, modifier: Modifier = Modifier) = Text(t, modifier, color, style = style, textAlign = align, maxLines = lines, overflow = TextOverflow.Ellipsis)
 /** A word of the title in green, over the landing's own stroke of the pen. */
 @Composable fun Penned(t: String, style: TextStyle = T.displaySmall) { val a = remember { Animatable(0f) }; LaunchedEffect(Unit) { delay(350); a.animateTo(1f, tween(700)) }; val c = Green
-    Text(t, Modifier.drawBehind { val y = size.height * .93f; val w = size.width * a.value; val r = size.width; if (w > 1) { val p = Path().apply { moveTo(r, y - 2.dp.toPx()); quadraticTo(r - w / 2, y - 7.dp.toPx(), r - w, y - 1.dp.toPx()) }; val q = Path().apply { moveTo(r - w * .12f, y + 4.dp.toPx()); quadraticTo(r - w * .5f, y, r - w * .82f, y + 4.dp.toPx()) }; val s = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round); drawPath(p, c, style = s); drawPath(q, c.copy(alpha = .55f), style = s) } }, c, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    Text(t, Modifier.drawBehind { val y = size.height * 1.03f; val w = size.width * a.value; val r = size.width; if (w > 1) { val p = Path().apply { moveTo(r, y - 2.dp.toPx()); quadraticTo(r - w / 2, y - 7.dp.toPx(), r - w, y - 1.dp.toPx()) }; val q = Path().apply { moveTo(r - w * .12f, y + 4.dp.toPx()); quadraticTo(r - w * .5f, y, r - w * .82f, y + 4.dp.toPx()) }; val s = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round); drawPath(p, c, style = s); drawPath(q, c.copy(alpha = .55f), style = s) } }, c, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 
 @Composable
 fun rememberTap(): () -> Unit { val v = LocalView.current; return { v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) } }

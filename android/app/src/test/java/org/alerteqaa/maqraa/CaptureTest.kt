@@ -42,20 +42,24 @@ class CaptureTest {
         rule.setContent { view = LocalView.current; MaqraaTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Surface(Modifier.fillMaxSize(), color = Ground, contentColor = Purple) { Root() } } } }
         for ((name, href) in screens) {
             rule.runOnUiThread { Nav.asked = false; Nav.reset(); Nav.go(href); look?.invoke() }
-            repeat(if (name == "mushaf") 70 else 16) { rule.mainClock.advanceTimeBy(250); Thread.sleep(60) }
-            val v = view!!.rootView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); rule.runOnUiThread { v.draw(Canvas(b)) }
+            repeat(if (name == "mushaf") 60 else 16) { rest() }
+            val v = view!!.rootView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); rule.runOnUiThread { v.draw(Canvas(b)); over(b) }
             File(out, "$code-$name${if (night) "-night" else ""}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
             assertTrue("$name is blank", (0 until b.height step 9).map { b.getPixel(b.width / 2, it) }.toSet().size > 4)
         }
         println("$code asked for what was not saved: $missing")
     }
+    /** A quarter of a second passes: for the clock, for the network, and for whoever waits on the main thread. */
+    private fun rest() { rule.runOnUiThread { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }; rule.mainClock.advanceTimeBy(250); Thread.sleep(45); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
+    /** A sheet lives in a window of its own: drawn over the page, as the eye sees it. */
+    private fun over(b: Bitmap) { val d = org.robolectric.shadows.ShadowDialog.getLatestDialog() ?: return; if (!d.isShowing) return; val v = d.window!!.decorView; val c = Canvas(b); c.drawColor(0x66171239); v.draw(c) }
     @Test fun student() = shoot("333333", listOf("today" to "/app", "times" to "/app/times", "mushaf" to "/app/mushaf", "turns" to "/app/turns", "train" to "/app/train", "practice" to "/app/practice", "notices" to "/app/notices", "me" to "/app/me", "session" to "/app/session", "recite" to "/app/recite", "khatma" to "/app/khatma", "path" to "/app/path"))
     @Test fun night() = shoot("333333", listOf("today" to "/app", "mushaf" to "/app/mushaf", "khatma" to "/app/khatma"), true)
     @Test fun helper() = shoot("222222", listOf("helper" to "/app/students")) { Nav.text = "?انقل لقاء أنس إلى الغد الساعة ٧ مساءً"; Nav.asked = true }
     /** The door before anyone signs in, and the welcome before it. */
     @Test fun door() { val c = RuntimeEnvironment.getApplication(); val all = answers("333333"); Api.fake = { _, p, _ -> if (p == "/me") JSONObject().put("door", all.getJSONObject("/me").getJSONObject("door")).put("demo", true).toString() else throw ApiError(404, "not_found") }; Api.start(c); Notify.start(c); Shade.mode = 0; App.me = null; App.door = J(all.getJSONObject("/me").getJSONObject("door")); App.ready = true; Nav.link = ""; Nav.reset(); var view: android.view.View? = null; rule.mainClock.autoAdvance = false; val first = androidx.compose.runtime.mutableStateOf(true)
         rule.setContent { view = LocalView.current; MaqraaTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Surface(Modifier.fillMaxSize(), color = Ground, contentColor = Purple) { androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().air()) { if (first.value) Welcome { } else LoginScreen() } } } } }
-        for (n in listOf("welcome", "login")) { rule.runOnUiThread { first.value = n == "welcome" }; repeat(14) { rule.mainClock.advanceTimeBy(250); Thread.sleep(30) }; val v = view!!.rootView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); rule.runOnUiThread { v.draw(Canvas(b)) }; File(out, "0-$n.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
+        for (n in listOf("welcome", "login")) { rule.runOnUiThread { first.value = n == "welcome" }; repeat(14) { rest() }; val v = view!!.rootView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); rule.runOnUiThread { v.draw(Canvas(b)) }; File(out, "0-$n.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
     /** The widgets, as they will stand on the home screen. */
     @Test fun widgets() { val c = RuntimeEnvironment.getApplication(); Api.fake = { _, _, _ -> "{}" }; Api.start(c); Outside.start(c); Zone.amman = false; Api.secret("outside", obj("role" to "student", "f" to false, "at" to System.currentTimeMillis() + 5 * HOUR, "id" to "h", "who" to "شيخ الحفظ التجريبي", "wird" to spanText(sp(67, 19, 67, 25)), "done" to 2, "all" to 4, "run" to 6).toString()); for ((n, b) in listOf("wide" to meetPicture(c, 680, 340), "small" to meetPicture(c, 320, 320), "day" to dayPicture(c, 320, 320))) File(out, "0-widget-$n.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     /** The sentences and the recitations both apps must understand alike (shared/cases.json). */

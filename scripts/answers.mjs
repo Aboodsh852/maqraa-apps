@@ -16,7 +16,7 @@ const call = (method, path, body, cookie) => new Promise((ok, no) => {
 });
 const derive = async (salt, n) => (await promisify(pbkdf2)('12345678', Buffer.from(salt, 'base64url'), n, 32, 'sha256')).toString('base64url');
 const ASKS = {
-  '333333': ['/me', '/student/home', '/notices', '/student/progress', '/student/words', '/student/turns', '/student/mushaf', '/student/notebook', '/student/month', '/student/ijazat', '/student/certs', '/student/known', '/student/quiz', '/me/devices', '/push'],
+  '333333': ['/me', '/student/home', '/notices', '/student/progress', '/student/words', '/student/turns', '/student/mushaf', '/student/notebook', '/student/month', '/student/ijazat', '/student/certs', '/student/known', '/student/quiz', '/student/days', '/me/devices', '/push'],
   '222222': ['/me', '/supervisor/home', '/notices', '/supervisor/waiting', '/supervisor/hours', '/supervisor/plans', '/supervisor/questions', '/supervisor/log', '/supervisor/lessons', '/announcements'],
   '222224': ['/me', '/supervisor/isnad'],
   '111111': ['/me', '/admin/home', '/notices', '/admin/requests', '/admin/wants', '/admin/halaqat?s=first', '/admin/people?role=student', '/admin/people?role=supervisor', '/admin/report?days=30', '/admin/automation', '/admin/audit'],

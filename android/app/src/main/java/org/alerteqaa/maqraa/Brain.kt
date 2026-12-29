@@ -27,7 +27,8 @@ private fun tokens(s: String): List<String> {
         out += n?.toString() ?: x; i++ }
     return out
 }
-private fun bare(w: String) = w.removePrefix("و").let { if (it.length > 4) it.removePrefix("بال").removePrefix("لل").removePrefix("ال").removePrefix("ل").removePrefix("ب") else it.removePrefix("ل") }
+/** One prefix off, never two: «اللقاء» is «لقاء», not «قاء». */
+private fun bare(w: String): String { val x = if (w.length > 3) w.removePrefix("و") else w; return when { x.length > 5 && x.startsWith("بال") -> x.drop(3); x.length > 3 && (x.startsWith("لل") || x.startsWith("ال")) -> x.drop(2); x.length > 3 && (x[0] == 'ل' || x[0] == 'ب') -> x.drop(1); else -> x } }
 
 // ───── «قل ما تريد»: what one sentence asks for ─────
 /** [kind] is what to do; the rest is what the sentence said, and only that. [day] and [last]: days from today, -1 when unsaid. [minute] of the day, -1 when unsaid; [sure]: morning or evening was said. */
@@ -56,7 +57,7 @@ private class Read(val w: List<String>, role: String, people: List<Pair<String, 
         if (clock >= 0) { val (a, b) = w[clock].split(':'); minute = a.toInt() * 60 + b.toInt(); used[clock] = true; j = clock } else if (h >= 0) num(h + 1)?.let { if (it in 1..23) { minute = it * 60; j = h + 1; used[h + 1] = true } }
         if (minute < 0) { val p = w.indexOfFirst { it in AM || it in PM }; if (p > 0 && !used[p - 1]) num(p - 1)?.let { if (it in 1..12) { minute = it * 60; j = p - 1; used[p - 1] = true } } }
         if (h >= 0) used[h] = true
-        if (minute >= 0) { for (k in j + 1..min(j + 4, w.size - 1)) { if (used[k]) continue; when (w[k]) { "ونصف", "ونص", "نصف" -> { minute += 30; used[k] = true }; "وربع" -> { minute += 15; used[k] = true }; "وثلث" -> { minute += 20; used[k] = true }; "ربع" -> if (w[k - 1] == "الا") { minute -= 15; used[k] = true; used[k - 1] = true }; "ثلث" -> if (w[k - 1] == "الا") { minute -= 20; used[k] = true; used[k - 1] = true } } }
+        if (minute >= 0) { for (k in j + 1..min(j + 4, w.size - 1)) { if (used[k]) continue; when (w[k]) { "ونصف", "ونص", "نصف", "والنصف", "النصف" -> { minute += 30; used[k] = true }; "وربع", "والربع" -> { minute += 15; used[k] = true }; "وثلث", "والثلث" -> { minute += 20; used[k] = true }; "ربع" -> if (w[k - 1] == "الا") { minute -= 15; used[k] = true; used[k - 1] = true }; "ثلث" -> if (w[k - 1] == "الا") { minute -= 20; used[k] = true; used[k - 1] = true } } }
             val am = has("صباحا", "الصبح", "فجرا"); val pm = has("مساء", "المساء", "ليلا", "بالليل", "عصرا", "المغرب", "العشاء", "ظهرا"); sure = am || pm || minute >= 780; if (pm && minute < 720) minute += 720; if (am && minute >= 720) minute -= 720; if (!sure && minute < 720) minute += 720; w.forEachIndexed { k, x -> if (x in AM || x in PM) used[k] = true } }
         // «بعد ساعة»
         if (minute < 0) { val a = at("بعد"); if (a >= 0 && day < 0) { val x = w.getOrNull(a + 1) ?: ""; val y = w.getOrNull(a + 2) ?: ""; val m = when { x == "ساعه" -> 60; x == "ساعتين" -> 120; num(a + 1) != null && y.startsWith("ساع") -> num(a + 1)!! * 60; num(a + 1) != null && y.startsWith("دقي") -> num(a + 1)!!; else -> 0 }; if (m > 0 && now + m < 1440) { minute = now + m; day = 0; sure = true; for (k in a..min(a + 2, w.size - 1)) used[k] = true } } }
@@ -64,7 +65,8 @@ private class Read(val w: List<String>, role: String, people: List<Pair<String, 
         val asked = at("سوره"); val opens = has("افتح", "افتحي", "شغل", "شغلي", "اسمع", "اسمعني", "سمعني", "اقرا", "اقراي", "وري", "ورني", "ورد", "ورده", "وردها", "احفظ", "اختبرني"); var s = -1; var len = 0; var from = -1
         for (k in w.indices) { if (used[k] && k != asked + 1) continue; for (n in FOLDED.indices) { val name = FOLDED[n].split(' '); val hit = name.indices.all { z -> w.getOrNull(k + z).let { x -> x == name[z] || x?.removePrefix("ب") == name[z] || (z == 0 && x == "و" + name[z]) } }; if (!hit || name.size < len) continue; val shy = FOLDED[n] in SHARED && !(asked >= 0 && asked == k - 1) && !(opens && who.isEmpty() && day < 0 && minute < 0); if (shy) continue; s = n + 1; len = name.size; from = k } }
         val juz = at("الجزء", "جزء"); val pg = at("الصفحه", "صفحه")
-        if (juz >= 0) { val y = w.getOrNull(juz + 1) ?: ""; val n = when (y) { "عم" -> 30; "تبارك" -> 29; else -> num(juz + 1) ?: 0 }; if (n in 1..30) { span = spanOfPages(JUZ_PAGE[n - 1], if (n == 30) 604 else JUZ_PAGE[n] - 1); page = JUZ_PAGE[n - 1]; used[juz] = true; used[juz + 1] = true } }
+        val said = w.joinToString(" "); val known = if ("الكرسي" in said) one(2, 255) else if ("خواتيم البقره" in said || "اواخر البقره" in said) sp(2, 285, 2, 286) else null
+        if (known != null) { span = known; page = pageOf(known.from) } else if (juz >= 0) { val y = w.getOrNull(juz + 1) ?: ""; val n = when (y) { "عم" -> 30; "تبارك" -> 29; else -> num(juz + 1) ?: 0 }; if (n in 1..30) { span = spanOfPages(JUZ_PAGE[n - 1], if (n == 30) 604 else JUZ_PAGE[n] - 1); page = JUZ_PAGE[n - 1]; used[juz] = true; used[juz + 1] = true } }
         else if (pg >= 0 && num(pg + 1) in 1..604) { page = num(pg + 1)!!; used[pg] = true; used[pg + 1] = true }
         else if (s > 0) { for (k in from until from + len) used[k] = true; if (asked >= 0) used[asked] = true; val n = (from + len until w.size).filter { !used[it] }.mapNotNull { k -> w[k].toIntOrNull()?.let { k to it } }.filter { it.second in 1..AYAT[s - 1] }.take(2); n.forEach { used[it.first] = true }; for (k in w.indices) if (w[k] in AYA) used[k] = true
             span = when (n.size) { 0 -> sp(s, 1, s, AYAT[s - 1]); 1 -> sp(s, n[0].second, s, if (has("من") && !has("ايه")) AYAT[s - 1] else n[0].second); else -> sp(s, min(n[0].second, n[1].second), s, max(n[0].second, n[1].second)) }; page = pageOf(span!!.from) }
