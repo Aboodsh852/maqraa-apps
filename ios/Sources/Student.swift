@@ -129,15 +129,20 @@ private struct NextCard: View {
     @ViewBuilder private var midst: some View {
         if live { Pill("الآن", Leafy, .white, icon: "live"); Txt(g("شيخك ينتظرك", "معلّمتك تنتظرك"), .medium, center: true) }
         else if at == 0 { Txt("يُحدَّد موعدك قريبًا", .medium, center: true) }
-        else { Txt("بعد", .small); number(left.0); Txt(left.1, .small) }
+        else { Txt("بعد", .small); number(left.0); if !left.1.isEmpty { Txt(left.1, .small) } }
     }
     private func number(_ t: String) -> some View { Text(t).font(.custom("IBMPlexSansArabic-Bold", size: 40, relativeTo: .largeTitle)).foregroundStyle(Green).lineLimit(1).minimumScaleFactor(0.6) }
     /// How long until it: a number, and what it counts.
     private var left: (String, String) {
         let m = max(0, (at - now + MIN / 2) / MIN)
-        if m < 60 { return (ar(m), (3...10).contains(m) ? "دقائق" : "دقيقة") }
-        if m < 1440 { let n = (m + 30) / 60; return (ar(n), (3...10).contains(n) ? "ساعات" : "ساعة") }
-        let n = max(1, (midnight(at) - midnight(now)) / DAY); return (ar(n), (3...10).contains(n) ? "أيّام" : "يوم")
+        if m < 60 { return spell(m, "دقيقة", "دقيقتين", "دقائق") }
+        if m < 1440 { return spell((m + 30) / 60, "ساعة", "ساعتين", "ساعات") }
+        return spell(max(1, (midnight(at) - midnight(now)) / DAY), "يوم", "يومين", "أيّام")
+    }
+    /// One and two are said, not written.
+    private func spell(_ n: Int, _ one: String, _ two: String, _ few: String) -> (String, String) {
+        if n == 0 { return ("لحظات", "") }; if n == 1 { return (one, "") }; if n == 2 { return (two, "") }
+        return (ar(n), (3...10).contains(n) ? few : one)
     }
     private var title: String { live ? "لقاؤك مفتوح" : at > 0 ? whenText(at, now) : "نختار لك وقتًا" }
     private var whom: String { let m = minutes(h["duration"].i); return h["supervisor"].yes ? "مع " + h["supervisor"].s + "، " + m : m }
