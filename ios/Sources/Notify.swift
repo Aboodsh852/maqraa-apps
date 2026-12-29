@@ -13,7 +13,7 @@ enum Notify {
     private static var center: UNUserNotificationCenter { .current() }
     private static let keep = UserDefaults.standard
     /// Also forgets every reminder of the account that signed out.
-    static func clear() { center.removeAllDeliveredNotifications(); center.setBadgeCount(0); if Keychain.get("cookie") == nil { center.removeAllPendingNotificationRequests(); keep.removeObject(forKey: "noticed"); keep.removeObject(forKey: "seen") } }
+    static func clear() { center.removeAllDeliveredNotifications(); center.setBadgeCount(0); if Keychain.get("cookie") == nil { center.removeAllPendingNotificationRequests(); keep.removeObject(forKey: "noticed"); keep.removeObject(forKey: "seen"); keep.removeObject(forKey: Daily.shelf) } }
     static func allowed() async -> Bool { let s = await center.notificationSettings().authorizationStatus; return s == .authorized || s == .provisional || s == .ephemeral }
     static func ask() async -> Bool {
         if await center.notificationSettings().authorizationStatus == .denied { await MainActor.run { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) } }; return false }
@@ -32,8 +32,12 @@ enum Notify {
         let last = keep.integer(forKey: "noticed")
         if last > 0 && !Push.live { for n in d["notices"].list.reversed() where !n["read"].yes && n["at"].i > last { if fresh(n["id"].s) { show(n["id"].s, n["title"].s, n["body"].s, n["href"].s, meet: n["kind"].s == "halaqa") } } }
         saw(d)
-        let role = Keychain.get("me").flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) }.map { J($0)["role"].s } ?? ""
-        if role == "student" || role == "supervisor", let h = try? await Api.get("/\(role)/home") { await Remind.plan(home: h, role: role) }
+        let kept: Any? = Keychain.get("me").flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) }
+        let u = J(kept), role = u["role"].s
+        if role == "student" || role == "supervisor", let h = try? await Api.get("/\(role)/home") {
+            await Remind.plan(home: h, role: role)
+            await Outside.tell(h, Me(name: u["name"].s, role: role, gender: u["gender"].s, code: u["code"].s, child: u["child"].yes)) // the widgets, the island and the calendar with it
+        }
     }
     static func schedule() { let r = BGAppRefreshTaskRequest(identifier: task); r.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60); try? BGTaskScheduler.shared.submit(r) }
 }
@@ -54,6 +58,22 @@ enum Remind {
         }
         let center = UNUserNotificationCenter.current(), new = list
         center.getPendingNotificationRequests { old in center.removePendingNotificationRequests(withIdentifiers: old.map(\.identifier).filter { $0.hasPrefix("al-") }); for r in new { center.add(r) } }
+    }
+}
+
+/// What he asked to be told every day, at the hour he chose: the phone repeats it by itself, open or closed.
+enum Daily {
+    static let shelf = "daily"
+    private static var all: [String: Int] { UserDefaults.standard.dictionary(forKey: shelf) as? [String: Int] ?? [:] }
+    /// The minute of the day, below zero when it was not asked for.
+    static func minute(_ id: String) -> Int { all[id] ?? -1 }
+    static func set(_ id: String, _ minute: Int?, _ title: String, _ body: String, _ href: String) {
+        var l: [String: Int] = all; l[id] = minute; UserDefaults.standard.set(l, forKey: shelf)
+        let center = UNUserNotificationCenter.current(), name = "dy-" + id
+        guard let m = minute else { center.removePendingNotificationRequests(withIdentifiers: [name]); return }
+        var at = DateComponents(); at.hour = m / 60 % 24; at.minute = m % 60
+        // One of the same name takes the place of the last.
+        center.add(UNNotificationRequest(identifier: name, content: Notify.content(title, body, href, meet: false), trigger: UNCalendarNotificationTrigger(dateMatching: at, repeats: true)))
     }
 }
 

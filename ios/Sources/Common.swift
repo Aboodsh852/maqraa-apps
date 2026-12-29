@@ -11,10 +11,11 @@ struct Password: View {
 struct LoginScreen: View {
     @State private var code = ""; @State private var word = ""; @State private var w = Work()
     var body: some View {
-        Gate("أهلًا بك") { door; form; others }
+        Gate("", open: true) { Story(f: false).padding(.horizontal, 4); promise; door; form; others }
             .task { if Store.shared.door == nil { await Store.shared.boot() } }
             .onChange(of: code) { _, v in let c = String(latinDigits(v).prefix(6)); if c != v { code = c } }
     }
+    private var promise: some View { VStack(spacing: 6) { Slogan("صوتُك يُسمَع فترتقي", "تلاوتُك"); Txt("لقاؤك مع القرآن وشيخك، من أيّ مكان", center: true) }.frame(maxWidth: .infinity) }
     @ViewBuilder private var door: some View {
         if let d = Store.shared.door { Card { Txt("جرّبها بلمسة، ببياناتٍ تجريبية", .medium); Tiles(d["people"].list.map { ($0[1].s, $0[0].s) }, 3, on: { $0 == code && w.busy }, pick: { c in code = c; enter(c, d["word"].s) }) } }
     }
@@ -30,6 +31,38 @@ struct LoginScreen: View {
     }
     private func enter(_ c: String, _ p: String) { w.run { let s = try await Api.post("/auth/start", ["code": c]); let k = try await Secret.derive(p, s["salt"].s, s["iterations"].i); let r = try await Api.post("/auth/login", ["code": c, "key": k]); word = ""; Store.shared.become(r["user"]) } }
 }
+/// A line of the landing: its last word in green, over a stroke of the pen.
+private struct Slogan: View {
+    let first, last: String
+    init(_ first: String, _ last: String) { self.first = first; self.last = last }
+    var body: some View { HStack(spacing: 7) { Txt(first, .headlineM, lines: 1); Penned(last, .headlineM) }.minimumScaleFactor(0.6) }
+}
+/// Three pages before the first sign-in: what this is, and what it does for you.
+struct Welcome: View {
+    let done: () -> Void
+    @State private var at = 0
+    @State private var women = false
+    init(_ done: @escaping () -> Void) { self.done = done }
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack { Txt("مقرأة الارتقاء", .medium); Spacer(); LinkBtn("تخطَّ", "", Purple, act: done) }.padding(.horizontal, 18).padding(.vertical, 10)
+            TabView(selection: $at) { first.tag(0); second.tag(1); third.tag(2) }.tabViewStyle(.page(indexDisplayMode: .never))
+            HStack(spacing: 8) { dots; Spacer(); Btn(at == 2 ? "ابدأ" : "التالي", .go, wide: false, act: next) }.padding(.horizontal, 22).padding(.bottom, 14)
+        }.frame(maxWidth: 620).frame(maxWidth: .infinity).environment(\.layoutDirection, .rightToLeft)
+    }
+    private func next() { if at == 2 { done() } else { withAnimation { at += 1 } } }
+    private var dots: some View { HStack(spacing: 7) { ForEach(0..<3, id: \.self) { i in Capsule().fill(i == at ? Solid : Tint2).frame(width: i == at ? 28 : 9, height: 9) } }.animation(.spring(duration: 0.35), value: at).accessibilityHidden(true) }
+    private func page<C: View>(@ViewBuilder _ content: () -> C) -> some View { VStack(spacing: 16) { content() }.padding(.horizontal, 22).frame(maxWidth: .infinity, maxHeight: .infinity) }
+    private var first: some View {
+        page { Story(f: women); Seg([(false, "للرجال شيخ"), (true, "وللنساء معلّمة")], women) { women = $0 }.frame(width: 250); Slogan("صوتُك يُسمَع فترتقي", "تلاوتُك"); Txt("شيخٌ لك وحدك، في وقتك، يسمعك ويصحّح لك في لحظته.", .large, center: true) }
+    }
+    private var second: some View {
+        page { Art("n-headset").frame(width: 230, height: 230); Slogan("وبين اللقاءين", "هاتفك يُسمِّع لك"); Txt("تُستر الآيات وتنكشف كلمةً كلمة وأنت تقرأ، وتعود إليك أخطاؤك حتى تثبت.", .large, center: true) }
+    }
+    private var third: some View {
+        page { Art("s-circle").frame(width: 230, height: 230); Slogan("والباقي", "يمشي وحده"); Txt("يذكّرك بموعدك، ويرتّب يومك، ويحدّث تقويم هاتفك. وقل ما تريد بصوتك يُنفَّذ.", .large, center: true) }
+    }
+}
 struct ActivateScreen: View {
     let token: String
     @State private var t = ""; @State private var paste = ""; @State private var who: J?; @State private var bad = ""; @State private var a = ""; @State private var b = ""; @State private var w = Work()
@@ -38,7 +71,7 @@ struct ActivateScreen: View {
     var body: some View {
         Gate(who.map { "أهلًا \($0["name"].s)" } ?? "تفعيل الحساب", who == nil ? "" : "بقيت كلمة مرورٍ تختارها", back: { Store.shared.link = "" }) {
             if !bad.isEmpty { Warn(bad) }
-            if let p = who { number(p); form } else if !t.isEmpty { ProgressView().frame(maxWidth: .infinity) } else { pasting }
+            if let p = who { number(p); form } else if !t.isEmpty { Wait() } else { pasting }
         }
         .onAppear { if t.isEmpty && isToken(token) { t = token } }
         .task(id: t) { guard !t.isEmpty else { return }; do { who = try await Api.post("/invite/look", ["token": t]) } catch { bad = say(error); t = "" } }
@@ -119,7 +152,7 @@ struct FollowScreen: View {
     var body: some View {
         Gate(d.map { "\($0["name"].s) مع القرآن" } ?? "صفحة وليّ الأمر", back: { if month != nil { month = nil } else { Store.shared.link = "" } }) {
             if !bad.isEmpty { Warn(bad, "lock") }
-            if let m = month { MonthPaper(m) } else if let x = d { whole(x) } else if bad.isEmpty { ProgressView().frame(maxWidth: .infinity) }
+            if let m = month { MonthPaper(m) } else if let x = d { whole(x) } else if bad.isEmpty { Wait() }
         }
         .task(id: turn) { await load() }.ask($asking)
         .sheet(item: $sorry) { h in SheetBox("اعتذارٌ عن \(whenText(h.j["next"].i))") { Field("السبب (إن شئت)", $why); Btn("أرسل الاعتذار", icon: "send", on: !w.busy) { excuse(h.j) } } }
@@ -186,7 +219,7 @@ private struct Dot: Identifiable { let id: Int, on: Bool, name: String }
 private struct DotRow: View {
     let l: [Dot]
     var body: some View { HStack(spacing: 2) { ForEach(l) { x in cell(x) } } }
-    private func cell(_ x: Dot) -> some View { VStack(spacing: 4) { ZStack { Circle().fill(x.on ? Green : Tint); if x.on { Icon("check", 16, .white, weight: 2.8) } }.frame(width: 32, height: 32); Txt(x.name, .tiny, lines: 1).minimumScaleFactor(0.7) }.frame(maxWidth: .infinity) }
+    private func cell(_ x: Dot) -> some View { VStack(spacing: 4) { ZStack { Circle().fill(x.on ? Leafy : Tint); if x.on { Icon("check", 16, .white, weight: 2.8) } }.frame(width: 32, height: 32); Txt(x.name, .tiny, lines: 1).minimumScaleFactor(0.7) }.frame(maxWidth: .infinity) }
 }
 struct WeekDots: View { let l: [J]; init(_ l: [J]) { self.l = l }; var body: some View { DotRow(l: l.map { x in Dot(id: x["day"].i, on: x["on"].yes, name: short(DAYS[(x["day"].i + 4) % 7])) }) } }
 struct Came: View {
@@ -201,23 +234,44 @@ struct Sum: View {
     private var row: some View { HStack(alignment: .top) { ForEach(l, id: \.1) { x in VStack(spacing: 2) { Txt(x.0, .headline, lines: 1); Txt(x.1, .tiny, center: true) }.frame(maxWidth: .infinity) } } }
     var body: some View { if deep { Deep { row } } else { Hero { row } } }
 }
-struct Greeting: View {
-    var body: some View { let t = Store.shared.tick, n = Store.shared.me?.name ?? ""; VStack(alignment: .leading, spacing: 0) { Txt("السلام عليكم   \(DAYS[weekDay(t)]) \(dayMonth(t))، \(hijri(t))", .caption); Txt(n.hasPrefix("ال") ? n : "يا \(callName(n))", .display) }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6) }
-}
 
-/// A day of meetings on one line.
+/// A day of meetings on one rail, with the present moment drawn across it.
 struct Agenda: View {
     let l: [Meet], sub: (Meet) -> String, name: ((Meet) -> String)?, f: Bool, pick: (Meet) -> Void
     init(_ l: [Meet], sub: @escaping (Meet) -> String, name: ((Meet) -> String)? = nil, f: Bool = false, pick: @escaping (Meet) -> Void) { self.l = l; self.sub = sub; self.name = name; self.f = f; self.pick = pick }
-    var body: some View { VStack(spacing: 0) { ForEach(l) { x in if x.id != l.first?.id { Sep() }; Button { pick(x) } label: { row(x) }.buttonStyle(.plain) } } }
-    private func row(_ x: Meet) -> some View {
+    private var now: Int { Store.shared.tick }
+    /// The meeting before which the present moment stands; -1 on another day, or before the first.
+    private var gap: Int {
+        let t = now, i = l.firstIndex { $0.at > t } ?? -1, today = amman(t)
+        return i > 0 && l.contains { amman($0.at) == today } ? i : -1
+    }
+    var body: some View {
+        let g = gap
+        VStack(spacing: 0) { ForEach(Array(l.enumerated()), id: \.element.id) { p in if p.offset == g { present }; Button { pick(p.element) } label: { row(p.element, p.offset) }.buttonStyle(.plain) } }
+    }
+    private var present: some View {
+        HStack(spacing: 9) { Txt(clock(now), .tiny, Green, lines: 1).minimumScaleFactor(0.8).frame(width: 60, alignment: .leading); Circle().fill(Leafy).frame(width: 9, height: 9).frame(width: 12); Capsule().fill(Leafy.opacity(0.45)).frame(height: 2) }.padding(.vertical, 3)
+    }
+    private func row(_ x: Meet, _ i: Int) -> some View {
         let n = name?(x) ?? x.who, tail = x.was != nil ? " · منقول" : x.extra ? " · لقاءٌ زائد" : ""
-        return HStack(spacing: 11) { Txt(clock(x.at), .tiny).frame(width: 60, alignment: .leading); Ava(n, f, 42); VStack(alignment: .leading, spacing: 1) { Txt(n, x.open ? .medium : .body); Txt(sub(x) + tail, .caption) }; Spacer(minLength: 4); badge(x) }.padding(.vertical, 9).contentShape(.rect)
+        return HStack(spacing: 9) {
+            Txt(clock(x.at), x.open ? .tiny : .caption, lines: 1).minimumScaleFactor(0.8).frame(width: 60, alignment: .leading)
+            rail(x, first: i == 0, last: i == l.count - 1)
+            HStack(spacing: 10) { Ava(n, f, 40); VStack(alignment: .leading, spacing: 1) { Txt(n, x.open ? .medium : .large, lines: 2); Txt(sub(x) + tail, .caption) }.frame(maxWidth: .infinity, alignment: .leading); badge(x) }.padding(.vertical, 8)
+        }.fixedSize(horizontal: false, vertical: true).contentShape(Rectangle())
+    }
+    private func dot(_ s: String) -> Color { switch s { case "live", "done": return Leafy; case "late": return Solid; case "next": return Paper; default: return Tint2 } }
+    private func rail(_ x: Meet, first: Bool, last: Bool) -> some View {
+        let c = dot(x.state), none = Color.clear
+        return ZStack {
+            VStack(spacing: 0) { Rectangle().fill(first ? none : Tint2); Rectangle().fill(last ? none : Tint2) }.frame(width: 2)
+            Circle().fill(x.state == "next" ? Solid : c).frame(width: 11, height: 11); Circle().fill(c).frame(width: 7.2, height: 7.2)
+        }.frame(width: 12).frame(maxHeight: .infinity).accessibilityHidden(true)
     }
     @ViewBuilder private func badge(_ x: Meet) -> some View {
         switch x.state {
-        case "live": Pill("الآن", Green, .white)
-        case "late": Pill("حان وقته", Purple, .white)
+        case "live": Pill("الآن", Leafy, .white)
+        case "late": Pill("حان وقته", Solid, .white)
         case "done": done(x.met ?? J(nil))
         case "next": soon(x.at)
         case "away": Pill(f ? "غابت" : "غاب")
@@ -235,12 +289,12 @@ struct DayStrip: View {
     init(week: Binding<Int>, at: Binding<Int>, has: @escaping (Int) -> Bool) { _week = week; _at = at; self.has = has }
     private var title: String { week == 0 ? "هذا الأسبوع" : week == 1 ? "الأسبوع القادم" : "بعد \(ar(week)) أسابيع" }
     var body: some View {
-        VStack(spacing: 10) { HStack { Round("back", "الأسبوع السابق", on: week > 0) { week -= 1 }; Spacer(); Txt(title, .medium); Spacer(); Round("next", "الأسبوع التالي", on: week < 3) { week += 1 } }
+        VStack(spacing: 9) { HStack { Round("back", "الأسبوع السابق", on: week > 0) { week -= 1 }; Spacer(); Txt(title, .medium); Spacer(); Round("next", "الأسبوع التالي", on: week < 3) { week += 1 } }
             HStack(spacing: 5) { ForEach(0..<7, id: \.self) { cell($0) } } }
     }
     private func cell(_ i: Int) -> some View {
         let d = midnight(Store.shared.tick) + (week * 7 + i) * DAY, on = i == at, c: Color = on ? .white : Purple
-        return Button { at = i } label: { VStack(spacing: 3) { Txt(short(DAYS[weekDay(d, AMMAN)]), .tiny, c, lines: 1).minimumScaleFactor(0.6); Txt(dateNo(d, TimeZone(secondsFromGMT: AMMAN / 1000)!), .medium, c); Circle().fill(has(d) ? Green : .clear).frame(width: 5, height: 5) }.frame(maxWidth: .infinity).padding(.vertical, 8).background(on ? Purple : .white, in: .rect(cornerRadius: 17)) }.buttonStyle(.plain)
+        return Button { at = i } label: { VStack(spacing: 3) { Txt(short(DAYS[weekDay(d, AMMAN)]), .tiny, c, lines: 1).minimumScaleFactor(0.6); Txt(dateNo(d, TimeZone(secondsFromGMT: AMMAN / 1000)!), .medium, c); Circle().fill(has(d) ? Green : .clear).frame(width: 5, height: 5) }.frame(maxWidth: .infinity).padding(.vertical, 8).background(on ? Solid : Paper, in: RoundedRectangle(cornerRadius: 17, style: .continuous)) }.buttonStyle(.plain)
     }
 }
 /// Free hours on real dates, a day at a time.
@@ -324,7 +378,7 @@ struct Tools: View {
     let l: [(String, String, String)], badge: (String) -> Int
     init(_ l: [(String, String, String)], badge: @escaping (String) -> Int = { _ in 0 }) { self.l = l; self.badge = badge }
     var body: some View { LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) { ForEach(l, id: \.0) { cell($0) } } }
-    private func cell(_ x: (String, String, String)) -> some View { Button { Store.shared.go(x.0) } label: { Card(pad: 14) { HStack { Ico(x.1, true, 40); Spacer(); if badge(x.0) > 0 { Pill(ar(badge(x.0)), Purple, .white) } }; Txt(x.2, .medium) } }.buttonStyle(.plain) }
+    private func cell(_ x: (String, String, String)) -> some View { Button { buzz(); Store.shared.go(x.0) } label: { Card(pad: 14) { HStack { Ico(x.1, true, 40); Spacer(); if badge(x.0) > 0 { Pill(ar(badge(x.0)), Solid, .white) } }; Txt(x.2, .medium) } }.buttonStyle(.plain) }
 }
 /// Asked once, beside the first meeting, never as a wall.
 struct BellAsk: View {
@@ -358,14 +412,51 @@ struct NoticesScreen: View {
     private func before(_ at: Int) { w.run { let r = try await Api.get("/notices?before=\(at)"); older += r["notices"].list; more = r["more"].yes } }
     private func row(_ n: J) -> some View { Line(n["title"].s, n["body"].s, n["icon"].s, fresh.contains(n["id"].s), act: { if n["href"].s != "/app/notices" { Store.shared.go(n["href"].s) } }) { Txt(clock(n["at"].i), .tiny) } }
 }
+/// How the app looks: by day, by night, or as the phone is.
+private struct ShadeCard: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        Card { Head("المظهر", "الليليّ أرفق بالعين في الظلمة", scheme == .dark ? "moon" : "day", true); Seg([(0, "فاتح"), (2, "ليليّ"), (1, "مثل هاتفك")], Shade.shared.mode) { Shade.shared.mode = $0 } }
+    }
+}
+/// What the maqraa does outside its own window: the phone's calendar, the home screen, and a word every day.
+private struct AwayCard: View {
+    @State private var dates = Dates.on
+    @State private var daily = Daily.minute("day")
+    private var student: Bool { Store.shared.me?.student == true }
+    private var daySub: String { daily >= 0 ? minutesClock(daily) : student ? "بوِردك ومراجعتك" : "بما ينتظرك" }
+    var body: some View {
+        Card {
+            Switch("مواعيدك في تقويم هاتفك", "تُكتب فيه وحدها، وما نُقل أو أُلغي يتغيّر فيه", on: dates, set: calendar); Sep()
+            Line("ودجة الشاشة الرئيسية", "موعدك ووِردك أمامك بلا فتح التطبيق", "grid", true, act: { Store.shared.tell("اضغط مطوّلًا على الشاشة الرئيسية، ثم أضف أداةً، واختر المقرأة.") }); Sep()
+            Switch("ذكّرني كلّ يوم", daySub, on: daily >= 0, set: { $0 ? ring() : keep(-1) })
+            if daily >= 0 { TimeField(daily) { keep($0) } }
+        }
+    }
+    private func calendar(_ yes: Bool) {
+        if !yes { Dates.on = false; dates = false; Dates.drop(); return }
+        Task {
+            guard await Dates.ask() else { Store.shared.tell("اسمح بالتقويم من إعدادات الهاتف.", true); return }
+            Dates.on = true; dates = true; let s = Store.shared
+            if let me = s.me, let d = s.data[s.home] { Outside.keep(d, me) }
+            s.tell("مواعيدك في تقويم هاتفك، وتتحدّث وحدها.")
+        }
+    }
+    /// Without leave to notify, nothing would ring: it is asked for here.
+    private func ring() { keep(1200); Task { if !(await Notify.allowed()) { _ = await Notify.ask() } } }
+    private func keep(_ m: Int) {
+        daily = m; let at: Int? = m < 0 ? nil : m
+        Daily.set("day", at, student ? "وِردك اليوم" : "المقرأة اليوم", student ? "دقائق قليلة تحفظ ما حفظت." : "نظرةٌ سريعة تكفي.", "/app")
+    }
+}
 struct MeScreen: View {
     @State private var on = false; @State private var lead = Remind.lead; @State private var word = false; @State private var log = false; @State private var asking: Asking?; @State private var w = Work(); @Environment(\.openURL) private var openURL
     private var me: Me? { Store.shared.me }
     var body: some View {
-        Page("/me/devices", "/push") { who; bell; links; devices; Btn(g("سجّل الخروج", "سجّلي الخروج"), .line, icon: "exit", act: out); Txt("الإصدار \(ar(Api.version))", .caption, center: true).frame(maxWidth: .infinity) }
+        Page("/me/devices", "/push") { who; bell; ShadeCard(); if me?.admin == false { AwayCard() }; links; devices; Btn(g("سجّل الخروج", "سجّلي الخروج"), .line, icon: "exit", act: out); Txt("الإصدار \(ar(Api.version))", .caption, center: true).frame(maxWidth: .infinity) }
             .task { on = await Notify.allowed() }.ask($asking).sheet(isPresented: $word) { WordSheet() }.sheet(isPresented: $log) { AuditSheet() }
     }
-    private func out() { asking = Asking("تسجيل الخروج؟", "يُمحى ما حُفظ من بياناتك على هذا الجهاز.", "اخرج") { Task { await Store.shared.signOut() } } }
+    private func out() { asking = Asking("تسجيل الخروج؟", "يُمحى ما حُفظ من بياناتك على هذا الجهاز.", "اخرج") { Task { await Store.shared.goodbye() } } }
     private var role: String { me?.student == true ? g("طالب", "طالبة") : me?.sheikh == true ? g("شيخ", "شيخة") : g("مدير", "مديرة") }
     private var who: some View { Hero { HStack(spacing: 14) { Ava(me?.name ?? "", me?.f ?? false, 74); VStack(alignment: .leading) { Txt(me?.name ?? "", .headline); Txt(role); Txt("رقم الدخول \(ar(me?.code ?? ""))", .small) } } } }
     private var bell: some View {
@@ -405,14 +496,17 @@ struct MonthScreen: View {
     let path: String; @State private var m = ""
     init(path: String) { self.path = path }
     private var url: String { path + (m.isEmpty ? "" : "?m=\(m)") }
-    var body: some View { Page(url) { Load(url) { d in VStack(spacing: 14) { bar(d); MonthPaper(d); Btn("أرسله", icon: "send") { share(words(d)) } } }.id(url) } }
+    var body: some View { Page(url) { Load(url) { d in VStack(spacing: 14) { bar(d); MonthPaper(d); Btn("أرسله", icon: "send") { share(monthText(d)) } } }.id(url) } }
     private func bar(_ d: J) -> some View { HStack { Round("back", "الشهر السابق") { step(d, -1) }; Spacer(); Txt(monthYear(d["from"].i + DAY), .title); Spacer(); Round("next", "الشهر التالي", on: d["to"].i < Store.shared.tick) { step(d, 1) } } }
     private func step(_ d: J, _ by: Int) { let p = d["month"].s.split(separator: "-").compactMap { Int($0) }; guard p.count == 2 else { return }; let n = p[0] * 12 + p[1] - 1 + by; m = String(format: "%04d-%02d", n / 12, n % 12 + 1) }
-    private func words(_ d: J) -> String {
-        var t = "تقرير \(d["name"].s) في مقرأة الارتقاء، \(monthYear(d["from"].i + DAY))\nحضر \(ar(d["came"].i)) من \(ar(d["meetings"].i)) لقاءات، \(ar(d["minutes"].i)) دقيقة مع شيخه."
-        t += "\nقرأ \(ar(d["ayat"].i)) آيةً جديدة، وراجع \(pagesText(d["reviewed"].i)).\nثبّت \(ar(d["marks"]["fixed"].i)) من كلماته."
-        let s = d["surahs"].list.map { "سورة \(SURAHS[$0.i - 1])" }; if !s.isEmpty { t += "\nأتمّ: " + s.joined(separator: "، ") }; return t
-    }
+}
+/// The month in words, for whoever it is sent to: one by one here, all of them from the pulse.
+func monthText(_ d: J) -> String {
+    var t = "تقرير \(d["name"].s) في مقرأة الارتقاء، \(monthYear(d["from"].i + DAY))"
+    t += "\nحضر \(ar(d["came"].i)) من \(ar(d["meetings"].i)) لقاءات، \(ar(d["minutes"].i)) دقيقة مع شيخه."
+    t += "\nقرأ \(ar(d["ayat"].i)) آيةً جديدة، وراجع \(pagesText(d["reviewed"].i))."
+    t += "\nثبّت \(ar(d["marks"]["fixed"].i)) من كلماته."
+    let s: [String] = d["surahs"].list.map { "سورة " + SURAHS[$0.i - 1] }; if !s.isEmpty { t += "\nأتمّ: " + s.joined(separator: "، ") }; return t
 }
 struct MonthPaper: View {
     let d: J; init(_ d: J) { self.d = d }
@@ -426,9 +520,9 @@ struct MonthPaper: View {
 }
 private func titled(_ n: String, _ f: Bool) -> String { n.range(of: "^(ال)?شيخة?\\s", options: .regularExpression) != nil ? n : "\(f ? "الشيخة" : "الشيخ") \(n)" }
 private func refOf(_ id: String) -> String { let r = String(id.dropFirst(2).prefix(8)).uppercased(); return "\(r.prefix(4))-\(r.dropFirst(4))" }
-private struct Paper<C: View>: View {
+private struct Parchment<C: View>: View {
     @ViewBuilder let content: C
-    var body: some View { VStack(spacing: 13) { Txt("مقرأة الارتقاء", .medium, Green); Text("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ").font(.custom("KFGQPCHAFSUthmanicScript-Regula", size: 23)).foregroundStyle(Purple); content }.multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.horizontal, 22).padding(.vertical, 30).background(.white, in: .rect(cornerRadius: 26)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Tint2, lineWidth: 2).padding(7)) }
+    var body: some View { VStack(spacing: 13) { Txt("مقرأة الارتقاء", .medium, Green); Text("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ").font(.custom("KFGQPCHAFSUthmanicScript-Regula", size: 23)).foregroundStyle(Purple); content }.multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.horizontal, 22).padding(.vertical, 30).background(Paper, in: RoundedRectangle(cornerRadius: 26, style: .continuous)).overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Tint2, lineWidth: 2).padding(7).allowsHitTesting(false) } }
 }
 private struct PaperEnd: View { let id: String, at: Int; var body: some View { VStack(spacing: 5) { Txt("\(hijri(at, year: true))، \(fullDate(at))", .small, center: true); Txt("رقم التحقّق  \(refOf(id))", .medium, center: true); Txt("maqraa.alerteqaa.org/app/verify", .caption, center: true) } } }
 struct CertScreen: View {
@@ -436,13 +530,13 @@ struct CertScreen: View {
     var body: some View { Page("/cert/\(id)") { Load("/cert/\(id)") { d in VStack(spacing: 14) { paper(d); Btn("أرسلها", icon: "send") { share(words(d)) } } } } }
     private func sheikh(_ d: J) -> String { titled(d["supervisor"].s, d["supervisor_gender"].s == "f") }
     private func words(_ d: J) -> String { "\(d["gender"].s == "f" ? "أتمّت" : "أتمّ") \(d["student"].s) \(d["name"].s) على \(sheikh(d)) في مقرأة الارتقاء.\nللتحقّق: https://maqraa.alerteqaa.org/app/verify#\(refOf(id))" }
-    private func paper(_ d: J) -> some View { Paper { top(d); Txt(d["name"].s, .headline, center: true); Txt(prayer(d), .large, center: true); if d["note"].yes { Note(d["note"].s) }; Sep(); PaperEnd(id: id, at: d["at"].i) } }
+    private func paper(_ d: J) -> some View { Parchment { top(d); Txt(d["name"].s, .headline, center: true); Txt(prayer(d), .large, center: true); if d["note"].yes { Note(d["note"].s) }; Sep(); PaperEnd(id: id, at: d["at"].i) } }
     private func prayer(_ d: J) -> String { "بين يدي \(sheikh(d))، نسأل الله أن يجعل القرآن \(d["gender"].s == "f" ? "ربيع قلبها ونور صدرها" : "ربيع قلبه ونور صدره")." }
     @ViewBuilder private func top(_ d: J) -> some View { let f = d["gender"].s == "f"; Txt("شهادة إتمام", .display, center: true); Txt("تشهد المقرأة بأنّ \(f ? "الطالبة" : "الطالب")", .large, center: true); Txt(d["student"].s, .headlineM, Green, center: true); Txt(f ? "أتمّت قراءة" : "أتمّ قراءة", .large, center: true) }
 }
 struct IjazahScreen: View {
     let id: String; init(id: String) { self.id = id }
-    var body: some View { Page("/ijazah/\(id)") { Load("/ijazah/\(id)") { d in VStack(spacing: 14) { Paper { top(d); sanad(d); Sep(); Txt(d["supervisor"].s, .title, center: true); PaperEnd(id: id, at: d["at"].i) }; Btn("أرسلها", icon: "send") { share(words(d)) } } } } }
+    var body: some View { Page("/ijazah/\(id)") { Load("/ijazah/\(id)") { d in VStack(spacing: 14) { Parchment { top(d); sanad(d); Sep(); Txt(d["supervisor"].s, .title, center: true); PaperEnd(id: id, at: d["at"].i) }; Btn("أرسلها", icon: "send") { share(words(d)) } } } } }
     private func words(_ d: J) -> String { "أُجيز\(d["gender"].s == "f" ? "ت" : "") \(d["student"].s) ب\(d["riwayah"].s) في مقرأة الارتقاء.\nللتحقّق: https://maqraa.alerteqaa.org/app/verify#\(refOf(id))" }
     private func grant(_ d: J) -> String { let f = d["gender"].s == "f"; return "القرآنَ الكريم كاملًا ب\(d["riwayah"].s)، فأجزت\(f ? "ها" : "ه") بأن \(f ? "تقرأ وتُقرئ" : "يقرأ ويُقرئ") بها، ووصيّتي \(f ? "لها" : "له") تقوى الله وتعاهد القرآن." }
     @ViewBuilder private func top(_ d: J) -> some View {
@@ -450,29 +544,4 @@ struct IjazahScreen: View {
         Txt(grant(d), .large, center: true); if d["note"].yes { Note(d["note"].s) }
     }
     @ViewBuilder private func sanad(_ d: J) -> some View { let l = d["sanad"].s.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }; if !l.isEmpty { Txt("السند", .title); ForEach(Array(l.enumerated()), id: \.offset) { x in Txt("\(ar(x.offset + 1)). \(x.element)").frame(maxWidth: .infinity, alignment: .leading) } } }
-}
-
-/// A student, a surah or a tool, then in.
-struct FindSheet: View {
-    private struct Hit: Identifiable { let label, sub, icon, id: String; let act: () -> Void }
-    @State private var text = ""; @State private var people: [J] = []; @Environment(\.dismiss) private var dismiss
-    private var me: Me? { Store.shared.me }
-    private func plain(_ s: String) -> String { Quran.plain(s).replacingOccurrences(of: "ة", with: "ه") }
-    private var mine: [(String, String, String)] {
-        if me?.sheikh == true { return SHEIKH_TOOLS }; if me?.admin == true { return ADMIN_TOOLS }
-        return [("/app/train", "phones", "تدريب اليوم"), ("/app/words", "ear", "كلماتي"), ("/app/review", "swap", "مراجعة اليوم"), ("/app/practice", "phones", "مدرّب الحفظ"), ("/app/quiz", "spark", "اختبر نفسك"), ("/app/notebook", "bookmark", "دفتري وأسئلتي"), ("/app/month", "table", "تقرير الشهر")]
-    }
-    private var tools: [Hit] { (mine + [("/app/me", "me", "حسابي")]).map { x in Hit(label: x.2, sub: "", icon: x.1, id: x.0) { Store.shared.go(x.0) } } }
-    private var names: [Hit] {
-        if me?.admin == true { return people.map { p in Hit(label: p["name"].s, sub: p["places"].s, icon: "", id: p["id"].s) { Store.shared.go("/app/people/\(p["id"].s)") } } }
-        guard me?.sheikh == true else { return [] }
-        return (Store.shared.data[Store.shared.home]?["halaqat"].list ?? []).filter { !$0["student"].no }.map { h in Hit(label: h["student"]["name"].s, sub: timesText(h["times"].times), icon: "", id: h["id"].s) { Store.shared.go("/app/students/\(h["student"]["id"].s)") } }
-    }
-    private var surahs: [Hit] { me?.admin == true ? [] : (0..<114).map { i in Hit(label: "سورة \(SURAHS[i])", sub: "صفحة \(ar(SURAH_PAGE[i]))", icon: "mushaf", id: "s\(i)") { Store.shared.page = SURAH_PAGE[i]; Store.shared.go("/app/mushaf") } } }
-    private var hits: [Hit] { let k = plain(text.trimmingCharacters(in: .whitespaces)), all = tools + names + surahs; return k.isEmpty ? Array(all.prefix(9)) : Array(all.filter { plain($0.label).contains(k) }.prefix(12)) }
-    private var label: String { me?.admin == true ? "اسمٌ أو أداة" : me?.sheikh == true ? "طالبٌ أو سورةٌ أو أداة" : "سورةٌ أو أداة" }
-    var body: some View {
-        SheetBox("ابحث") { Field(label, $text); if hits.isEmpty { Warn("لا شيء بهذا الاسم.") }; ForEach(hits) { h in Line(h.label, h.sub, h.icon, ava: h.icon.isEmpty ? h.label : "", act: { dismiss(); h.act() }) } }
-            .task { if me?.admin == true { for r in ["student", "supervisor"] { if let d = try? await Api.get("/admin/people?role=\(r)") { people += d["people"].list } } } }
-    }
 }

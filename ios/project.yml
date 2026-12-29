@@ -9,8 +9,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.1.0" # of the app and of its widgets: the two must agree
+    CURRENT_PROJECT_VERSION: "2"
     GENERATE_INFOPLIST_FILE: NO
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
@@ -22,8 +22,8 @@ targets:
   Maqraa:
     type: application
     platform: iOS
-    sources: [{ path: Sources }, { path: Resources }]
-    dependencies: [{ package: WebRTC, product: WebRTC }, { package: Firebase, product: FirebaseMessaging }]
+    sources: [{ path: Sources }, { path: Shared }, { path: Resources }]
+    dependencies: [{ package: WebRTC, product: WebRTC }, { package: Firebase, product: FirebaseMessaging }, { target: MaqraaWidgets, embed: true }]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.alerteqaa.maqraa
@@ -32,3 +32,21 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         OTHER_LDFLAGS: $(inherited) -ObjC
+        APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING: NO # Siri's looser matching is trained while building, and not for every language: left out until it is tried with Arabic
+  # The home screen, the locked screen and the island. It knows nothing of the app but what is in Shared.
+  MaqraaWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+      - path: Shared
+      - path: Resources/Fonts
+        excludes: [KFGQPC-Hafs.ttf]
+      - path: Resources/art.json
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.alerteqaa.maqraa.widgets
+        INFOPLIST_FILE: Widgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Widgets/MaqraaWidgets.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES

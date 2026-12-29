@@ -126,12 +126,36 @@ struct WordAt: View {
     init(_ s: Int, _ a: Int, _ w: Int, _ size: CGFloat = 34) { self.s = s; self.a = a; self.w = w; self.size = size }
     var body: some View { ZStack { if let word { Glyph(word, size) } }.frame(minWidth: size * 0.8, minHeight: size * 1.6).task(id: Ref3(s, a, w)) { word = try? await Quran.word(s, a, w) } }
 }
+/// The place itself, said beneath the word and never on it: a dot for a note, a line for the word chosen now.
+private struct Beneath: ViewModifier {
+    let noted: Bool, chosen: Bool
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .bottom) {
+            if chosen { Capsule().fill(Green).frame(height: 3).offset(y: 1) } else if noted { Circle().fill(Purple).frame(width: 5, height: 5).offset(y: 1) }
+        }
+    }
+}
+extension J { func on(_ w: Word) -> Bool { !w.end && self["s"].i == w.s && self["a"].i == w.a && self["w"].i == w.w } }
+extension Word { func same(_ x: Word?) -> Bool { guard let x, !end else { return false }; return s == x.s && a == x.a && w == x.w } }
+func placeOf(_ w: Word) -> String { let name: String = SURAHS[w.s - 1]; return "\(name)، الآية \(ar(w.a))، الكلمة \(ar(w.w))" }
+/// What each kind of sheikh looks for, the most his own first. The sheikh of tafsir marks no slips: he writes a benefit.
+func groupsFor(_ kind: String) -> [String] {
+    if kind == "tafsir" { return [] }
+    return kind == "ijazah" ? ["لحنٌ جليّ", "التجويد", "الوقف", "الحفظ"] : ["الحفظ", "لحنٌ جليّ", "التجويد", "الوقف"]
+}
 struct Glyphs: View {
     let words: [Word], size: CGFloat, center: Bool, hidden: Set<Int>, tap: ((Word) -> Void)?
-    init(_ words: [Word], _ size: CGFloat = 28, center: Bool = false, hidden: Set<Int> = [], tap: ((Word) -> Void)? = nil) { self.words = words; self.size = size; self.center = center; self.hidden = hidden; self.tap = tap }
+    var notes: [J] = [], chosen: Word?
+    init(_ words: [Word], _ size: CGFloat = 28, center: Bool = false, hidden: Set<Int> = [], notes: [J] = [], chosen: Word? = nil, tap: ((Word) -> Void)? = nil) { self.notes = notes; self.chosen = chosen; self.words = words; self.size = size; self.center = center; self.hidden = hidden; self.tap = tap }
     var body: some View {
-        Flow(gap: 5, line: 5, center: center) { ForEach(Array(words.enumerated()), id: \.offset) { i, w in if let tap, !w.end { Glyph(w, size, hidden: hidden.contains(i)).contentShape(Rectangle()).onTapGesture { buzz(); tap(w) } } else { Glyph(w, size, hidden: hidden.contains(i)) } } }
+        Flow(gap: 5, line: 5, center: center) { ForEach(Array(words.enumerated()), id: \.offset) { i, w in glyph(i, w) } }
             .environment(\.layoutDirection, .rightToLeft).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+private extension Glyphs {
+    @ViewBuilder func glyph(_ i: Int, _ w: Word) -> some View {
+        let one = Glyph(w, size, hidden: hidden.contains(i)).modifier(Beneath(noted: notes.contains { $0.on(w) }, chosen: w.same(chosen)))
+        if let tap, !w.end { one.contentShape(Rectangle()).onTapGesture { buzz(); tap(w) } } else { one }
     }
 }
 struct SurahName: View { let s: Int; var body: some View { Txt("سورة \(SURAHS[max(0, s - 1)])", .small, Purple, center: true).padding(6).frame(maxWidth: .infinity).background(Tint, in: RoundedRectangle(cornerRadius: 14, style: .continuous)) } }
@@ -145,12 +169,15 @@ struct Passage: View {
     @State private var words: [Word] = []
     @State private var failed = false
     @State private var turn = 0
-    init(_ x: Span, _ size: CGFloat = 28, tap: ((Word) -> Void)? = nil) { self.x = x; self.size = size; self.tap = tap }
+    /// The room it should fill, when it has the whole screen: then [size] is only a measure of it.
+    var fit: CGSize?, notes: [J] = [], chosen: Word?
+    init(_ x: Span, _ size: CGFloat = 28, notes: [J] = [], chosen: Word? = nil, fit: CGSize? = nil, tap: ((Word) -> Void)? = nil) { self.x = x; self.size = size; self.tap = tap; self.notes = notes; self.chosen = chosen; self.fit = fit }
+    private var z: CGFloat { guard let f = fit, !words.isEmpty else { return size }; let area: Double = Double(f.width * f.height) / (Double(words.count) * 4.1); return CGFloat(min(66, max(20, area.squareRoot()))) * size }
     private var parts: [(s: Int, l: [Word])] { var out: [(s: Int, l: [Word])] = []; for w in words { if out.last?.s == w.s { out[out.count - 1].l.append(w) } else { out.append((w.s, [w])) } }; return out }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if failed { Warn("تعذّر فتح المصحف. تحقّق من الشبكة."); LinkBtn("أعد", "refresh") { turn += 1 } } else if words.isEmpty { ProgressView().tint(Purple).frame(maxWidth: .infinity, minHeight: 90) }
-            else { ForEach(parts, id: \.s) { p in if p.l[0].a == 1 { SurahName(s: p.s); if p.s != 1 && p.s != 9 { Basmala(size: size) } }; Glyphs(p.l, size, tap: tap) } }
+            if failed { Warn("تعذّر فتح المصحف. تحقّق من الشبكة."); LinkBtn("أعد", "refresh") { turn += 1 } } else if words.isEmpty { Wait() }
+            else { ForEach(parts, id: \.s) { p in if p.l[0].a == 1 { SurahName(s: p.s); if p.s != 1 && p.s != 9 { Basmala(size: z) } }; Glyphs(p.l, z, notes: notes, chosen: chosen, tap: tap) } }
         }.task(id: x.id + "\(turn)") { failed = false; do { words = try await Quran.words(x) } catch is CancellationError {} catch { words = []; failed = true } }
     }
 }
@@ -159,13 +186,26 @@ struct Leaf: View {
     let n: Int, max: CGFloat, notes: [J], span: Span?, point: Ref3?, onNotes: (([J]) -> Void)?, tap: ((Word) -> Void)?
     @State private var page: QPage?
     @State private var width: CGFloat = 0
-    init(_ n: Int, max: CGFloat = 40, notes: [J] = [], span: Span? = nil, point: Ref3? = nil, onNotes: (([J]) -> Void)? = nil, tap: ((Word) -> Void)? = nil) { self.n = n; self.max = max; self.notes = notes; self.span = span; self.point = point; self.onNotes = onNotes; self.tap = tap }
-    var body: some View {
+    var chosen: Word?, full: CGSize?
+    /// [full]: the room it fills when it has the whole screen.
+    init(_ n: Int, max: CGFloat = 40, notes: [J] = [], span: Span? = nil, point: Ref3? = nil, onNotes: (([J]) -> Void)? = nil, chosen: Word? = nil, full: CGSize? = nil, tap: ((Word) -> Void)? = nil) { self.chosen = chosen; self.full = full; self.n = n; self.max = max; self.notes = notes; self.span = span; self.point = point; self.onNotes = onNotes; self.tap = tap }
+    private var side: CGFloat { full == nil ? 18 : 11 }
+    var body: some View { if let f = full { whole(f) } else { inCard } }
+    private func whole(_ f: CGSize) -> some View {
+        ZStack { if let p = page, p.n == n { filled(p, f) } else { Wait().padding(20) } }.frame(width: f.width, height: f.height).environment(\.layoutDirection, .rightToLeft).task(id: n) { await fetch() }
+    }
+    private func filled(_ p: QPage, _ f: CGSize) -> some View {
+        let em: CGFloat = Swift.max(CGFloat(p.em) * 1.03, 11), wide: CGFloat = (f.width - 28) / em, tall: CGFloat = f.height / CGFloat(Swift.max(p.rows.count, 9)) / 1.72
+        let size: CGFloat = Swift.min(wide, tall), spread: Bool = p.rows.count > 11
+        return VStack(spacing: spread ? 0 : size * 0.16) { ForEach(p.rows) { r in if spread { row(r, size).frame(maxHeight: .infinity) } else { row(r, size) } } }.frame(maxWidth: size * em + 28)
+    }
+    private func fetch() async { while !Task.isCancelled { if let p = try? await Quran.page(n) { page = p; return }; try? await Task.sleep(for: .seconds(4)) } }
+    private var inCard: some View {
         VStack(spacing: 0) {
             GeometryReader { b in Color.clear.onAppear { width = b.size.width }.onChange(of: b.size.width) { _, v in width = v } }.frame(height: 0)
             if let p = page, p.n == n, width > 60 { let size = Swift.min(max, (width - 42) / Swift.max(p.em * 1.03, 11)); VStack(spacing: size * 0.16) { ForEach(p.rows) { row($0, size) }; Txt(ar(n), .small, Purple) } }
-            else { ProgressView().tint(Purple).frame(maxWidth: .infinity).frame(height: Swift.max(300, width * 1.4)) }
-        }.environment(\.layoutDirection, .rightToLeft).task(id: n) { while !Task.isCancelled { if let p = try? await Quran.page(n) { page = p; return }; try? await Task.sleep(for: .seconds(4)) } }
+            else { Wait().frame(height: Swift.max(300, width * 1.4)) }
+        }.environment(\.layoutDirection, .rightToLeft).task(id: n) { await fetch() }
     }
     @ViewBuilder private func row(_ r: QRow, _ size: CGFloat) -> some View { if r.surah > 0 { SurahName(s: r.surah) } else if r.basmala { Basmala(size: size) } else { line(r, size) } }
     private func line(_ r: QRow, _ size: CGFloat) -> some View {
@@ -173,13 +213,107 @@ struct Leaf: View {
         let inside = span.map { x in r.words.contains { $0.s > 0 && $0.code >= x.from.code && $0.code <= x.to.code } } ?? false
         let here = point.map { p in r.words.contains { $0.s == p.s && $0.a == p.a && $0.w == p.w && !$0.end } } ?? false
         return HStack(spacing: 0) {
-            Capsule().fill(inside ? Green : .clear).frame(width: 3).frame(width: 18, alignment: .leading)
-            HStack(spacing: r.full ? 0 : size * 0.16) { ForEach(Array(r.words.enumerated()), id: \.offset) { i, w in if r.full && i > 0 { Spacer(minLength: 0) }; if let tap, !w.end { Glyph(w, size).contentShape(Rectangle()).onTapGesture { buzz(); tap(w) } } else { Glyph(w, size) } } }.frame(maxWidth: .infinity)
-            margin(mine, here).frame(width: 24)
+            Capsule().fill(inside ? Green : .clear).frame(width: 3).frame(width: side, alignment: .leading)
+            HStack(spacing: r.full ? 0 : size * 0.16) { ForEach(Array(r.words.enumerated()), id: \.offset) { i, w in if r.full && i > 0 { Spacer(minLength: 0) }; word(w, size, mine) } }.frame(maxWidth: .infinity)
+            margin(mine, here).frame(width: full == nil ? 24 : 17)
         }.fixedSize(horizontal: false, vertical: true)
     }
+    @ViewBuilder private func word(_ w: Word, _ size: CGFloat, _ mine: [J]) -> some View {
+        let one = Glyph(w, size).modifier(Beneath(noted: mine.contains { $0.on(w) }, chosen: w.same(chosen)))
+        if let tap, !w.end { one.contentShape(Rectangle()).onTapGesture { buzz(); tap(w) } } else { one }
+    }
     @ViewBuilder private func margin(_ mine: [J], _ here: Bool) -> some View {
-        if here { Icon("next", 20, Green, weight: 3.2) } else if !mine.isEmpty { let many = mine.count > 1; Button { onNotes?(mine) } label: { ZStack { Circle().fill(mine.allSatisfy { $0["done"].yes } ? Green : Purple); if many { Txt(ar(mine.count), .tiny, .white) } }.frame(width: many ? 20 : 11, height: many ? 20 : 11).frame(width: 24, height: 34).contentShape(Rectangle()) }.buttonStyle(.plain).disabled(onNotes == nil).accessibilityLabel("ملاحظة في هذا السطر") }
+        if here { Icon("next", 20, Green, weight: 3.2) } else if !mine.isEmpty { let many = mine.count > 1; Button { onNotes?(mine) } label: { ZStack { Circle().fill(mine.allSatisfy { $0["done"].yes } ? Leafy : Solid); if many { Txt(ar(mine.count), .tiny, .white) } }.frame(width: many ? 20 : 11, height: many ? 20 : 11).frame(width: 24, height: 34).contentShape(Rectangle()) }.buttonStyle(.plain).disabled(onNotes == nil).accessibilityLabel("ملاحظة في هذا السطر") }
+    }
+}
+
+/// The whole screen for the mushaf: the page, or the passage alone in the largest letters that fit. Its bar hides by itself.
+struct FullMushaf<S: View>: View {
+    let page: Int, span: Span?, notes: [J], point: Ref3?, turn: ((Int) -> Void)?, touch: Bool, about: (Word) -> S
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("fulltext") private var wantsText = false
+    @State private var zoom: CGFloat = 1
+    @State private var bar = true
+    @State private var word: Word?
+    init(page: Int, span: Span?, notes: [J], point: Ref3?, touch: Bool, turn: ((Int) -> Void)?, @ViewBuilder about: @escaping (Word) -> S) { self.page = page; self.span = span; self.notes = notes; self.point = point; self.touch = touch; self.turn = turn; self.about = about }
+    private var text: Bool { wantsText && span != nil }
+    private var tap: ((Word) -> Void)? { touch ? { w in word = w } : nil }
+    private var key: String { "\(bar)-\(page)-\(zoom)-\(wantsText)" }
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Paper.ignoresSafeArea()
+            GeometryReader { b in sheet(b.size) }
+            if bar { tools.transition(.move(edge: .bottom).combined(with: .opacity)) } else { HStack { Round("more", "الأدوات", fill: Tint2, size: 38) { withAnimation { bar = true } }.opacity(0.75); Spacer() }.padding(.horizontal, 8) }
+        }
+        .foregroundStyle(Purple).environment(\.layoutDirection, .rightToLeft).statusBarHidden().persistentSystemOverlays(.hidden).preferredColorScheme(Shade.shared.scheme)
+        .task(id: key) { if bar { try? await Task.sleep(for: .seconds(5)); if !Task.isCancelled { withAnimation { bar = false } } } }
+        .sheet(item: $word) { w in about(w) }
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+    }
+    @ViewBuilder private func sheet(_ z: CGSize) -> some View {
+        if text, let x = span {
+            ScrollView { Passage(x, zoom, notes: notes, chosen: word, fit: CGSize(width: z.width - 32, height: z.height - 60), tap: tap).padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: z.height) }
+        } else {
+            Leaf(page, notes: notes, span: inside, point: point, chosen: word, full: z, tap: tap).contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 30).onEnded { g in drag(g.translation.width) })
+        }
+    }
+    private var inside: Span? { span?.pages.contains(page) == true ? span : nil }
+    private func drag(_ x: CGFloat) { if abs(x) > 60 { go(x > 0 ? 1 : -1) } }
+    private func go(_ by: Int) { turn?(min(604, max(1, page + by))) }
+    private var title: String { if text, let x = span { return spanText(x) }; return SURAHS[surahOf(page)] }
+    private var tools: some View {
+        HStack(spacing: 6) {
+            Round("shrink", "صغّر", fill: Tint) { UIApplication.shared.isIdleTimerDisabled = false; dismiss() }
+            VStack(alignment: .leading, spacing: 0) { Txt(title, .small, lines: 1); if !text { Txt("صفحة \(ar(page))", .tiny) } }.frame(maxWidth: .infinity, alignment: .leading)
+            if text { Round("minus", "أصغر", on: zoom > 0.55, fill: Tint) { zoom -= 0.12 }; Round("plus", "أكبر", on: zoom < 1.9, fill: Tint) { zoom += 0.12 } }
+            else if turn != nil { Round("back", "الصفحة السابقة", on: page > 1, fill: Tint) { go(-1) }; Round("next", "الصفحة التالية", on: page < 604, fill: Tint) { go(1) } }
+            if span != nil { Chip(text ? "الصفحة" : "المقطع", icon: text ? "page" : "list") { wantsText.toggle() } }
+        }.padding(7).background(Paper, in: Capsule()).overlay { Capsule().stroke(Tint2, lineWidth: 1) }.shadow(color: Color.black.opacity(0.14), radius: 12, y: 5).padding(.horizontal, 12).padding(.bottom, 6)
+    }
+}
+/// A word touched outside the meeting: the sheikh sends what to mend, by his kind; the student asks about it; anyone hears it.
+private struct WordCare: View {
+    let w: Word, student: Bool, places: [J]
+    @State private var at = 0
+    @State private var picked = ""
+    @State private var t = ""
+    @State private var lesson = false
+    @State private var job = Work()
+    @Environment(\.dismiss) private var dismiss
+    private var verse: Span { Span(w.s, w.a, w.s, w.a) }
+    private var place: J? { places.indices.contains(at) ? places[at] : nil }
+    private var id: String { let h: String = place?["halaqa"].s ?? ""; return h.isEmpty ? place?["id"].s ?? "" : h }
+    private var k: Kind { kind(place?["kind"].s ?? "hifz") }
+    private var said: String { t.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var sub: String { places.isEmpty ? "" : student ? "اسأل عنها شيخك، أو اسمعها" : "تصله مهمّةً تظهر في يومه" }
+    var body: some View {
+        SheetBox(placeOf(w), sub) {
+            Glyph(w, 52).frame(maxWidth: .infinity)
+            HStack { Listen(verse, "w\(w.s):\(w.a)", "اسمع آيتها"); TwinLink(verse) }
+            if place != nil { if places.count > 1 { which }; if student { asking } else { sending } }
+        }.sheet(isPresented: $lesson) { LessonSheet(to: [(id, "له")], span: verse) }
+    }
+    private var which: some View { Side { ForEach(places.indices, id: \.self) { i in Chip(kind(places[i]["kind"].s).label, i == at) { at = i; picked = "" } } } }
+    @ViewBuilder private var asking: some View {
+        Field("سؤالك عن هذه الكلمة", $t, max: 600, lines: 3)
+        Btn("أرسل السؤال", .go, icon: "send", on: said.count > 2 && !job.busy) { ask() }
+    }
+    @ViewBuilder private var sending: some View {
+        ForEach(groupsFor(k.key), id: \.self) { g in Txt(g, .small); slips(g) }
+        if !k.recite { Btn("اكتب فائدةً في هذه الآية", .go, icon: "bookmark") { lesson = true } }
+        Field(k.recite ? "كلمةٌ معها (إن شئت)" : "أو ما تريده منه فيها", $t, max: 60, lines: 2)
+        Btn("أرسلها له", k.recite ? .go : .soft, icon: "send", on: (!picked.isEmpty || said.count > 1) && !job.busy) { send() }
+    }
+    private func slips(_ g: String) -> some View { Wrap { ForEach(MARKS.filter { $0.group == g }, id: \.code) { m in Chip(m.label, picked == m.label) { picked = picked == m.label ? "" : m.label } } } }
+    private func ask() {
+        let body: String = "في «" + placeOf(w) + "»: " + said, h = id, s = w.s, a = w.a
+        job.run("وصل سؤالك.", then: { dismiss() }) { let r = try await Api.post("/student/questions", ["halaqa": h, "body": String(body.prefix(600)), "s": s, "a": a]); if r["full"].yes { throw ApiError(status: 409, code: "many_tasks") } }
+    }
+    private func send() {
+        var title: String = SURAHS[w.s - 1] + " " + ar(w.a) + "، الكلمة " + ar(w.w)
+        if !picked.isEmpty { title = picked + ": " + title }; if !said.isEmpty { title += ": " + said }
+        let h = id, text = String(title.prefix(120))
+        job.run("وصلته الملاحظة.", then: { dismiss() }) { _ = try await Api.post("/supervisor/halaqat/\(h)/tasks", ["title": text, "daily": false]) }
     }
 }
 
@@ -206,7 +340,7 @@ private struct TwinSheet: View {
         SheetBox("متشابهات \(spanText(x))", count(list.count, "آيةٌ واحدة تشبه غيرها", "آيتان تشبهان غيرهما", "آيات تشبه غيرها", "آيةً تشبه غيرها")) {
             if list.count > 1 { Side { ForEach(list.indices, id: \.self) { i in Chip(name(list[i].at), i == at) { at = i; which = 0 } } } }
             if t.like.count > 1 { Side { ForEach(t.like.indices, id: \.self) { i in Chip(name(t.like[i]), t.like[i] == other) { which = i } } } }
-            if a.isEmpty || b.isEmpty { ProgressView().tint(Purple).frame(maxWidth: .infinity, minHeight: 90) } else { verse(t.at, a); verse(other, b); Sep(); differences(t.at, other) }
+            if a.isEmpty || b.isEmpty { Wait() } else { verse(t.at, a); verse(other, b); Sep(); differences(t.at, other) }
         }.task(id: [t.at, other]) { a = []; b = []; let p = (try? await Quran.words(Span(t.at, t.at))) ?? [], q = (try? await Quran.words(Span(other, other))) ?? []; a = p.filter { !$0.end }; b = q.filter { !$0.end } }
     }
     @ViewBuilder private func verse(_ r: Ref, _ w: [Word]) -> some View { HStack { Txt(name(r), .medium).frame(maxWidth: .infinity, alignment: .leading); Round("sound", "اسمعها", fill: Tint) { Recite.shared.play(Span(r, r), "tw\(r.code)") } }; Glyphs(w, 25) }
@@ -222,12 +356,18 @@ struct MapGrid: View {
     let turns: [J], wird: Span?, open: (Int) -> Void
     init(_ turns: [J], _ wird: Span?, open: @escaping (Int) -> Void) { self.turns = turns; self.wird = wird; self.open = open }
     private var read: [Int: Int] { var m: [Int: Int] = [:]; for t in turns.reversed() { if let s = t["span"].span { for p in s.pages { m[p] = t["rating"].i > 0 ? t["rating"].i : m[p] ?? 3 } } }; return m }
+    /// His portion, what was heard well, what was heard and not yet well, and what is still to come.
+    private func tone(_ p: Int, _ m: [Int: Int], _ w: ClosedRange<Int>?) -> Color {
+        if let w, w.contains(p) { return Solid }
+        guard let r = m[p] else { return Tint }
+        return r >= 3 ? Green : Green.opacity(0.42)
+    }
     var body: some View {
         let m = read, w = wird?.pages
         VStack(alignment: .leading, spacing: 10) {
             Txt("\(pagesText(m.count)) قُرئت مع الشيخ من ٦٠٤", .small)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 20), spacing: 3) {
-                ForEach(1...604, id: \.self) { p in RoundedRectangle(cornerRadius: 3).fill(w?.contains(p) == true ? Purple : m[p].map { $0 >= 3 ? Green : Green.opacity(0.42) } ?? Tint).aspectRatio(0.8, contentMode: .fit).onTapGesture { buzz(); open(p) }.accessibilityLabel("صفحة \(ar(p))") }
+                ForEach(1...604, id: \.self) { p in RoundedRectangle(cornerRadius: 3).fill(tone(p, m, w)).aspectRatio(0.8, contentMode: .fit).onTapGesture { buzz(); open(p) }.accessibilityLabel("صفحة \(ar(p))") }
             }
         }
     }
@@ -241,43 +381,78 @@ struct MushafScreen: View {
     private func own(_ l: [J]) -> Span? { (l.filter { $0["kind"].s != "tafsir" } + l).compactMap { $0["portion"].span }.first }
     var body: some View {
         let s = Store.shared
-        if s.me?.student == true { Load(s.home) { h in MushafBook(url: "/student/mushaf", mine: true, keep: true, wird: own(h["halaqat"].list)) } }
-        else if !student.isEmpty { Load("/supervisor/students/\(student)") { d in MushafBook(url: "/supervisor/students/\(student)/mushaf", mine: false, keep: false, wird: own(d["places"].list)) } }
+        if s.me?.student == true { Load(s.home) { h in MushafBook(url: "/student/mushaf", mine: true, keep: true, wird: own(h["halaqat"].list), places: h["halaqat"].list) } }
+        else if !student.isEmpty { Load("/supervisor/students/\(student)") { d in MushafBook(url: "/supervisor/students/\(student)/mushaf", mine: false, keep: false, wird: own(d["places"].list), places: d["places"].list) } }
         else { MushafBook(url: nil, mine: true, keep: true, wird: nil) }
     }
 }
 private struct MushafBook: View {
     private enum Up: String, Identifiable { case place, map, save, notes; var id: String { rawValue } }
     let url: String?, mine: Bool, keep: Bool, wird: Span?
+    var places: [J] = []
+    @State private var word: Word?
+    @State private var full = false
+    @Environment(\.foot) private var foot
     @State private var n = 0
     @State private var up: Up?
     @State private var shown: [J] = []
+    /// «تابع قراءتي»: he reads aloud, the line he is on is marked in the margin, and the page turns by itself.
+    @State private var follow = false
+    @State private var spot: Ref3?
     private var book: J? { url.flatMap { Store.shared.data[$0] } }
+    /// His reading of the whole mushaf, while it is not finished; only in his own mushaf.
+    private var khatma: Khatma? { guard keep, let k = Khatmas.shared.now, !k.done else { return nil }; return k }
     var body: some View {
-        VStack(spacing: 8) { bar; tools; pages }.padding(.top, 6).background(Ground).foregroundStyle(Purple)
+        VStack(spacing: 8) { bar; tools; pages }.padding(.top, 6).foregroundStyle(Purple)
+            .overlay(alignment: .bottom) { if let k = khatma, n > 0 { KhatmaStrip(k: k, n: n) { turn($0) }.padding(.horizontal, 16).padding(.bottom, foot - 26) } }
             .task { if n == 0 { let last = keep ? UserDefaults.standard.integer(forKey: "page") : 0; n = last > 0 ? last : wird.map { pageOf($0.from) } ?? 1 }; jump(); if let url { await Store.shared.load(url) } }
             .onChange(of: Store.shared.page) { jump() }
             .onChange(of: n) { _, v in if keep && v > 0 { UserDefaults.standard.set(v, forKey: "page") }; Task { if v > 0 && v < 604 { _ = try? await Quran.page(v + 1) } } }
+            .modifier(Attending(n: n, at: khatma?.at ?? 0, follow: $follow, spot: $spot) { turn($0) })
             .sheet(item: $up) { sheet($0) }
+            .sheet(item: $word) { w in care(w) }
+            .fullScreenCover(isPresented: $full) { FullMushaf(page: max(1, n), span: wird, notes: book?["marks"].list ?? [], point: follow ? spot : nil, touch: true, turn: { p in n = p }) { w in care(w) } }
     }
+    private func care(_ w: Word) -> some View { WordCare(w: w, student: mine, places: places) }
     private func jump() { let p = Store.shared.page; if p > 0 { n = p; Store.shared.page = 0 } }
+    private func turn(_ p: Int) { withAnimation { n = min(604, max(1, p)) } }
     private var bar: some View {
-        let p = max(1, n)
-        return HStack(spacing: 8) {
-            Button { up = .place } label: { HStack { VStack(alignment: .leading, spacing: 0) { Txt(SURAHS[surahOf(p)], .medium); Txt("الجزء \(ar(juzOf(p))) · صفحة \(ar(p))", .caption) }.frame(maxWidth: .infinity, alignment: .leading); Icon("down", 17) }.padding(.horizontal, 15).padding(.vertical, 8).background(.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous)) }.buttonStyle(.plain)
+        HStack(spacing: 8) {
+            Button { up = .place } label: { place(max(1, n)) }.buttonStyle(.plain)
+            Round("expand", "ملء الشاشة") { full = true }
             if url != nil { Round("map", "الخريطة") { up = .map } }; Round("save", "احفظ المصحف على جهازك") { up = .save }
         }.padding(.horizontal, 14)
     }
+    private func place(_ p: Int) -> some View {
+        HStack { VStack(alignment: .leading, spacing: 0) { Txt(SURAHS[surahOf(p)], .medium); Txt("الجزء \(ar(juzOf(p))) · صفحة \(ar(p))", .caption) }.frame(maxWidth: .infinity, alignment: .leading); Icon("down", 17) }
+            .padding(.horizontal, 15).padding(.vertical, 8).background(Paper, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).contentShape(Rectangle())
+    }
     private var tools: some View {
-        let p = max(1, n), here = spanOfPages(p, p), last = book?["turns"].list.first { $0["span"].span?.pages.contains(p) == true }
+        let p = max(1, n), here = spanOfPages(p, p)
         return Side {
-            Listen(here, "page\(p)", "اسمعها"); TwinLink(here, chip: true).id(p)
-            if wird?.pages.contains(p) == true { Pill(mine ? "وِردك" : "وِرده", Purple, .white, icon: "bookmark") }
-            if let last { Pill("\(mine ? "قرأتَها" : "قرأها") \(day(last["at"].i))\(RATING[last["rating"].i].map { " · " + $0 } ?? "")", Wash, icon: "check") }
+            if Ear.shared.able && keep { Chip(follow ? "يتابعك" : "تابع قراءتي", follow, icon: "mic") { attend() } }
+            if !follow { Listen(here, "page\(p)", "اسمعها") }
+            TwinLink(here, chip: true).id(p)
+            if wird?.pages.contains(p) == true { Pill(mine ? "وِردك" : "وِرده", Solid, .white, icon: "bookmark") }
+            if let t = heard(p) { Pill(t, Wash, icon: "check") }
         }.padding(.horizontal, 14)
     }
+    private func attend() {
+        if follow { follow = false; return }
+        Ear.shared.ask { ok in if ok { follow = true; Store.shared.tell("اقرأ من حيث شئت في الصفحة، وأنا أتابعك.") } else { Store.shared.tell(Ear.shared.trouble, true) } }
+    }
+    /// When his sheikh last heard this page, and what he said of it.
+    private func heard(_ p: Int) -> String? {
+        guard let last = book?["turns"].list.first(where: { $0["span"].span?.pages.contains(p) == true }) else { return nil }
+        let t = (mine ? "قرأتَها " : "قرأها ") + day(last["at"].i); if let r = RATING[last["rating"].i] { return t + " · " + r }; return t
+    }
     private var pages: some View {
-        TabView(selection: $n) { ForEach(1...604, id: \.self) { p in ScrollView { Card(pad: 12) { Leaf(p, notes: book?["marks"].list ?? [], span: wird?.pages.contains(p) == true ? wird : nil, onNotes: url == nil ? nil : { shown = $0; up = .notes }) }.padding(10).frame(maxWidth: 720).frame(maxWidth: .infinity) }.tag(p) } }.tabViewStyle(.page(indexDisplayMode: .never))
+        TabView(selection: $n) { ForEach(1...604, id: \.self) { p in ScrollView { leaf(p) }.tag(p) } }.tabViewStyle(.page(indexDisplayMode: .never))
+    }
+    private func leaf(_ p: Int) -> some View {
+        let inside: Span? = wird?.pages.contains(p) == true ? wird : nil, notes: (([J]) -> Void)? = url == nil ? nil : { l in shown = l; up = .notes }
+        return Card(pad: 12) { Leaf(p, notes: book?["marks"].list ?? [], span: inside, point: follow && p == n ? spot : nil, onNotes: notes, chosen: word, tap: { w in word = w }) }
+            .padding(10).padding(.bottom, foot - 14 + (khatma == nil ? 0 : 58)).frame(maxWidth: 720).frame(maxWidth: .infinity)
     }
     @ViewBuilder private func sheet(_ u: Up) -> some View {
         switch u {
@@ -287,6 +462,53 @@ private struct MushafBook: View {
         case .notes: SheetBox("ملاحظات اللقاء", "على ما قُرئ في هذا السطر") { Rows(shown) { k in HStack(spacing: 14) { WordAt(k["s"].i, k["a"].i, k["w"].i, 36); VStack(alignment: .leading) { Txt(markLabel(k["kind"].s), .medium); Txt((k["at"].no ? "" : day(k["at"].i)) + (k["done"].yes ? " · أُتقنت" : ""), .caption) } }.padding(.vertical, 6) } }
         }
     }
+}
+/// What listens while he reads, and what counts the page he stayed on in his khatma.
+private struct Attending: ViewModifier {
+    let n: Int, at: Int
+    @Binding var follow: Bool
+    @Binding var spot: Ref3?
+    let turn: (Int) -> Void
+    init(n: Int, at: Int, follow: Binding<Bool>, spot: Binding<Ref3?>, turn: @escaping (Int) -> Void) { self.n = n; self.at = at; _follow = follow; _spot = spot; self.turn = turn }
+    func body(content: Content) -> some View {
+        content
+            .task(id: "\(follow)\(n)") { await listen() }
+            .task(id: "\(n)-\(at)") { if n > 0 && n == at { try? await Task.sleep(for: .seconds(25)); if !Task.isCancelled { Khatmas.shared.read(n) } } }
+            .onChange(of: follow) { _, on in if !on { spot = nil; Ear.shared.stop() } }
+            .onChange(of: Ear.shared.on) { _, on in if !on && follow { follow = false } }
+            .onDisappear { if follow { follow = false; Ear.shared.stop() } }
+    }
+    private func listen() async {
+        spot = nil; guard follow, n > 0, let p = try? await Quran.page(n), !Task.isCancelled else { return }
+        let l: [Word] = p.rows.flatMap { $0.words }.filter { !$0.end && $0.s > 0 }; if l.isEmpty { return }
+        let t = Follow.Track(l.map { $0.text }, loose: true), here = n; t.begin()
+        Ear.shared.start(l.map { $0.text }, going: true) { said, last in
+            t.hear(said); if last { t.begin() }
+            if t.done > 0 { let w = l[min(t.done, l.count - 1)]; spot = Ref3(w.s, w.a, w.w) }
+            if t.done >= l.count - 1 && here < 604 { Khatmas.shared.read(here); turn(here + 1) }
+        }
+    }
+}
+/// The khatma's place, at the foot of the mushaf: how far, what remains of today, and one touch.
+private struct KhatmaStrip: View {
+    let k: Khatma, n: Int, go: (Int) -> Void
+    @Environment(\.colorScheme) private var scheme
+    private var night: Bool { scheme == .dark }
+    private var due: Int { k.due(amman(Store.shared.tick)) }
+    private var sub: String { if n < k.at { return "وصلتَ إلى صفحة " + ar(k.at) }; let d = due; return d == 0 ? "أتممت نصيب اليوم" : "بقي " + pagesText(d) + " اليوم" }
+    var body: some View {
+        HStack(spacing: 10) {
+            Ring(Double(k.read) / 604, 36, 5, Purple) { EmptyView() }
+            VStack(alignment: .leading, spacing: 0) { Txt("ختمة التلاوة", .small, lines: 1); Txt(sub, .tiny, lines: 1).minimumScaleFactor(0.8) }.frame(maxWidth: .infinity, alignment: .leading)
+            if n >= k.at { Btn("قرأتُ إلى هنا", .go, icon: "check", wide: false, small: true) { Khatmas.shared.read(n) } } else { Btn("اذهب إليها", .soft, wide: false, small: true) { go(k.at) } }
+        }
+        .padding(.leading, 9).padding(.trailing, 15).padding(.vertical, 7).frame(maxWidth: 560)
+        .background { RoundedRectangle(cornerRadius: 24, style: .continuous).fill(night ? Tint2 : Paper) }
+        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(night ? dusk : Tint2, lineWidth: 1).allowsHitTesting(false) }
+        .soft(24, a: 0.34, blur: 18, y: 8)
+    }
+    /// Its edge at night, a little lighter than itself.
+    private var dusk: Color { Color(.sRGB, red: 0.353, green: 0.302, blue: 0.651) }
 }
 private struct PlaceSheetQ: View {
     let now: Int, go: (Int) -> Void
@@ -325,6 +547,10 @@ private struct SaveSheet: View {
     var at = 0
     var loop: Bool { didSet { UserDefaults.standard.set(loop, forKey: "loop") } }
     private(set) var voice: Int
+    private(set) var speed: Double
+    /// When it falls silent by itself; 0 when it does not.
+    private(set) var sleepAt = 0
+    @ObservationIgnored private var nap: Task<Void, Never>?
     @ObservationIgnored private var player: AVQueuePlayer?
     @ObservationIgnored private var list: [(file: String, title: String)] = []
     @ObservationIgnored private var items: [AVPlayerItem] = []
@@ -332,7 +558,11 @@ private struct SaveSheet: View {
     @ObservationIgnored private var watch: [NSKeyValueObservation] = []
     @ObservationIgnored private var hooks: [NSObjectProtocol] = []
 
+    /// Something is heard that belongs to no meeting: the small player shows it wherever he goes in the app.
+    var mini: Bool { !key.isEmpty && !key.hasPrefix("room") }
+
     private init() {
+        let fast = UserDefaults.standard.double(forKey: "speed"); speed = fast == 0 ? 1 : fast
         loop = UserDefaults.standard.bool(forKey: "loop"); voice = min(2, max(0, UserDefaults.standard.integer(forKey: "voice")))
         let c = MPRemoteCommandCenter.shared()
         c.playCommand.addTarget { _ in Task { @MainActor in Recite.shared.resume(true) }; return .success }
@@ -353,6 +583,7 @@ private struct SaveSheet: View {
     }
     func play(_ x: Span, _ key: String, times: Int = 1) {
         if self.key == key { toggle(); return }
+        if Ear.shared.on { Ear.shared.stop() } // one or the other: the phone does not listen to itself
         let all = verses(x); guard let end = all.last else { return }
         list = times > 1 ? Array(repeating: end, count: times) : all; last = (x, times); self.key = key; begin(0)
     }
@@ -362,7 +593,7 @@ private struct SaveSheet: View {
         guard i >= 0, i < list.count else { return stop() }
         session(); player?.pause(); watch = []
         items = list[i...].map { AVPlayerItem(url: URL(string: "https://everyayah.com/data/\(Self.voices[voice].0)/\($0.file).mp3")!) }
-        let p = AVQueuePlayer(items: Array(items.prefix(3))); player = p; at = i; label = list[i].title
+        let p = AVQueuePlayer(items: Array(items.prefix(3))); p.defaultRate = Float(speed); player = p; at = i; label = list[i].title
         watch.append(p.observe(\.timeControlStatus) { p, _ in let on = p.timeControlStatus != .paused; Task { @MainActor in if Recite.shared.player === p { Recite.shared.playing = on; Recite.shared.tellPhone() } } })
         watch.append(p.observe(\.currentItem?.status) { p, _ in let bad = p.currentItem?.status == .failed; Task { @MainActor in if bad && Recite.shared.player === p { Recite.shared.broke() } } })
         p.play(); playing = true; tellPhone()
@@ -380,11 +611,21 @@ private struct SaveSheet: View {
     func skip(_ by: Int) { if !key.isEmpty { begin(min(list.count - 1, max(0, at + by))) } }
     func stop() {
         if key.isEmpty && player == nil { return }
-        player?.pause(); player?.removeAllItems(); player = nil; watch = []; items = []; list = []; key = ""; label = ""; playing = false; at = 0; MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        nap?.cancel(); nap = nil; sleepAt = 0; player?.pause(); player?.removeAllItems(); player = nil; watch = []; items = []; list = []; key = ""; label = ""; playing = false; at = 0; MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         if Store.shared.live == nil { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     }
     func setVoice(_ i: Int) { voice = i; UserDefaults.standard.set(i, forKey: "voice"); if !key.isEmpty { begin(at) } }
-    private func tellPhone() { MPNowPlayingInfoCenter.default().nowPlayingInfo = key.isEmpty ? nil : [MPMediaItemPropertyTitle: label, MPMediaItemPropertyArtist: Self.voices[voice].1, MPMediaItemPropertyAlbumTitle: "مقرأة الارتقاء", MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0] }
+    func fast(_ v: Double) { speed = v; UserDefaults.standard.set(v, forKey: "speed"); player?.defaultRate = Float(v); if playing { player?.rate = Float(v) }; tellPhone() }
+    /// «حتى أنام»: it fades to silence by itself.
+    func sleep(_ minutes: Int) {
+        nap?.cancel(); nap = nil; player?.volume = 1; sleepAt = minutes == 0 ? 0 : nowMs() + minutes * MIN; if minutes == 0 { return }
+        nap = Task {
+            try? await Task.sleep(for: .seconds(minutes * 60 - 12))
+            for i in 0..<12 { if Task.isCancelled { return }; player?.volume = Float(11 - i) / 12; try? await Task.sleep(for: .seconds(1)) }
+            if !Task.isCancelled { stop() }
+        }
+    }
+    private func tellPhone() { MPNowPlayingInfoCenter.default().nowPlayingInfo = key.isEmpty ? nil : [MPMediaItemPropertyTitle: label, MPMediaItemPropertyArtist: Self.voices[voice].1, MPMediaItemPropertyAlbumTitle: "مقرأة الارتقاء", MPNowPlayingInfoPropertyPlaybackRate: playing ? speed : 0.0] }
 }
 struct Listen: View {
     let x: Span, key: String, label: String
@@ -393,6 +634,49 @@ struct Listen: View {
     var body: some View {
         let r = Recite.shared, mine = r.key == key
         HStack(spacing: 2) { Chip(mine ? r.label : label, mine, icon: mine ? (r.playing ? "pause" : "play") : "sound") { r.play(x, key) }; if mine { Round("more", "القارئ والتكرار", fill: .clear) { open = true } } }
-            .sheet(isPresented: $open) { SheetBox("الصوت") { Tiles(Recite.voices.indices.map { ($0, Recite.voices[$0].1) }, 3, on: { $0 == r.voice }) { r.setVoice($0) }; Switch("أعد المقطع كلّما انتهى", on: r.loop) { r.loop = $0 }; Btn("أوقفه", .soft, icon: "stop") { r.stop(); open = false } } }
+            .sheet(isPresented: $open) { SoundSheet() }
     }
+}
+/// The inside of a sheet: who reads, how fast, again or once, and when it falls silent by itself.
+struct SoundSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    private var r: Recite { Recite.shared }
+    private let speeds: [(Double, String)] = [(0.75, "٠٫٧٥×"), (1, "١×"), (1.25, "١٫٢٥×"), (1.5, "١٫٥×")]
+    private let naps: [(Int, String)] = [(0, "لا يتوقّف"), (10, "١٠ د"), (20, "٢٠ د"), (40, "٤٠ د")]
+    private var voices: [(Int, String)] { Recite.voices.indices.map { ($0, Recite.voices[$0].1) } }
+    /// Which of the three was chosen, from what remains of it.
+    private var nap: Int {
+        if r.sleepAt == 0 { return 0 }
+        let left = (r.sleepAt - Store.shared.tick) / MIN + 1; return left <= 11 ? 10 : left <= 21 ? 20 : 40
+    }
+    var body: some View {
+        SheetBox("الصوت", r.label) {
+            Txt("القارئ", .small); Tiles(voices, 3, on: { $0 == r.voice }) { r.setVoice($0) }
+            Txt("السرعة", .small); Seg(speeds, r.speed) { r.fast($0) }
+            Switch("أعد المقطع كلّما انتهى", on: r.loop) { r.loop = $0 }
+            Txt("يتوقّف وحده بعد", .small); Seg(naps, nap) { r.sleep($0) }
+            Btn("أوقفه الآن", .soft, icon: "stop") { r.stop(); dismiss() }
+        }
+    }
+}
+/// It stays with him wherever he goes in the app.
+struct MiniPlayer: View {
+    @State private var open = false
+    private var r: Recite { Recite.shared }
+    private let leaf = Color(.sRGB, red: 0.718, green: 0.89, blue: 0.635)
+    var body: some View {
+        ZStack { if r.mini { strip.padding(.horizontal, 16).transition(.move(edge: .bottom).combined(with: .opacity)) } }
+            .animation(.spring(duration: 0.4, bounce: 0.2), value: r.mini).sheet(isPresented: $open) { SoundSheet() }
+    }
+    private var strip: some View {
+        HStack(spacing: 8) {
+            Button { buzz(); r.toggle() } label: { Icon(r.playing ? "pause" : "play", 21, .white).frame(width: 44, height: 44).background(.white.opacity(0.16), in: Circle()) }.buttonStyle(.plain).accessibilityLabel(r.playing ? "أوقف" : "شغّل")
+            VStack(alignment: .leading, spacing: 0) { Txt(r.label.isEmpty ? "لحظة…" : r.label, .small, .white, lines: 1); Txt(sub, .tiny, .white, lines: 1) }.frame(maxWidth: .infinity, alignment: .leading)
+            Wave(on: r.playing, color: leaf, n: 9) { Recite.shared.playing ? 0.55 : 0 }.frame(width: 46, height: 26)
+            Button { r.stop() } label: { Icon("close", 17, .white).frame(width: 38, height: 44).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel("أغلق الصوت")
+        }
+        .padding(9).frame(maxWidth: 568).background { RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Solid).shadow(color: Color.black.opacity(0.24), radius: 9, y: 8) }
+        .contentShape(Rectangle()).onTapGesture { open = true }
+    }
+    private var sub: String { Recite.voices[r.voice].1 + (r.sleepAt > 0 ? "، يتوقّف وحده" : "") }
 }

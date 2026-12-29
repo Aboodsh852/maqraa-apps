@@ -2,10 +2,10 @@ import AVFoundation
 import SwiftUI
 import WebRTC
 
-/// The gate pages: the maqraa's name, and one thing to do.
+/// The gate pages: the maqraa's name, and one thing to do. [open]: the content brings its own title.
 struct Gate<C: View>: View {
-    let title: String, sub: String, back: (() -> Void)?; let content: C
-    init(_ title: String, _ sub: String = "", back: (() -> Void)? = nil, @ViewBuilder content: () -> C) { self.title = title; self.sub = sub; self.back = back; self.content = content() }
+    let title: String, sub: String, back: (() -> Void)?, open: Bool; let content: C
+    init(_ title: String, _ sub: String = "", back: (() -> Void)? = nil, open: Bool = false, @ViewBuilder content: () -> C) { self.title = title; self.sub = sub; self.back = back; self.open = open; self.content = content() }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -15,10 +15,10 @@ struct Gate<C: View>: View {
                     VStack(alignment: .leading, spacing: 0) { Txt("مقرأة الارتقاء", .medium); Txt("لقاؤك مع القرآن وشيخك", .caption) }
                     Spacer(minLength: 0)
                 }
-                VStack(alignment: .leading, spacing: 3) { Txt(title, .display); if !sub.isEmpty { Txt(sub, .large) } }
+                if !open { VStack(alignment: .leading, spacing: 3) { Txt(title, .display); if !sub.isEmpty { Txt(sub, .large) } } }
                 content
             }.padding(18).frame(maxWidth: 620).frame(maxWidth: .infinity)
-        }.scrollDismissesKeyboard(.interactively).background(Ground.ignoresSafeArea()).environment(\.layoutDirection, .rightToLeft)
+        }.scrollDismissesKeyboard(.interactively).foregroundStyle(Purple).environment(\.layoutDirection, .rightToLeft)
     }
 }
 /// The mark: a ring of listeners around their sheikh, one of them green.
@@ -29,7 +29,7 @@ private struct GateMark: View {
             func dot(_ x: Double, _ y: Double, _ r: Double, _ col: Color) { c.fill(Path(ellipseIn: CGRect(x: (x - r) * k, y: (y - r) * k, width: 2 * r * k, height: 2 * r * k)), with: .color(col)) }
             dot(32, 32, 8, .white)
             for (x, y) in [(32, 11.5), (49.8, 21.8), (49.8, 42.2), (14.2, 42.2), (14.2, 21.8)] { dot(x, y, 4.6, .white) }
-            dot(32, 52.5, 5.4, Green)
+            dot(32, 52.5, 5.4, Leafy)
         }.frame(width: 46, height: 46).background(PurpleFill, in: RoundedRectangle(cornerRadius: 14)).accessibilityHidden(true)
     }
 }
@@ -56,7 +56,7 @@ struct OpeningWords: View {
     let r: Ref; @State private var words: [Word] = []
     init(_ r: Ref) { self.r = r }
     var body: some View {
-        Group { if words.isEmpty { ProgressView().frame(maxWidth: .infinity, minHeight: 70) } else { Glyphs(words, 38, center: true) } }
+        Group { if words.isEmpty { Color.clear.frame(height: 70) } else { Glyphs(words, 38, center: true) } }
             .task(id: r) { words = []; let l = ((try? await Quran.words(Span(r, r))) ?? []).filter { !$0.end }; words = Array(l.prefix(l.count > 7 ? 4 : max(2, (l.count + 1) / 2))) }
     }
 }
@@ -104,8 +104,15 @@ enum RoomSheet: String, Identifiable { case span, cheer, play, lesson, quiz, rat
     var page: Int { let p = room?["page"].i ?? 0; return p > 0 ? p : span.map { pageOf($0.from) } ?? 1 }
     var onward: J? { guard host else { return nil }; let l = (waiting?["next"].list ?? []).filter { $0["halaqa"].s != id && $0["at"].i < now + 40 * MIN }; return l.first { $0["here"].yes } ?? l.first }
     func tally(_ i: Int) -> Int { taps[i] + marks.filter { m in let k = m["kind"].s; return (k == "h.waver" ? 2 : k.hasPrefix("k.") || k.hasPrefix("w.") ? 1 : 0) == i }.count }
+    /// The meeting's length and what has passed of it.
+    var total: Int { let t = room?["duration"].i ?? 0; return (t > 0 ? t : 30) * MIN }
+    var spent: Int { guard let r = room else { return 0 }; return max(0, now - r["openedAt"].i) }
+    /// The suggested plan as it stood when first asked for: what is marked during the meeting does not change it.
+    @ObservationIgnored private var plan: [Part]?
+    var parts: [Part] { if let p = plan { return p }; guard let x = pair else { return [] }; let l: [Part] = planFor(x); plan = l; return l }
 
     func begin() {
+        Ear.shared.held = true; Ear.shared.stop() // the microphone is the meeting's
         live.onPlay = { s, a in Recite.shared.stop(); Recite.shared.play(Span(s, a, s, a), "room\(s):\(a)") }
         live.onPoint = { [weak self] p in self?.point = p; self?.after(9) { if $0.point == p { $0.point = nil } } }
         live.onCheer = { [weak self] k in self?.cheer = CHEERS.indices.contains(k) ? CHEERS[k] : ""; self?.after(3.2) { $0.cheer = "" } }
@@ -119,6 +126,7 @@ enum RoomSheet: String, Identifiable { case span, cheer, play, lesson, quiz, rat
     func enter() {
         Task {
             if !visit { _ = await AVAudioApplication.requestRecordPermission() }
+            if Recite.shared.mini { Recite.shared.stop() } // one voice at a time
             entered = true; live.start(); if host { live.openMic() } else if !visit { live.willing = true }
         }
     }
@@ -139,7 +147,7 @@ struct RoomScreen: View {
     init(id: String) { _d = State(initialValue: RoomDesk(id)) }
     var body: some View {
         ZStack {
-            Ground.ignoresSafeArea()
+            Air()
             if !d.entered { RoomDoor(d: d) } else if d.over { RoomOver(d: d) } else { RoomInside(d: d) }
             RoomSigns(d: d)
         }
@@ -154,7 +162,7 @@ struct RoomScreen: View {
         .onChange(of: d.student != nil) { d.askCards() }
         .onChange(of: d.live.status) { _, s in if s == "ended" { Task { try? await Task.sleep(for: .seconds(1.2)); await Store.shared.load(Store.shared.home) } } }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; d.live.leave() }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; d.live.leave(); Ear.shared.held = Store.shared.live != nil } // the next meeting may have opened already
         .interactiveDismissDisabled()
     }
 }
@@ -170,13 +178,26 @@ private struct RoomDoor: View {
     private var micText: String { (d.host ? "حين تدخل، وتكتمه متى شئت" : g("حين يجتمع بك شيخك، وتكتمه متى شئت", "حين تجتمع بك معلّمتك، وتكتمينه متى شئت")) + ". وكاميرتك مغلقة، ولا تسجيل." }
     var body: some View {
         Gate(title, sub) {
-            Card {
-                if let s = d.pair?["portion"].span { Line(spanText(s), d.pair?["review"].span.map { "ومراجعة: \(spanText($0))" } ?? (d.host ? "وِرده اليوم" : "وِردك اليوم"), "mushaf", true); Sep() }
-                if d.visit { Line("ميكروفونك مغلق", "يُرى اسمك في اللقاء، ولا يُسمع منك شيء", "ear") } else { Line("يُفتح ميكروفونك", micText, "mic") }
-            }
+            if !d.visit { scene }
+            brief
+            if d.host && d.pair != nil { Card { Head("خطّةٌ مقترحة", "بقدر وقتكما، وغيّر فيها ما شئت", "list", true); PlanView(d.parts) } }
             HStack(spacing: 9) { Circle().fill(d.live.ready ? Green : Tint2).frame(width: 10, height: 10); Txt(d.live.ready ? "الاتصال جاهز" : "نجهّز الاتصال…", .small) }
             Btn(d.host ? g("ابدأ اللقاء", "ابدئي اللقاء") : g("ادخل", "ادخلي"), .go, icon: "live") { d.enter() }
             Btn("رجوع", .soft) { d.out() }
+        }
+    }
+    /// Who is at the door, and whether the way is open.
+    private var scene: some View {
+        let ready = d.live.ready
+        return Seats(f: d.me.f, .rest, host: d.host || d.pair?["liveAt"].yes == true, guest: !d.host || d.onward == nil) {
+            Txt(ready ? "الباب مفتوح" : "نجهّز الصوت", .medium, center: true)
+            Wave(color: ready ? Green : Purple, n: 9) { d.live.ready ? 0.4 : 0.1 }.frame(width: 72, height: 26)
+        }
+    }
+    private var brief: some View {
+        Card {
+            if let s = d.pair?["portion"].span { Line(spanText(s), d.pair?["review"].span.map { "ومراجعة: \(spanText($0))" } ?? (d.host ? "وِرده اليوم" : "وِردك اليوم"), "mushaf", true); Sep() }
+            if d.visit { Line("ميكروفونك مغلق", "يُرى اسمك في اللقاء، ولا يُسمع منك شيء", "ear") } else { Line("يُفتح ميكروفونك", micText, "mic") }
         }
     }
 }
@@ -220,7 +241,7 @@ private struct RoomInside: View {
             ScrollView {
                 VStack(spacing: 13) {
                     RoomFaces(d: d)
-                    if d.inside { RoomState(d: d); if d.host { RoomKit(d: d) } else if d.me.student { RoomStudentKit(d: d) }; RoomMarks(d: d); RoomText(d: d) } else { RoomWait(d: d) }
+                    if d.inside { RoomNow(d: d); RoomState(d: d); if d.host { RoomKit(d: d) } else if d.me.student { RoomStudentKit(d: d) }; RoomMarks(d: d); RoomText(d: d) } else { RoomWait(d: d) }
                 }.padding(14).frame(maxWidth: 820).frame(maxWidth: .infinity)
             }.coordinateSpace(name: "room")
             if d.inside && d.host && d.reader != nil && d.quiz == nil && d.kindNow.counts { RoomTally(d: d) }
@@ -230,8 +251,8 @@ private struct RoomInside: View {
 }
 private struct RoomTop: View {
     let d: RoomDesk
-    private var total: Int { let t = d.room?["duration"].i ?? 0; return (t > 0 ? t : 30) * MIN }
-    private var spent: Int { d.room.map { max(0, d.now - $0["openedAt"].i) } ?? 0 }
+    private var total: Int { d.total }
+    private var spent: Int { d.spent }
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
@@ -259,10 +280,41 @@ private struct RoomFaces: View {
         let own = d.me.student, n = d.student?["name"].s ?? (own ? d.me.name : d.other)
         return Face(name: n.isEmpty ? "الطالب" : n, here: d.inside && d.student != nil, mine: own, level: own ? d.live.myLevel : d.live.readerLevel, pic: own ? d.live.mine : picture(d.student), muted: own && d.live.muted, mirror: own && d.live.mirrored, f: d.me.f)
     }
+    private var shown: Bool { d.live.mine != nil || !d.live.pictures.isEmpty }
     var body: some View {
-        HStack(spacing: 12) { if d.host { studentFace; sheikhFace } else { sheikhFace; studentFace } }
+        Group { if shown { HStack(spacing: 12) { if d.host { studentFace; sheikhFace } else { sheikhFace; studentFace } } } else { RoomSeats(d: d) } }
             .background(GeometryReader { z in Color.clear.preference(key: SeenKey.self, value: z.frame(in: .named("room")).maxY > 30) })
             .onPreferenceChange(SeenKey.self) { seen in Task { @MainActor in d.live.look(seen ? 1 : 0) } } // what no one sees is not sent
+    }
+}
+/// No one shows his picture: the two of them on their rugs, their real voices going between them, and what remains of the time.
+private struct RoomSeats: View {
+    let d: RoomDesk
+    private var guest: Bool { d.me.student || (d.inside && d.student != nil) }
+    var body: some View {
+        let l = d.live, own = d.me.student, host = d.host
+        Seats(f: d.me.f, .real(reader: { own ? l.myLevel : l.readerLevel }, host: { host ? l.myLevel : l.hostLevel }), host: d.inside && d.sheikh != nil, guest: guest) { midst }.padding(.horizontal, 4)
+    }
+    @ViewBuilder private var midst: some View { if d.inside { time(d.total - d.spent) } else { Txt("لحظة…", .medium) } }
+    @ViewBuilder private func time(_ left: Int) -> some View {
+        Txt(stopwatch(abs(left)), .headlineM, left < 5 * MIN ? Green : Purple, lines: 1).monospacedDigit()
+        Txt(left > 0 ? "بقي" : "زاد", .small)
+        if !d.visit && d.live.muted { Pill("مكتوم", Tint, icon: "mic-off") }
+    }
+}
+/// Where the suggested plan stands now.
+private struct RoomNow: View {
+    let d: RoomDesk
+    private var part: (Part, Int)? {
+        guard d.host, d.quiz == nil, d.student != nil else { return nil }
+        let m = d.spent / MIN; var past = 0
+        for x in d.parts { past += x.minutes; if m < past { return (x, past - m) } }
+        return nil
+    }
+    var body: some View { if let p = part { row(p.0, p.1) } }
+    private func row(_ x: Part, _ left: Int) -> some View {
+        HStack(spacing: 9) { Icon(x.icon, 18, Green, weight: 2); Txt("الآن: " + x.t, .small, lines: 1).frame(maxWidth: .infinity, alignment: .leading); Txt("بقي لها " + minutes(max(1, left)), .tiny) }
+            .padding(.horizontal, 13).padding(.vertical, 8).background(Wash, in: Capsule())
     }
 }
 private struct Face: View {
@@ -277,7 +329,7 @@ private struct Face: View {
                 }
             }.frame(height: 118).frame(maxWidth: .infinity)
             HStack(spacing: 5) { Txt(mine ? "أنت" : callName(name), .medium, lines: 1); if muted { Icon("mic-off", 15) } }
-        }.padding(13).background(.white, in: RoundedRectangle(cornerRadius: 26)).overlay(RoundedRectangle(cornerRadius: 26).stroke(v > 0.08 ? Green : .clear, lineWidth: 2)).animation(.easeOut(duration: 0.25), value: v)
+        }.padding(13).background(Paper, in: RoundedRectangle(cornerRadius: 26)).overlay(RoundedRectangle(cornerRadius: 26).stroke(v > 0.08 ? Green : .clear, lineWidth: 2)).animation(.easeOut(duration: 0.25), value: v)
             .accessibilityElement(children: .ignore).accessibilityLabel("\(name)\(here ? "، حاضر" : "، لم يحضر بعد")")
     }
 }
@@ -385,7 +437,7 @@ private struct RoomMarks: View {
     var body: some View {
         let l = d.marks.reversed().map { Item($0) }
         if !l.isEmpty {
-            Side { ForEach(l) { m in Button { d.live.send(["t": "unmark", "id": m.id]) } label: { VStack(spacing: 0) { WordAt(m.j["s"].i, m.j["a"].i, m.j["w"].i, 29); Txt(markLabel(m.j["kind"].s), .tiny) }.padding(.horizontal, 10).padding(.vertical, 5).background(.white, in: RoundedRectangle(cornerRadius: 16)) }.buttonStyle(.plain).disabled(!d.host) } }
+            Side { ForEach(l) { m in Button { d.live.send(["t": "unmark", "id": m.id]) } label: { VStack(spacing: 0) { WordAt(m.j["s"].i, m.j["a"].i, m.j["w"].i, 29); Txt(markLabel(m.j["kind"].s), .tiny) }.padding(.horizontal, 10).padding(.vertical, 5).background(Paper, in: RoundedRectangle(cornerRadius: 16)) }.buttonStyle(.plain).disabled(!d.host) } }
         }
     }
 }
@@ -400,24 +452,26 @@ private struct RoomText: View {
 }
 /// The mushaf between them: one turns the page, and it turns for both.
 private struct RoomBook: View {
+    @State private var full = false
     let d: RoomDesk, span: Span; @AppStorage("roomtext") private var text = false
     private var turns: Bool { d.host || d.live.reading }
-    private var tap: ((Word) -> Void)? { d.host && d.reader != nil && d.kindNow.recite ? { w in d.word = w; d.sheet = .word } : nil }
+    private var tap: ((Word) -> Void)? { d.host && (d.reader != nil || !d.kindNow.recite) ? { w in d.word = w; d.sheet = .word } : nil }
+    private var chosen: Word? { d.sheet == .word ? d.word : nil }
     private func turn(_ n: Int) { d.live.send(["t": "page", "n": n]) }
     var body: some View {
         Card(pad: 12) {
-            HStack { Txt(spanText(span), .medium); Spacer(minLength: 0); if d.host { LinkBtn("غيّره") { d.sheet = .span } } }
+            HStack { Txt(spanText(span), .medium); Spacer(minLength: 0); if d.host { LinkBtn("غيّره") { d.sheet = .span } }; Round("expand", "ملء الشاشة", fill: Tint, size: 40) { full = true } }
             Seg([(false, "الصفحة"), (true, "المقطع")], text) { text = $0 }
-            if text { Passage(span, 30, tap: tap) } else {
+            if text { Passage(span, 30, notes: d.marks, chosen: chosen, tap: tap) } else {
                 HStack {
                     if turns { Round("back", "الصفحة السابقة", on: d.page > 1, fill: Tint) { turn(d.page - 1) } }
                     Spacer(); Txt("صفحة \(ar(d.page))\(turns ? "" : " · يقلبها الشيخ")", .small); Spacer()
                     if turns { Round("next", "الصفحة التالية", on: d.page < 604, fill: Tint) { turn(d.page + 1) } }
                 }
-                Leaf(d.page, notes: d.marks, span: span, point: d.point, tap: tap)
+                Leaf(d.page, notes: d.marks, span: span, point: d.point, chosen: chosen, tap: tap)
             }
-            if tap != nil { Txt("المس الكلمة لتكتب عليها ملاحظة", .caption) }
-        }
+            if tap != nil { Txt("المس الكلمة لتحدّد موضع الخطأ ونوعه", .caption) }
+        }.fullScreenCover(isPresented: $full) { FullMushaf(page: d.page, span: span, notes: d.marks, point: d.point, touch: tap != nil, turn: turns ? { p in turn(p) } : nil) { w in WordSheet(d: d, w: w) } }
     }
 }
 private struct RoomTally: View {
@@ -427,7 +481,7 @@ private struct RoomTally: View {
             ForEach(0..<3, id: \.self) { i in
                 Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); d.taps[i] += 1 } label: { HStack(spacing: 8) { Txt(ar(d.tally(i)), .headline); Txt(["جليّ", "خفيّ", "تردّد"][i], .label) }.frame(maxWidth: .infinity, minHeight: 48).background(Tint, in: RoundedRectangle(cornerRadius: 16)) }.buttonStyle(.plain)
             }
-        }.padding(.horizontal, 12).padding(.vertical, 8).background(.white)
+        }.padding(.horizontal, 12).padding(.vertical, 8).background(Paper)
     }
 }
 private struct RoomBar: View {
@@ -438,11 +492,11 @@ private struct RoomBar: View {
             if d.inside && d.host { bead("list", "الموضع") { d.sheet = .span } }
             if d.inside && d.live.mayShow && d.room?["camera"].yes == true && !d.visit { bead(d.live.cam == "on" ? "cam" : "cam-off", "صورتك", d.live.cam == "on") { d.camera() } }
             if d.inside && !d.visit { bead(on ? "mic" : "mic-off", d.live.mic == "on" ? (d.live.muted ? "مكتوم" : "صوتك") : "افتح صوتك", on) { if d.live.mic == "on" { d.live.toggleMute() } else { d.live.openMic() } } }
-            if d.inside && d.host { bead("check", "اختم", true, Green) { d.sheet = d.reader != nil ? .rate : .close } }
+            if d.inside && d.host { bead("check", "اختم", true, Leafy) { d.sheet = d.reader != nil ? .rate : .close } }
             bead("exit", "اخرج") { d.leaveOrAsk() }
-        }.padding(.top, 9).padding(.bottom, 4).frame(maxWidth: .infinity).background(Color.white.shadow(color: Purple.opacity(0.14), radius: 14).ignoresSafeArea(edges: .bottom))
+        }.padding(.top, 9).padding(.bottom, 4).frame(maxWidth: .infinity).background { Paper.shadow(color: Color.black.opacity(0.1), radius: 14).ignoresSafeArea(edges: .bottom) }
     }
-    private func bead(_ icon: String, _ label: String, _ on: Bool = false, _ fill: Color = Purple, act: @escaping () -> Void) -> some View {
+    private func bead(_ icon: String, _ label: String, _ on: Bool = false, _ fill: Color = Solid, act: @escaping () -> Void) -> some View {
         Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); act() } label: { VStack(spacing: 3) { Circle().fill(on ? fill : Tint).frame(width: 50, height: 50).overlay(Icon(icon, 24, on ? .white : Purple)); Txt(label, .tiny, lines: 1) }.frame(maxWidth: .infinity) }.buttonStyle(.plain)
     }
 }
@@ -452,7 +506,7 @@ private struct RoomSigns: View {
         ZStack(alignment: .top) {
             Color.clear.allowsHitTesting(false)
             if !d.cheer.isEmpty { Txt(d.cheer, .display, .white).padding(.horizontal, 34).padding(.vertical, 18).background(GreenFill, in: Capsule()).shadow(radius: 16).frame(maxHeight: .infinity).transition(.scale.combined(with: .opacity)).allowsHitTesting(false) }
-            if !d.sign.isEmpty { Button { d.sign = "" } label: { HStack(spacing: 10) { Icon("hand", 21, .white); Txt("\(callName(d.other)): \(d.sign)", .medium, .white) }.padding(.horizontal, 18).padding(.vertical, 13).background(Purple, in: RoundedRectangle(cornerRadius: 20)).shadow(radius: 10) }.buttonStyle(.plain).padding(14).transition(.move(edge: .top)) }
+            if !d.sign.isEmpty { Button { d.sign = "" } label: { HStack(spacing: 10) { Icon("hand", 21, .white); Txt("\(callName(d.other)): \(d.sign)", .medium, .white) }.padding(.horizontal, 18).padding(.vertical, 13).background(Solid, in: RoundedRectangle(cornerRadius: 20)).shadow(radius: 10) }.buttonStyle(.plain).padding(14).transition(.move(edge: .top)) }
         }.animation(.spring(duration: 0.35), value: d.cheer).animation(.spring(duration: 0.35), value: d.sign)
     }
 }
@@ -460,7 +514,7 @@ private struct RoomSigns: View {
 private struct RoomToast: View {
     var body: some View {
         let t = Store.shared.toast
-        if !t.isEmpty { HStack(spacing: 11) { Icon(Store.shared.warn ? "bell-off" : "check", 19, .white, weight: 2.4); Txt(t, .medium, .white) }.padding(.horizontal, 15).padding(.vertical, 13).background(Purple, in: RoundedRectangle(cornerRadius: 20)).shadow(radius: 12).padding(14).padding(.bottom, 84).allowsHitTesting(false) }
+        if !t.isEmpty { HStack(spacing: 11) { Icon(Store.shared.warn ? "bell-off" : "check", 19, .white, weight: 2.4); Txt(t, .medium, .white) }.padding(.horizontal, 15).padding(.vertical, 13).background(Solid, in: RoundedRectangle(cornerRadius: 20)).shadow(radius: 12).padding(14).padding(.bottom, 84).allowsHitTesting(false) }
     }
 }
 
@@ -476,7 +530,7 @@ private struct RoomSheets: View {
         case .quiz: RoomQuizSheet(d: d)
         case .rate: RateSheet(d: d)
         case .close: CloseSheet(d: d)
-        case .word: WordSheet(d: d)
+        case .word: if let w = d.word { WordSheet(d: d, w: w) }
         }
     }
 }
@@ -490,20 +544,35 @@ private struct PlaySheet: View {
     private var ayat: [(Int, String)] { guard let s = d.span else { return [] }; let end = s.from.s == s.to.s ? s.to.a : AYAT[s.from.s - 1]; return (s.from.a...max(s.from.a, min(end, s.from.a + 59))).map { ($0, ar($0)) } }
     var body: some View { SheetBox(d.me.f ? "أسمعها آية" : "أسمعه آية", "تسمعانها معًا بصوت قارئٍ متقن") { Tiles(ayat, 6, on: { _ in false }) { a in d.live.send(["t": "play", "s": d.span?.from.s ?? 1, "a": a]); d.sheet = nil } } }
 }
+/// The word he touched: its place, and what to say of it by the kind of its sheikh. A slip touched twice is taken back.
 private struct WordSheet: View {
-    let d: RoomDesk
-    private let groups = ["التجويد", "لحنٌ جليّ", "الحفظ", "الوقف"]
+    let d: RoomDesk, w: Word
+    @State private var lesson = false
+    @State private var job = Work()
+    @Environment(\.dismiss) private var dismiss
+    private var recite: Bool { d.kindNow.recite }
     var body: some View {
-        SheetBox("ما الملاحظة؟", "تصل في لحظتها") {
-            if let w = d.word {
-                Glyph(w, 50).frame(maxWidth: .infinity)
-                HStack(spacing: 9) { Btn("أشر إليها", .go, icon: "eye", small: true) { tell("point", w) }; Btn(d.me.f ? "أسمعها الآية" : "أسمعه الآية", .soft, icon: "sound", small: true) { d.live.send(["t": "play", "s": w.s, "a": w.a]); d.sheet = nil } }
-                ForEach(groups, id: \.self) { t in Txt(t, .small); kinds(t, w) }
-            }
-        }
+        SheetBox(placeOf(w), recite ? "علّم خطأه، والمسه ثانيةً لتزيله. ويصله في لحظته" : "أشر إليها، أو اكتب فيها فائدة") {
+            Glyph(w, 54).frame(maxWidth: .infinity)
+            HStack(spacing: 9) { Btn("أشر إليها", recite ? .soft : .go, icon: "eye", small: true) { tell(["t": "point", "s": w.s, "a": w.a, "w": w.w]); dismiss() }; Btn(d.me.f ? "أسمعها الآية" : "أسمعه الآية", .soft, icon: "sound", small: true) { tell(["t": "play", "s": w.s, "a": w.a]); dismiss() } }
+            if d.reader != nil { ForEach(groupsFor(d.kindNow.key), id: \.self) { g in Txt(g, .small); slips(g) } }
+            if recite { Btn("تمّ", .go, icon: "check") { dismiss() } } else { meaning }
+        }.sheet(isPresented: $lesson) { LessonSheet(to: [(d.id, d.other)], span: Span(w.s, w.a, w.s, w.a)) }
     }
-    private func kinds(_ t: String, _ w: Word) -> some View { Wrap { ForEach(MARKS.filter { $0.group == t }, id: \.code) { m in Chip(m.label) { tell("mark", w, m.code) } } } }
-    private func tell(_ t: String, _ w: Word, _ kind: String? = nil) { UIImpactFeedbackGenerator(style: .medium).impactOccurred(); d.live.send(["t": t, "s": w.s, "a": w.a, "w": w.w, "kind": kind]); d.sheet = nil }
+    @ViewBuilder private var meaning: some View {
+        Btn("اكتب فائدةً في هذه الآية", .soft, icon: "bookmark") { lesson = true }
+        Btn("مهمّته أن يراجع معناها", .soft, icon: "list", on: !job.busy) { study() }
+    }
+    private func slips(_ g: String) -> some View { Wrap { ForEach(MARKS.filter { $0.group == g }, id: \.code) { m in slip(m.code, m.label) } } }
+    private func slip(_ code: String, _ label: String) -> some View {
+        let had: J? = d.marks.first { $0.on(w) && $0["kind"].s == code }
+        return Chip(label, had != nil) { if let k = had { tell(["t": "unmark", "id": k["id"].s]) } else { tell(["t": "mark", "s": w.s, "a": w.a, "w": w.w, "kind": code]) } }
+    }
+    private func tell(_ m: [String: Any?]) { UIImpactFeedbackGenerator(style: .medium).impactOccurred(); d.live.send(m) }
+    private func study() {
+        let title: String = "راجع معنى الكلمة: " + SURAHS[w.s - 1] + " " + ar(w.a) + "، الكلمة " + ar(w.w), id = d.id
+        job.run("وصلته المهمّة.", then: { dismiss() }) { _ = try await Api.post("/supervisor/halaqat/\(id)/tasks", ["title": title, "daily": false]) }
+    }
 }
 private struct CloseSheet: View {
     let d: RoomDesk
@@ -545,11 +614,14 @@ private struct RoomQuizSheet: View {
 
 /// Closing the meeting, each by its kind: what was counted during the reading arrives here already counted.
 private struct RateSheet: View {
-    let d: RoomDesk, k: Kind, span: Span?, review: Span?, due: Span?, begin: Bool
+    let d: RoomDesk, k: Kind, span: Span?, review: Span?, due: Span?, begin: Bool, said: [(String, Ref)]
     @State private var levels: [String: Int] = [:]; @State private var n: [Int]; @State private var touched: Bool; @State private var own = 0; @State private var note = ""; @State private var heard = false; @State private var give = true
     @State private var picked: Span?; @State private var changing = false; @State private var mine: [String]; @State private var goal: Span?; @State private var knowing = false
+    /// Which of the drafts is shown, and whether he has taken the words into his own hand.
+    @State private var turn = 0; @State private var byHand = false
     init(d: RoomDesk) {
         self.d = d; k = d.kindNow; span = d.span; review = d.card?["nowReview"].span; due = d.card?["review"].span; begin = d.firstMeeting
+        said = d.marks.map { ($0["kind"].s, Ref($0["s"].i, $0["a"].i)) }
         let t = [d.tally(0), d.tally(1), d.tally(2)]; _n = State(initialValue: t); _touched = State(initialValue: t.reduce(0, +) > 0); _mine = State(initialValue: d.home?["phrases"].list.map { $0.s } ?? [])
     }
     private var hint: Int {
@@ -559,15 +631,21 @@ private struct RateSheet: View {
     }
     private var rating: Int { own > 0 ? own : hint }
     private var next: Span? { if let picked { return picked }; guard let s = span else { return nil }; return rating == 1 ? s : nextSpan(s, back: (review?.from.s ?? 0) > s.from.s) }
+    private var name: String { callName(d.student?["name"].s ?? d.other) }
+    /// A word for him, written from what was marked; it follows the rating until he writes his own.
+    private var draft: String {
+        let l: [String] = Say.notes(name: name, f: d.me.f, kind: k.key, span: span, rating: rating, j: n[0], k: n[1], t: n[2], marks: said)
+        return l.isEmpty ? "" : l[turn % l.count]
+    }
     var body: some View {
-        SheetBox("\(k.how) \(callName(d.student?["name"].s ?? d.other))؟", span.map(spanText) ?? "") {
+        SheetBox("\(k.how) \(name)؟", span.map(spanText) ?? "") {
             criteria; counters
             Txt(hint > 0 && own == 0 ? "التقدير، مقترحٌ من تقييمك" : "التقدير", .small); Tiles(RATES, 4, on: { $0 == rating }) { own = own == $0 ? 0 : $0 }
             if let review { Check("سمّع مراجعته أيضًا", spanText(review), on: heard) { heard = $0 } }
             words; if begin { start }; coming
             Btn("احفظ واختم اللقاء", .go, icon: "check") { end(true) }
             Btn(k.recite ? "احفظ وتابعا القراءة" : "احفظ وتابعا الدرس", .soft) { end(false) }
-        }.sheet(isPresented: $knowing) { KnownSheet(halaqa: d.id) }
+        }.onChange(of: draft, initial: true) { _, t in if !byHand { note = t } }.sheet(isPresented: $knowing) { KnownSheet(halaqa: d.id) }
     }
     private var criteria: some View { ForEach(k.criteria, id: \.self) { c in Txt(c, .small); Seg([3, 2, 1].map { ($0, LEVEL[$0]!) }, levels[c] ?? 0) { levels[c] = levels[c] == $0 ? nil : $0 } } }
     @ViewBuilder private var counters: some View { if k.counts { HStack(spacing: 8) { ForEach(0..<3, id: \.self) { i in counter(i) } } } }
@@ -579,11 +657,16 @@ private struct RateSheet: View {
     }
     private var ready: [String] { switch k.key { case "tafsir": return ["فهمٌ حسن", "راجع فوائد الدرس", "اقرأ الآيات قبل الدرس القادم"]; case "ijazah": return ["عرضٌ متقن", "أعد هذا الموضع في اللقاء القادم"]; default: return ["حفظٌ متين، ثبّته", "أعد ربط الآيات ببعضها", "كرّره في صلاتك", "انتبه لمقادير المدود"] } }
     private var trimmed: String { note.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var typed: Binding<String> { Binding<String>(get: { note }, set: { t in if t != note { note = t; byHand = true } }) }
     @ViewBuilder private var words: some View {
-        Field(d.me.f ? "كلمةٌ لها" : "كلمةٌ له", $note, max: 500, lines: 2)
+        HStack(spacing: 12) {
+            Txt(d.me.f ? "كلمةٌ لها، كُتبت ممّا علّمتِه" : "كلمةٌ له، كُتبت ممّا علّمتَه", .small).frame(maxWidth: .infinity, alignment: .leading)
+            LinkBtn("غيرها", "refresh") { byHand = false; turn += 1; note = draft }; LinkBtn("امحها", "", Purple) { byHand = true; note = "" }
+        }
+        Field(d.me.f ? "كلمةٌ لها" : "كلمةٌ له", typed, max: 500, lines: 2)
         Wrap {
             if (4...120).contains(trimmed.count) && !mine.contains(trimmed) && mine.count < 12 { Chip("احفظها لتعيدها", icon: "save") { mine.insert(trimmed, at: 0); let l = mine; Task { _ = try? await Api.post("/supervisor/phrases", ["list": l]) } } }
-            ForEach(mine + ready.filter { !mine.contains($0) }, id: \.self) { t in Chip(t) { note = trimmed.isEmpty ? t : "\(trimmed) \(t)" } }
+            ForEach(mine + ready.filter { !mine.contains($0) }, id: \.self) { t in Chip(t) { note = trimmed.isEmpty ? t : "\(trimmed) \(t)"; byHand = true } }
         }
     }
     @ViewBuilder private var start: some View {

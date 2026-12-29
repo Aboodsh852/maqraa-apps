@@ -15,18 +15,23 @@
 	<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>org.alerteqaa.maqraa</string><key>CFBundleURLSchemes</key><array><string>maqraa</string></array></dict></array>
 	<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>FirebaseAppDelegateProxyEnabled</key><false/>
+	<key>INAlternativeAppNames</key><array><dict><key>INAlternativeAppName</key><string>مقرأة الارتقاء</string></dict><dict><key>INAlternativeAppName</key><string>مقرأة</string></dict></array>
 	<key>ITSAppUsesNonExemptEncryption</key><false/>
 	<key>LSRequiresIPhoneOS</key><true/>
 	<key>MQSite</key><string>$(MQ_SITE)</string>
+	<key>NSCalendarsFullAccessUsageDescription</key><string>لتكتب مواعيد لقاءاتك في تقويمٍ خاصٍّ بالمقرأة على هاتفك، وتغيّرها حين تُنقل أو تُلغى. ولا تمسّ تقاويمك الأخرى.</string>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key><string>لتضيف مواعيد لقاءاتك إلى تقويم هاتفك.</string>
 	<key>NSCameraUsageDescription</key><string>ليراك شيخك أو طالبك في اللقاء إن فتحت كاميرتك بنفسك. وهي مغلقةٌ حتى تفتحها، ولا يُسجَّل شيء.</string>
-	<key>NSMicrophoneUsageDescription</key><string>ليسمع شيخك قراءتك في اللقاء. لا يُفتح إلا بعد دخولك، ولا يُسجَّل شيء.</string>
+	<key>NSMicrophoneUsageDescription</key><string>ليسمع شيخك قراءتك في اللقاء، ويتابع هاتفك تسميعك حين تطلب ذلك. لا يُفتح إلا بفعلك، ولا يُسجَّل شيء.</string>
+	<key>NSSpeechRecognitionUsageDescription</key><string>ليكتب هاتفك ما تقوله ويتابع تسميعك. لا تحفظ المقرأة صوتك.</string>
+	<key>NSSupportsLiveActivities</key><true/>
 	<key>UIAppFonts</key><array><string>IBMPlexSansArabic-Regular.ttf</string><string>IBMPlexSansArabic-Medium.ttf</string><string>IBMPlexSansArabic-SemiBold.ttf</string><string>IBMPlexSansArabic-Bold.ttf</string><string>KFGQPC-Hafs.ttf</string></array>
 	<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 	<key>UIBackgroundModes</key><array><string>audio</string><string>fetch</string><string>remote-notification</string></array>
 	<key>UILaunchScreen</key><dict><key>UIColorName</key><string>Launch</string></dict>
 	<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
 	<key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
-	<key>UIUserInterfaceStyle</key><string>Light</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>لتحفظ بطاقة مسيرتك في صورك.</string>
 </dict>
 </plist>

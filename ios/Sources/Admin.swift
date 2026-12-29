@@ -1,22 +1,19 @@
-import Charts
 import SwiftUI
 
-let ADMIN_TOOLS: [(String, String, String)] = [("/app/report", "table", "التقرير"), ("/app/announce", "horn", "الرسائل"), ("/app/automation", "bolt", "العمل التلقائي")]
-private struct Col<C: View>: View { @ViewBuilder var content: () -> C; var body: some View { VStack(alignment: .leading, spacing: 14) { content() } } }
+let ADMIN_TOOLS: [(String, String, String)] = [("/app/report", "chart", "نبض المقرأة"), ("/app/announce", "horn", "الرسائل"), ("/app/automation", "bolt", "العمل التلقائي")]
+private struct Col<C: View>: View { @ViewBuilder var content: () -> C; var body: some View { VStack(alignment: .leading, spacing: 15) { content() } } }
 @MainActor private func homeAgain() { Store.shared.refresh(Store.shared.home) }
 private func hoursText(_ ms: Int) -> String { ar(Double(ms / 360_000) / 10) }
 
 // ───── The maqraa today ─────
 struct AdminToday: View {
+    private let requests = "/admin/requests", wants = "/admin/wants", report = "/admin/report?days=30"
     var body: some View {
-        let now = Store.shared.tick
-        Page(Store.shared.home) {
-            VStack(alignment: .leading, spacing: 3) { Txt("\(DAYS[weekDay(now)]) \(dayMonth(now))، \(hijri(now))", .caption); Txt("المقرأة اليوم", .display) }
-            Load(Store.shared.home, every: 45) { d in AdminDay(d: d) }
-        }
+        Page(Store.shared.home, requests, wants, report) { Load(Store.shared.home) { d in AdminDay(d: d) } }
+            .task { await Store.shared.load(requests); await Store.shared.load(wants); await Store.shared.load(report) }
     }
 }
-private struct Want: Identifiable { let title, sub, icon, href: String; var id: String { title + sub } }
+private struct Want { let title, sub, icon, href: String }
 private struct AdminDay: View {
     let d: J
     @State private var place: Item?
@@ -25,29 +22,47 @@ private struct AdminDay: View {
     private var list: [Meet] { agenda(d["halaqat"].list, midnight(now), midnight(now) + DAY, now, d["met"].list, d["excuses"].list) }
     var body: some View {
         let l = list
-        Col { totals(l); needsCard(needs(l)); unplaced; line(l); BellAsk(); Tools(ADMIN_TOOLS) }
+        Col { banner; pulse; facts(l); needsCard(needs(l)); unplaced; line(l); BellAsk(); Tools(ADMIN_TOOLS) }
             .sheet(item: $place) { s in PlaceSheet(who: s.id, name: s.j["name"].s, label: "ضعه") { p in var b = p; b["student"] = s.id; try await Api.post("/admin/halaqat", b); await placed() } }
     }
     @MainActor private func placed() { Store.shared.tell("وُضع مع شيخه، ووصلهما الخبر."); homeAgain() }
-    private func totals(_ l: [Meet]) -> some View {
-        func n(_ s: String...) -> String { ar(l.filter { s.contains($0.state) }.count) }
-        let all: [(String, String)] = [(ar(l.filter { $0.state != "off" }.count), "لقاءات اليوم"), (n("live"), "تجري الآن"), (n("done", "away"), "تمّت"), (ar(d["counts"]["students"].i), "طالبًا"), (ar(d["counts"]["supervisors"].i), "مشايخ")]
-        return Sum(all, deep: true)
+    /// What waits for his decision, the answers already chosen.
+    private var banner: some View {
+        let asked: [J] = Store.shared.data["/admin/requests"]?["requests"].list ?? []
+        let wanted: [J] = Store.shared.data["/admin/wants"]?["wants"].list ?? []
+        let alone: Int = d["unplaced"].list.count
+        let fit: Int = wanted.filter { !$0["suggest"].no }.count
+        var names: [String] = []
+        if !asked.isEmpty { names.append("طلبات") }
+        if alone > 0 { names.append("بلا شيخ") }
+        if !wanted.isEmpty { names.append("يريدون شيخًا آخر") }
+        return DeckBanner(asked.count + fit + alone, names.joined(separator: "، ") + ". والمقترح جاهز")
+    }
+    @ViewBuilder private var pulse: some View {
+        if let r = Store.shared.data["/admin/report?days=30"] { PulseCard(pulseOf(r, nil), act: { Store.shared.go("/app/report") }) }
+    }
+    private func facts(_ l: [Meet]) -> some View {
+        let held: Int = l.filter { $0.state != "off" }.count
+        let live: Int = l.filter { $0.state == "live" }.count
+        let done: Int = l.filter { $0.state == "done" || $0.state == "away" }.count
+        var f: [Fact] = []
+        f.append(Fact(ar(held), "لقاءات اليوم", "calendar", act: { Store.shared.go("/app/calendar") }))
+        f.append(Fact(ar(live), "تجري الآن", "live", true))
+        f.append(Fact(ar(done), "تمّت", "check", true))
+        f.append(Fact(ar(d["counts"]["students"].i), "طالبًا", "people", act: { Store.shared.go("/app/people") }))
+        return Facts(f)
     }
     private func needs(_ l: [Meet]) -> [Want] {
-        let c = d["counts"], r = c["requests"].i, late = c["supervisors"].i - c["ready"].i, inv = c["invited"].i
+        let c = d["counts"], late = c["supervisors"].i - c["ready"].i, inv = c["invited"].i
         var out: [Want] = []
-        if r > 0 { out.append(Want(title: count(r, "طلبٌ ينتظر قرارك", "طلبان ينتظران قرارك", "طلبات تنتظر قرارك", "طلبًا ينتظر قرارك"), sub: "لكلٍّ شيخٌ وموعد مقترح", icon: "inbox", href: "/app/requests")) }
         for x in l where x.state == "late" && now - x.at > 5 * MIN { out.append(Want(title: "لم يُفتح لقاء \(x.who)", sub: "\(x.h["supervisor"].s)، مضى \(minutes((now - x.at) / MIN))", icon: "clock", href: "/app/people/\(x.h["student"]["id"].s)")) }
         for h in d["halaqat"].list where !h["student"].no && h["times"].list.isEmpty && h["next"].no { out.append(Want(title: "\(h["student"]["name"].s) بلا موعد", sub: "مع \(h["supervisor"].s)", icon: "calendar", href: "/app/people/\(h["student"]["id"].s)")) }
         if late > 0 { out.append(Want(title: count(late, "شيخٌ لم يحدّد أوقاته", "شيخان لم يحدّدا أوقاتهما", "مشايخ لم يحدّدوا أوقاتهم", "شيخًا لم يحدّدوا أوقاتهم"), sub: "بأوقاتهم تُقترح المواعيد", icon: "clock", href: "/app/people")) }
         if inv > 0 { out.append(Want(title: count(inv, "حسابٌ لم يُفعَّل", "حسابان لم يُفعَّلا", "حسابات لم تُفعَّل", "حسابًا لم يُفعَّل"), sub: "أعد إرسال رابط الدعوة", icon: "key", href: "/app/people")) }
         for x in d["leaves"].list { let one = x["id"].yes; out.append(Want(title: x["name"].s + (one ? " في إجازة" : ""), sub: "من \(day(x["from"].i)) إلى \(day(x["to"].i - 1))", icon: "calendar", href: one ? "/app/people/\(x["id"].s)" : "/app/calendar")) }
-        return Array(out.prefix(9))
+        return Array(out.prefix(7))
     }
-    private func needsCard(_ l: [Want]) -> some View {
-        Card { Head(l.isEmpty ? "لا شيء ينتظرك" : "تنتظر قرارك", "", l.isEmpty ? "check" : "inbox", true); ForEach(l) { n in Sep(); Line(n.title, n.sub, n.icon, act: { Store.shared.go(n.href) }) } }
-    }
+    @ViewBuilder private func needsCard(_ l: [Want]) -> some View { if !l.isEmpty { Card { Head("انظر في هذه", "", "eye", true); WantRows(l: l) } } }
     @ViewBuilder private var unplaced: some View {
         let u = d["unplaced"].list
         if !u.isEmpty {
@@ -65,6 +80,11 @@ private struct AdminDay: View {
             if shown.count < l.count { Btn("اليوم كلّه، \(meetingsText(l.count))", .soft, small: true) { whole = true } }
         }
     }
+}
+private struct WantRows: View {
+    let l: [Want]
+    var body: some View { VStack(spacing: 0) { ForEach(Array(l.enumerated()), id: \.offset) { x in if x.offset > 0 { Sep() }; row(x.element) } } }
+    private func row(_ x: Want) -> some View { Line(x.title, x.sub, x.icon, act: { Store.shared.go(x.href) }) }
 }
 
 /// A specialty, then a sheikh from those suggested, then the times free with him. The best is already chosen.
@@ -119,13 +139,21 @@ struct PlaceSheet: View {
 
 // ───── Invitations: a link that works once ─────
 private struct Invites: Identifiable { let id = UUID(); let list: [J] }
-private func letter(_ x: J) -> String {
+func inviteText(_ x: J) -> String {
     let f = x["gender"].s == "f"
     var t = "السلام عليكم \(x["name"].s)\n\(f ? "قُبلتِ" : "قُبلتَ") في مقرأة الارتقاء."
     if !x["times"].list.isEmpty { t += "\nموعدك: \(timesText(x["times"].times)) (توقيت الأردن)." }
     t += "\nرقم \(f ? "دخولكِ" : "دخولك"): \(x["code"].s)"
     t += "\n\(f ? "افتحي الرابط واختاري كلمة مروركِ" : "افتح الرابط واختر كلمة مرورك") (يعمل مرّةً واحدة):"
     return t + "\n\(Api.site)/app/activate#\(x["token"].s)"
+}
+/// One invitation on its page; several, one after another.
+private struct InvitesSheet: View {
+    let list: [J], title: String
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        if list.count > 1 { Courier(title: title, letters: list.map { inviteLetter($0) }, close: { dismiss() }) } else { InviteSheet(list: list) }
+    }
 }
 struct InviteSheet: View {
     let list: [J]
@@ -142,8 +170,8 @@ struct InviteSheet: View {
         return Card(pad: 13) {
             Line(x["name"].s, "رقم الدخول \(ar(x["code"].s))", ava: x["name"].s, f: x["gender"].s == "f")
             HStack(spacing: 9) {
-                Btn("انسخ رسالته", .soft, icon: "copy", small: true) { copyText(letter(x)) }
-                Btn(phone.isEmpty ? "أرسل" : "واتساب", .go, icon: "send", small: true) { if phone.isEmpty { share(letter(x)) } else { whatsapp(phone, letter(x)) } }
+                Btn("انسخ رسالته", .soft, icon: "copy", small: true) { copyText(inviteText(x)) }
+                Btn(phone.isEmpty ? "أرسل" : "واتساب", .go, icon: "send", small: true) { if phone.isEmpty { share(inviteText(x)) } else { whatsapp(phone, inviteText(x)) } }
             }
         }
     }
@@ -165,7 +193,7 @@ struct RequestsScreen: View {
             Load(url) { d in list(d["requests"].list) }
         }
         .ask($asking)
-        .sheet(item: $made) { InviteSheet(list: $0.list) }
+        .sheet(item: $made) { InvitesSheet(list: $0.list, title: "أرسل دعواتهم") }
         .sheet(item: $place) { placing($0) }
         .sheet(item: $want) { wanting($0) }
     }
@@ -334,10 +362,13 @@ private struct ClosureSheet: View {
 
 // ───── The people ─────
 struct PeopleScreen: View {
+    private struct Bulk: Identifiable { let id = UUID(); let text: String }
     @State private var role = "student"
     @State private var find = ""
     @State private var adding = false
+    @State private var bulk: Bulk?
     @State private var made: Invites?
+    @State private var w = Work()
     private var url: String { "/admin/people?role=\(role)" }
     private var addText: String { role == "student" ? "طالبٌ جديد" : role == "supervisor" ? "شيخٌ جديد" : "مديرٌ جديد" }
     var body: some View {
@@ -345,16 +376,47 @@ struct PeopleScreen: View {
             Seg([("student", "الطلاب"), ("supervisor", "المشايخ"), ("admin", "الإدارة")], role) { role = $0; find = "" }
             Field("ابحث بالاسم أو الرقم", $find)
             Btn(addText, icon: "plus") { adding = true }
+            if role == "student" { many }
             Load(url) { d in list(d["people"].list) }
         }
+        .onAppear { take() }.onChange(of: Store.shared.text) { take() }
         .sheet(isPresented: $adding) { AddPerson(role: role, title: addText, done: added) }
-        .sheet(item: $made) { InviteSheet(list: $0.list) }
+        .sheet(item: $bulk) { b in BulkSheet(first: b.text, saved: { Store.shared.refresh(url) }) }
+        .sheet(item: $made) { InvitesSheet(list: $0.list, title: "دعواتهم جاهزة") }
+    }
+    /// Those who were invited and have not come in yet.
+    private var waiting: [J] { (Store.shared.data[url]?["people"].list ?? []).filter { $0["status"].s == "invited" } }
+    private var many: some View {
+        let l: [J] = waiting
+        let label: String = l.isEmpty ? "الدعوات مفعّلة" : "أعد " + count(l.count, "دعوة", "دعوتين", "دعوات", "دعوة")
+        return HStack(spacing: 9) {
+            Btn("أضِف عدّةً معًا", .soft, icon: "people", small: true) { bulk = Bulk(text: "") }
+            Btn(label, .soft, icon: "send", small: true, on: !l.isEmpty && !w.busy) { again(l) }
+        }
+    }
+    /// A new link closes the old one, so what was made is shown even if the rest could not be.
+    private func again(_ l: [J]) {
+        w.run {
+            var out: [J] = []
+            for p in l.prefix(30) {
+                let path: String = "/admin/people/" + p["id"].s + "/invite"
+                do { out.append(try await Api.post(path)) } catch { if out.isEmpty { throw error }; Store.shared.tell(say(error), true); break }
+            }
+            made = Invites(list: out)
+        }
+    }
+    /// «أضف طلابًا …», said to the helper: its sheet must be gone before this one comes.
+    private func take() {
+        let t: String = Store.shared.text
+        if !t.hasPrefix("+") { return }
+        Store.shared.text = ""
+        Task { try? await Task.sleep(for: .milliseconds(600)); bulk = Bulk(text: String(t.dropFirst())) }
     }
     private func added(_ x: J) { Store.shared.refresh(url); Task { try? await Task.sleep(for: .milliseconds(700)); made = Invites(list: [x]) } }
     private func list(_ all: [J]) -> some View {
         let raw = find.trimmingCharacters(in: .whitespaces), k = Quran.plain(raw)
         let l = raw.isEmpty ? all : all.filter { Quran.plain($0["name"].s).contains(k) || $0["code"].s.contains(raw) }
-        return LazyVStack(spacing: 10) {
+        return LazyVStack(spacing: 12) {
             if l.isEmpty { Card { Nothing("people", find.isEmpty ? "لا أحد بعد" : "لا أحد بهذا الاسم") } }
             ForEach(l.map { Item($0) }) { PersonRow(p: $0.j, role: role) }
         }
@@ -440,7 +502,7 @@ private struct PersonTop: View {
     var body: some View {
         Hero {
             HStack(spacing: 14) { Ava(p["name"].s, p["gender"].s == "f", 66); VStack(alignment: .leading) { Txt(p["name"].s, .headline); Txt("\(what)، رقم الدخول \(ar(p["code"].s))") }; Spacer() }
-            if p["status"].s != "active" { Pill(p["status"].s == "suspended" ? "موقوف" : "لم يُفعَّل", Purple, .white) }
+            if p["status"].s != "active" { Pill(p["status"].s == "suspended" ? "موقوف" : "لم يُفعَّل", Solid, .white) }
             if p["phone"].yes { Btn(p["phone"].s, .light, icon: "send", small: true) { whatsapp(p["phone"].s) } }
         }
     }
@@ -472,7 +534,7 @@ private struct StudentFile: View {
     private func pair(_ x: Item) -> some View {
         let h = x.j, k = kind(h["kind"].s), live = h["liveAt"].yes
         return Card {
-            Head(h["supervisor"].yes ? h["supervisor"].s : "بلا شيخ", "\(k.label)، \(minutes(h["duration"].i))", k.icon, true) { if live { Pill("الآن", Green, .white) } }
+            Head(h["supervisor"].yes ? h["supervisor"].s : "بلا شيخ", "\(k.label)، \(minutes(h["duration"].i))", k.icon, true) { if live { Pill("الآن", Leafy, .white) } }
             Txt(timesText(h["times"].times), .medium)
             Txt(h["next"].yes ? "القادم \(whenText(h["next"].i))" : "لا لقاء قادم", .caption)
             if live && Store.shared.me?.gender == p["gender"].s { Btn("ادخل مستمعًا", .go, icon: "ear", small: true) { Store.shared.go("/app/live/\(x.id)") } }
@@ -557,28 +619,54 @@ private struct AccountActs: View {
     private func set(_ s: Bool) { let i = id; w.run(s ? "أُوقف الحساب." : "عاد الحساب.", then: { Store.shared.refresh("/admin/people/\(i)", Store.shared.home) }) { try await Api.post("/admin/people/\(i)/status", ["suspended": s]) } }
 }
 
-// ───── The report ─────
+// ───── The pulse of the maqraa: one number, why it is so, and all the rest beneath it ─────
 struct ReportScreen: View {
+    private let places = "/admin/halaqat?s=first"
     @State private var days = 30
     @State private var tab = "s"
+    @State private var mail = false
     private var url: String { "/admin/report?days=\(days)" }
-    var body: some View { Page(url) { Seg([(7, "أسبوع"), (30, "شهر"), (90, "ثلاثة أشهر")], days) { days = $0 }; Load(url) { d in content(d) } } }
+    var body: some View {
+        Page(url, places) { Seg([(7, "أسبوع"), (30, "شهر"), (90, "ثلاثة أشهر")], days) { days = $0 }; Load(url) { d in content(d) } }
+            .task { await Store.shared.load(places) }
+            .onAppear { take() }.onChange(of: Store.shared.text) { take() }
+            .sheet(isPresented: $mail) { ReportsSheet() }
+    }
+    /// «تقارير الشهر للأهل», said to the helper: its sheet must be gone before this one comes.
+    private func take() {
+        if Store.shared.text != "reports" { return }
+        Store.shared.text = ""
+        Task { try? await Task.sleep(for: .milliseconds(600)); mail = true }
+    }
     private func content(_ d: J) -> some View {
-        Col {
-            totals(d["sheikhs"].list)
-            ReportEye(d: d)
-            WeeksChart(weeks: d["weeks"].list)
+        let book: J? = Store.shared.data[places]
+        let p: Pulse = pulseOf(d, book)
+        return Col {
+            PulseCard(p)
+            sums(d["sheikhs"].list, p.seats)
+            Insights(p.say)
+            Btn("تقارير الشهر للأهل", .go, icon: "send") { mail = true }
+            if book != nil { FreeMap(p) }
+            SoundCard(l: d["sound"]["bad"].list)
+            WeeksCard(weeks: d["weeks"].list)
             MediaCard(m: d["media"])
-            Seg([("s", "المشايخ"), ("t", "الطلاب")], tab) { tab = $0 }
-            LazyVStack(spacing: 10) {
-                if tab == "s" { ForEach(d["sheikhs"].list.map { Item($0) }) { sheikh($0.j) } } else { ForEach(d["students"].list.map { Item($0) }) { student($0.j) } }
-            }
+            people(d)
         }
     }
-    private func totals(_ s: [J]) -> some View {
+    @ViewBuilder private func people(_ d: J) -> some View {
+        Seg([("s", "المشايخ"), ("t", "الطلاب")], tab) { tab = $0 }
+        LazyVStack(spacing: 12) {
+            if tab == "s" { ForEach(d["sheikhs"].list.map { Item($0) }) { sheikh($0.j) } } else { ForEach(Array(d["students"].list.enumerated()), id: \.offset) { x in student(x.element) } }
+        }
+    }
+    private func sums(_ s: [J], _ seats: Int) -> some View {
         func sum(_ k: String) -> Int { s.reduce(0) { $0 + $1[k].i } }
-        let all: [(String, String)] = [(ar(sum("meetings")), "لقاءً"), (hoursText(sum("spent")), "ساعة"), ("\(ar(pct(sum("came"), sum("meetings"))))٪", "الحضور"), (ar(sum("lost")), "لم تُعقد")]
-        return Sum(all)
+        var f: [Fact] = []
+        f.append(Fact(ar(sum("meetings")), "لقاءً", "live", true))
+        f.append(Fact(hoursText(sum("spent")), "ساعة", "clock"))
+        f.append(Fact(ar(sum("lost")), "لم تُعقد", "bell-off"))
+        f.append(Fact(ar(seats), "مقعدًا خاليًا", "seat", true))
+        return Facts(f)
     }
     private func sheikh(_ x: J) -> some View {
         let late = x["late"].no ? "" : x["late"].i < 4 ? "، يبدأ في الموعد" : "، يتأخّر \(minutes(x["late"].i)) في المتوسّط"
@@ -590,44 +678,24 @@ struct ReportScreen: View {
         return Card(pad: 12) { Line(x["student"].s, "\(kind(x["kind"].s).label)، مع \(x["supervisor"].s)\n\(came)", ava: x["student"].s, f: x["gender"].s == "f", act: { Store.shared.go("/app/people/\(x["student_id"].s)") }) { Rate(Int(x["rating"].f.rounded())) } }
     }
 }
-private struct ReportEye: View {
-    let d: J
+private struct SoundCard: View {
+    let l: [J]
     private var rows: [Want] {
         var out: [Want] = []
-        for x in d["sheikhs"].list where x["lost"].i > 1 { out.append(Want(title: "\(x["name"].s): \(count(x["lost"].i, "لقاءٌ لم يُعقد", "لقاءان لم يُعقدا", "لقاءات لم تُعقد", "لقاءً لم يُعقد"))", sub: "في الأسابيع الثلاثة الأخيرة، بلا إلغاءٍ ولا اعتذار", icon: "clock", href: "/app/people/\(x["id"].s)")) }
-        for x in d["students"].list.filter({ $0["meetings"].i >= 3 && pct($0["came"].i, $0["meetings"].i) < 60 }).prefix(4) { out.append(Want(title: "حضور \(x["student"].s) \(ar(pct(x["came"].i, x["meetings"].i)))٪", sub: "مع \(x["supervisor"].s)؛ لعلّ موعده لا يناسبه", icon: "people", href: "/app/people/\(x["student_id"].s)")) }
-        for x in d["sound"]["bad"].list.prefix(3) { out.append(Want(title: "الصوت \(SOUND[x["sound"].i] ?? "") في لقاء \(x["student"].s)", sub: "\(whenText(x["at"].i))، مع \(x["supervisor"].s)", icon: "sound", href: "/app/people/\(x["studentId"].s)")) }
+        for x in l.prefix(3) {
+            let title: String = "الصوت " + (SOUND[x["sound"].i] ?? "") + " في لقاء " + x["student"].s
+            let sub: String = day(x["at"].i) + "، مع " + x["supervisor"].s
+            out.append(Want(title: title, sub: sub, icon: "sound", href: "/app/people/" + x["studentId"].s))
+        }
         return out
     }
-    var body: some View { let l = rows; if !l.isEmpty { Card { Head("ما يحتاج نظرك", "", "eye"); ForEach(l) { x in Sep(); Line(x.title, x.sub, x.icon, act: { Store.shared.go(x.href) }) } } } }
+    var body: some View { if !l.isEmpty { Card { Head("الصوت", "ما اشتكى منه أحد الطرفين", "sound"); WantRows(l: rows) } } }
 }
-private struct WeeksChart: View {
-    private struct Week: Identifiable { let id: Int, n: Int, label: String }
+private struct WeeksCard: View {
     let weeks: [J]
-    init(weeks: [J]) { self.weeks = weeks }
-    private var list: [Week] { weeks.enumerated().map { Week(id: $0.offset, n: $0.element["n"].i, label: dayMonth($0.element["from"].i)) } }
+    private var bars: [(String, Int)] { weeks.map { (dateNo($0["from"].i), $0["n"].i) } }
     var body: some View {
-        let l = list
-        if l.contains(where: { $0.n > 0 }) {
-            Card {
-                Head("اللقاءات أسبوعًا أسبوعًا", "آخر اثني عشر أسبوعًا", "poll")
-                chart(l)
-                HStack { Txt(l.first?.label ?? "", .tiny); Spacer(); Txt(l.last?.label ?? "", .tiny) }
-            }
-        }
-    }
-    private func chart(_ l: [Week]) -> some View {
-        Chart(l) { w in
-            BarMark(x: .value("الأسبوع", "\(w.id)"), y: .value("اللقاءات", w.n), width: .ratio(0.68))
-                .foregroundStyle(Green)
-                .cornerRadius(6)
-                .annotation(position: .top) { Txt(ar(w.n), .tiny) }
-                .accessibilityLabel("أسبوع \(w.label)")
-                .accessibilityValue(meetingsText(w.n))
-        }
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .frame(height: 150)
+        if weeks.contains(where: { $0["n"].i > 0 }) { Card { Head("اللقاءات أسبوعًا أسبوعًا", "آخر اثني عشر أسبوعًا، والأخضر هذا الأسبوع", "chart"); Bars(bars) } }
     }
 }
 private struct MediaCard: View {
@@ -669,8 +737,8 @@ struct AutomationScreen: View {
             Txt(d["ready"].yes ? "\(ar(d["ready"].i)) من \(ar(d["people"].i))" : "لم يفعّلها أحدٌ بعد", .display)
             Txt("تصلهم الإشعارات على أجهزتهم، والباقون يجدونها داخل المقرأة.")
             Txt("التذكير قبل اللقاء بـ", .small)
-            Seg([(15, "١٥ دقيقة"), (30, "٣٠ دقيقة"), (60, "ساعة")], d["lead"].i) { save(["lead": String($0)]) }
+            Seg([(15, "١٥ دقيقة"), (30, "٣٠ دقيقة"), (60, "ساعة")], d["lead"].i) { save(["lead": String($0)], "حُفظ.") }
         }
     }
-    private func save(_ b: [String: Any?]) { w.run("", then: { Store.shared.refresh(url) }) { try await Api.post("/admin/automation", b) } }
+    private func save(_ b: [String: Any?], _ done: String = "") { w.run(done, then: { Store.shared.refresh(url) }) { try await Api.post("/admin/automation", b) } }
 }

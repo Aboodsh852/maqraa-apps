@@ -5,19 +5,26 @@ import UserNotifications
 
 @main struct MaqraaApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    var body: some Scene { WindowGroup { Root().environment(\.layoutDirection, .rightToLeft).environment(\.locale, Locale(identifier: "ar")).tint(Purple).preferredColorScheme(.light) } }
+    var body: some Scene { WindowGroup { Root().environment(\.layoutDirection, .rightToLeft).environment(\.locale, Locale(identifier: "ar")).tint(Purple) } }
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, MessagingDelegate {
     /// A tap that opened the app from nothing waits here until it is known who is signed in.
     @MainActor static var waiting: String?
+    /// To the screen a notice, a widget or the icon speaks of.
+    @MainActor static func lead(_ h: String) { let s = Store.shared; if s.ready && s.me != nil { s.visit(h) } else { waiting = h } }
     func application(_ app: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         let c = UNUserNotificationCenter.current(); c.delegate = self
         c.setNotificationCategories([UNNotificationCategory(identifier: "meet", actions: [UNNotificationAction(identifier: "enter", title: "ادخل اللقاء", options: [.foreground])], intentIdentifiers: [])])
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Notify.task, using: nil) { t in
             Notify.schedule(); let work = Task { await Notify.look(); t.setTaskCompleted(success: !Task.isCancelled) }; t.expirationHandler = { work.cancel() }
         }
-        Look_.dress(); Push.start(self); return true
+        Push.start(self); return true
+    }
+    /// Held under the icon: «ادخل لقائي», «جلسة اليوم»… Here when the app was asleep, in Doors when it is awake.
+    func application(_ app: UIApplication, configurationForConnecting n: UISceneSession, options o: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        if let x = o.shortcutItem, let h = Outside.quick(x.type) { Self.waiting = h }
+        let c = UISceneConfiguration(name: n.configuration.name, sessionRole: n.role); c.delegateClass = Doors.self; return c
     }
     func application(_ app: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken t: Data) { if Push.able { Messaging.messaging().apnsToken = t } }
     func application(_ app: UIApplication, didReceiveRemoteNotification i: [AnyHashable: Any]) async -> UIBackgroundFetchResult { await Notify.look(); return .newData }
@@ -29,130 +36,337 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
     func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
         let href = r.notification.request.content.userInfo["u"] as? String ?? "/app/notices"
-        await MainActor.run { let s = Store.shared; if s.ready && s.me != nil { s.link = ""; s.go(href) } else { Self.waiting = href } }
+        await MainActor.run { AppDelegate.lead(href) }
+    }
+}
+/// What the phone hands to a window that is already open.
+final class Doors: NSObject, UIWindowSceneDelegate {
+    func windowScene(_ w: UIWindowScene, performActionFor x: UIApplicationShortcutItem, completionHandler done: @escaping (Bool) -> Void) {
+        let h = Outside.quick(x.type); if let h { AppDelegate.lead(h) }; done(h != nil)
     }
 }
 
-/// The phone's own bars in the logo's two colours and the app's own letters.
-@MainActor private enum Look_ {
-    static func dress() {
-        let ink = UIColor(Purple), green = UIColor(Green)
-        func face(_ size: CGFloat) -> UIFont { UIFont(name: "IBMPlexSansArabic-SemiBold", size: size) ?? .systemFont(ofSize: size, weight: .semibold) }
-        let n = UINavigationBarAppearance(); n.configureWithOpaqueBackground(); n.backgroundColor = UIColor(Ground); n.shadowColor = .clear; n.titleTextAttributes = [.foregroundColor: ink, .font: face(18)]
-        UINavigationBar.appearance().standardAppearance = n; UINavigationBar.appearance().scrollEdgeAppearance = n; UINavigationBar.appearance().compactAppearance = n
-        let t = UITabBarAppearance(); t.configureWithOpaqueBackground(); t.backgroundColor = .white; t.shadowColor = UIColor(Hair)
-        for i in [t.stackedLayoutAppearance, t.inlineLayoutAppearance, t.compactInlineLayoutAppearance] {
-            i.normal.iconColor = ink; i.normal.titleTextAttributes = [.foregroundColor: ink, .font: face(11)]
-            i.selected.iconColor = green; i.selected.titleTextAttributes = [.foregroundColor: green, .font: face(11)]
-            for s in [i.normal, i.selected] { s.badgeBackgroundColor = green; s.badgeTextAttributes = [.foregroundColor: UIColor.white, .font: face(11)] }
-        }
-        UITabBar.appearance().standardAppearance = t; UITabBar.appearance().scrollEdgeAppearance = t
+// ───── What one screen leaves for the next. A class keeps its fields where it is born, so these stand beside the Store ─────
+@MainActor @Observable final class Errand {
+    static let shared = Errand()
+    var span: Span?
+    var step = ""
+    var text = ""
+    var asked = false
+}
+extension Store {
+    /// The passage the trainer, the self-test or the follower is asked for.
+    var span: Span? { get { Errand.shared.span } set { Errand.shared.span = newValue } }
+    /// The step of the day's session to begin with.
+    var step: String { get { Errand.shared.step } set { Errand.shared.step = newValue } }
+    /// Words left for a screen: «+names» to add, «reports», or «?a sentence» for the helper.
+    var text: String { get { Errand.shared.text } set { Errand.shared.text = newValue } }
+    /// «اطلب»: the helper is open.
+    var asked: Bool { get { Errand.shared.asked } set { Errand.shared.asked = newValue } }
+
+    var here: String { paths[tab]?.last ?? tab }
+    func stepBack() { if paths[tab]?.isEmpty == false { paths[tab]?.removeLast() } }
+    /// «/app/live» alone means the nearest meeting: a widget or the icon does not know which.
+    func whole(_ h: String) -> String {
+        if h.isEmpty { return "/app" }
+        guard h == "/app/live" else { return h }
+        guard let m = me, !m.admin, let d = kept(home) else { return "/app" }
+        let pairs: [J] = d["halaqat"].list, now = nowMs()
+        if let x = pairs.first(where: { $0["liveAt"].yes }) { return "/app/live/" + x["id"].s }
+        var sorry: [J] = d["excuses"].list
+        if m.student { sorry = []; for x in pairs { for t in x["excused"].list { sorry.append(J(["halaqa": x["id"].s, "at": t.i] as [String: Any])) } } }
+        let l: [Meet] = agenda(pairs, now - 30 * MIN, now + DAY, now, d["met"].list, sorry)
+        guard let next = l.first(where: { $0.open }), next.at - now < HOUR else { return "/app" }
+        return "/app/live/" + next.h["id"].s
+    }
+    func visit(_ raw: String) { link = ""; let h = whole(raw); if h != here { go(h) } }
+    /// Signing out by one's own hand also forgets what this phone kept for him alone.
+    func goodbye() async {
+        await signOut()
+        Khatmas.shared.save(nil); Daily.set("day", nil, "", "", ""); Dates.on = false; Dates.drop(); Outside.clear()
     }
 }
 
 struct Root: View {
     @Environment(\.scenePhase) private var phase
+    @State private var welcomed = Studio.demo || UserDefaults.standard.bool(forKey: "welcomed")
     private var s: Store { Store.shared }
     var body: some View {
-        ZStack {
-            Ground.ignoresSafeArea()
-            if !s.ready { ProgressView().tint(Purple).controlSize(.large) } else if !s.link.isEmpty { gate } else if s.me == nil { LoginScreen() } else { Shell() }
-        }
-        .foregroundStyle(Purple).overlay(alignment: .bottom) { ToastView().padding(.bottom, s.me == nil ? 10 : 62) }
-        .task { if !s.ready { await s.boot() }; await Studio.pose(); arrive() }
-        .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(15)); s.tick = nowMs() } }
-        .onChange(of: s.me?.code) { arrive() }
-        .onOpenURL { u in if u.scheme == "maqraa" { let p = u.path(); s.link = ""; if s.me != nil { s.go(p.isEmpty ? "/app" : p) } else { AppDelegate.waiting = p } } else { s.open(u); if s.me == nil && s.link.isEmpty { AppDelegate.waiting = u.path() } } }
-        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { a in if let u = a.webpageURL { s.open(u) } }
-        .onChange(of: phase) { _, p in if p == .background { Notify.schedule() } else if p == .active { s.tick = nowMs() } }
+        inside.frame(maxWidth: .infinity, maxHeight: .infinity).background { Air() }.foregroundStyle(Purple)
+            .overlay(alignment: .bottom) { ToastView().padding(.bottom, s.me == nil || !s.link.isEmpty ? 10 : 92) }
+            .task { if !s.ready { await s.boot() }; await Studio.pose(); arrive() }
+            .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(15)); s.tick = nowMs() } }
+            .onChange(of: s.me?.code) { old, new in if old != nil && new == nil { Outside.clear() }; arrive() }
+            .onOpenURL { come($0) }
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { a in if let u = a.webpageURL { s.open(u) } }
+            .onChange(of: phase) { _, p in if p == .background { Notify.schedule() } else if p == .active { s.tick = nowMs() } }
+            .preferredColorScheme(Shade.shared.scheme)
     }
-    private func arrive() { guard s.me != nil, s.ready else { return }; Push.on(); if let h = AppDelegate.waiting { AppDelegate.waiting = nil; s.go(h) } }
+    @ViewBuilder private var inside: some View {
+        if !s.ready { Wave(n: 13) { 0.5 }.frame(width: 120, height: 56) }
+        else if !s.link.isEmpty { gate }
+        else if s.me != nil { Shell() }
+        else if welcomed { LoginScreen() }
+        else { Welcome { UserDefaults.standard.set(true, forKey: "welcomed"); withAnimation { welcomed = true } } }
+    }
+    private func arrive() { guard s.me != nil, s.ready else { return }; Push.on(); if let h = AppDelegate.waiting { AppDelegate.waiting = nil; s.visit(h) } }
+    private func come(_ u: URL) {
+        if u.scheme == "maqraa" { AppDelegate.lead(Outside.path(from: u) ?? u.path()); return }
+        s.open(u); if s.me == nil && s.link.isEmpty { AppDelegate.waiting = u.path() }
+    }
     @ViewBuilder private var gate: some View {
         let p = s.link.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).map(String.init), f = p.count > 1 ? p[1] : ""
         switch p[0] { case "/app/activate": ActivateScreen(token: f).id(f); case "/app/follow": FollowScreen(token: f).id(f); case "/app/verify": VerifyScreen(ref: f).id(f); default: JoinScreen() }
     }
 }
 
-private struct Live_: Identifiable { let id: String }
+// ───── Four doors, each keeping its own way; the page's name above, the floating bar below ─────
+/// Screens with work of their own at the foot: the bar steps aside.
+private func standsAlone(_ h: String) -> Bool { h == "/app/session" || h == "/app/recite" || h == "/app/deck" }
+private struct LiveDoor: Identifiable { let id: String }
 private struct Shell: View {
     @Environment(\.scenePhase) private var phase
-    @State private var finding = false
     private var s: Store { Store.shared }
-    private var role: String { s.me?.role ?? "student" }
-    private var tabs: [Tab] { TABS[role] ?? [] }
+    private var tabs: [Tab] { TABS[s.me?.role ?? ""] ?? [] }
+    /// Each home page that arrives is a new one, whoever asked for it.
+    private var stamp: ObjectIdentifier? { guard let v = s.data[s.home]?.v else { return nil }; return ObjectIdentifier(v as AnyObject) }
     var body: some View {
-        TabView(selection: Binding(get: { s.tab }, set: { t in if t == s.tab { s.paths[t] = [] }; s.tab = t; if !Recite.shared.key.hasPrefix("page") { Recite.shared.stop() } })) {
-            ForEach(tabs) { t in stack(t).tabItem { Label { Text(t.href == "/app/students" ? g("طلابي", "طالباتي") : t.label) } icon: { Image(uiImage: TabIcon.of(t.icon)) } }.tag(t.href).badge(badge(t.href)) }
-        }
-        .tint(Green)
-        .task(id: "\(s.me?.code ?? "")\(phase == .active)") { while !Task.isCancelled && phase == .active { await s.load(s.home); if s.me == nil { return }; plan(); await s.load("/notices"); if let d = s.data["/notices"] { Notify.saw(d) }; try? await Task.sleep(for: .seconds(s.me?.admin == true ? 45 : 40)) } }
-        .fullScreenCover(item: Binding<Live_?>(get: { s.live.map { Live_(id: $0) } }, set: { s.live = $0?.id })) { x in RoomScreen(id: x.id).id(x.id).environment(\.layoutDirection, .rightToLeft).foregroundStyle(Purple).overlay(alignment: .bottom) { ToastView().padding(.bottom, 90) } }
-        .sheet(isPresented: $finding) { FindSheet() }
+        ZStack { doors; Footing(tabs: tabs, near: near) }
+            .task(id: "\(s.me?.code ?? "")\(phase == .active)") { await watch() }
+            .onChange(of: stamp, initial: true) { keep() }
+            .fullScreenCover(item: Binding<LiveDoor?>(get: { s.live.map { LiveDoor(id: $0) } }, set: { s.live = $0?.id })) { x in room(x.id) }
+            .sheet(isPresented: Binding<Bool>(get: { s.asked }, set: { s.asked = $0 })) { HelperSheet() }
     }
-    private func plan() { if role != "admin", let d = s.data[s.home] { Remind.plan(home: d, role: role) } }
-    private func badge(_ h: String) -> Text? { let n = waiting(h); return n > 0 ? Text(ar(n)) : nil }
-    private func waiting(_ h: String) -> Int { let d = s.data[s.home]; if h == "/app/requests" { return d?["counts"]["requests"].i ?? 0 }; if role == "supervisor" && h == "/app" { return d?["halaqat"].list.filter { !$0["swap"].no }.count ?? 0 }; return 0 }
-    private func stack(_ t: Tab) -> some View {
-        NavigationStack(path: Binding(get: { s.paths[t.href] ?? [] }, set: { s.paths[t.href] = $0 })) {
-            Screen(href: t.href).navigationTitle(titleOf(t.href)).toolbar { tools(root: true) }.modifier(Dress(near: near)).navigationDestination(for: String.self) { h in Screen(href: h).navigationTitle(titleOf(h)).toolbar { tools(root: false) }.modifier(Dress(near: near)) }
-        }.tint(Purple)
-    }
-    @ToolbarContentBuilder private func tools(root: Bool) -> some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            if root { Button { finding = true } label: { Icon("search", 22) }.accessibilityLabel("ابحث") }
-            let n = s.data["/notices"]?["unread"].i ?? 0
-            Button { if s.paths[s.tab]?.last != "/app/notices" { s.go("/app/notices") } } label: { Icon("bell", 23).overlay(alignment: .topTrailing) { if n > 0 { Txt(n > 9 ? "٩+" : ar(n), .tiny, .white, lines: 1).fixedSize().padding(.horizontal, 5).background(Green, in: Capsule()).offset(x: 7, y: -7) } } }.accessibilityLabel(n > 0 ? "الإشعارات، \(ar(n)) لم تُقرأ" : "الإشعارات")
-            if root, let me = s.me { Button { s.go("/app/me") } label: { Ava(me.name, me.f, 34) }.accessibilityLabel("حسابي") }
+    private var doors: some View {
+        TabView(selection: Binding<String>(get: { s.tab }, set: { s.tab = $0 })) {
+            ForEach(tabs) { t in door(t).toolbar(.hidden, for: .tabBar).tag(t.href) }
         }
     }
-    /// The meeting that is open now, or the nearest within an hour that nobody was excused from.
+    private func door(_ t: Tab) -> some View {
+        NavigationStack(path: Binding<[String]>(get: { s.paths[t.href] ?? [] }, set: { s.paths[t.href] = $0 })) {
+            Screen(href: t.href).modifier(Dress(href: t.href, root: true))
+                .navigationDestination(for: String.self) { h in Screen(href: h).modifier(Dress(href: h, root: false)) }
+        }
+    }
+    private func room(_ id: String) -> some View {
+        RoomScreen(id: id).id(id).environment(\.layoutDirection, .rightToLeft).foregroundStyle(Purple).preferredColorScheme(Shade.shared.scheme)
+    }
+    private func watch() async {
+        if s.data[s.home] == nil, let k = s.kept(s.home) { s.data[s.home] = k } // the last page shows at once
+        while !Task.isCancelled && phase == .active {
+            await s.load(s.home); if s.me == nil { return }
+            await s.load("/notices"); if let d = s.data["/notices"] { Notify.saw(d) }
+            try? await Task.sleep(for: .seconds(s.me?.admin == true ? 45 : 40))
+        }
+    }
+    /// From the last home page: the phone's own reminders, the widgets, the icon and the calendar.
+    private func keep() { guard let me = s.me, let d = s.data[s.home] else { return }; if !me.admin { Remind.plan(home: d, role: me.role) }; Outside.keep(d, me) }
+    /// The meeting that is open now, or begins within three quarters of an hour, and that nobody was excused from.
     private var near: J? {
-        guard role != "admin", let d = s.data[s.home] else { return nil }
-        let l = d["halaqat"].list.filter { h in let at = h["next"].i; if h["liveAt"].yes { return true }; if at == 0 || at - s.tick > 60 * MIN { return false }; return role == "student" ? !h["excused"].list.contains { $0.i == at } : !d["excuses"].list.contains { $0["halaqa"].s == h["id"].s && $0["at"].i == at } }
-        return l.min { ($0["liveAt"].yes ? 0 : $0["next"].i) < ($1["liveAt"].yes ? 0 : $1["next"].i) }
+        guard let me = s.me, !me.admin, let d = s.data[s.home] else { return nil }
+        let l: [J] = d["halaqat"].list.filter { soon($0, d, me) }
+        return l.min { rank($0) < rank($1) }
     }
-}
-/// What every screen wears: the offline line above, and the meeting's button at the thumb.
-private struct Dress: ViewModifier {
-    let near: J?
-    func body(content: Content) -> some View {
-        content.navigationBarTitleDisplayMode(.inline).background(Ground)
-            .safeAreaInset(edge: .top, spacing: 0) { if Store.shared.offline { HStack(spacing: 9) { Icon("bell-off", 17); Txt("بلا اتصال. ترى آخر ما حُفظ على جهازك.", .caption, Purple) }.padding(.horizontal, 14).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading).background(Tint2) } }
-            .safeAreaInset(edge: .bottom, spacing: 0) { if let h = near { button(h) } }
+    private func rank(_ h: J) -> Int { h["liveAt"].yes ? 0 : h["next"].i }
+    private func soon(_ h: J, _ d: J, _ me: Me) -> Bool {
+        if h["liveAt"].yes { return true }
+        let at = h["next"].i; if at == 0 || at - s.tick >= 45 * MIN { return false }
+        if me.student { return !h["excused"].list.contains { $0.i == at } }
+        let id = h["id"].s; return !d["excuses"].list.contains { $0["halaqa"].s == id && $0["at"].i == at }
     }
-    private func button(_ h: J) -> some View {
-        let live = h["liveAt"].yes, who = Store.shared.me?.student == true ? h["supervisor"].s : h["student"]["name"].s
-        return Button { buzz(); Store.shared.go("/app/live/" + h["id"].s) } label: {
-            HStack(spacing: 12) { Icon(live ? "live" : "mic", 23, .white); VStack(alignment: .leading, spacing: 0) { Txt(live ? g("ادخل اللقاء الآن", "ادخلي اللقاء الآن") : "اللقاء \(until(h["next"].i, Store.shared.tick))", .medium, .white, lines: 1); Txt("مع \(who)", .caption, .white, lines: 1) }.frame(maxWidth: .infinity, alignment: .leading); Icon("next", 18, .white) }
-                .padding(.horizontal, 18).padding(.vertical, 10).background { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(live ? GreenFill : PurpleFill).shadow(color: (live ? Green : Purple).opacity(0.3), radius: 10, y: 6) }
-        }.buttonStyle(.plain).padding(.horizontal, 14).padding(.vertical, 8)
-    }
-}
-/// The site's own drawings as images, which is what a tab bar takes.
-@MainActor private enum TabIcon {
-    private static var made: [String: UIImage] = [:]
-    static func of(_ n: String) -> UIImage { if let i = made[n] { return i }; let r = ImageRenderer(content: Icon(n, 26, .black, weight: 1.9)); r.scale = 3; let i = (r.uiImage ?? UIImage()).withRenderingMode(.alwaysTemplate); made[n] = i; return i }
 }
 
-private let TITLES: [String: String] = ["/app": "المقرأة", "/app/times": "مواعيدي", "/app/mushaf": "المصحف", "/app/turns": "تلاواتي", "/app/train": "تدريب اليوم", "/app/review": "مراجعة اليوم", "/app/practice": "مدرّب الحفظ", "/app/words": "كلماتي", "/app/quiz": "اختبر نفسك", "/app/notebook": "دفتري", "/app/plan": "الأوراد", "/app/hours": "أوقاتي وإجازاتي", "/app/isnad": "الختمات والإجازات", "/app/log": "سجلّ اللقاءات", "/app/lessons": "الفوائد", "/app/announce": "الرسائل", "/app/requests": "الطلبات", "/app/people": "الناس", "/app/report": "تقرير المقرأة", "/app/automation": "العمل التلقائي", "/app/notices": "الإشعارات", "/app/me": "حسابي"]
+/// What every page wears: its name above, the maqraa's air behind, and room left for the bar at its foot.
+private struct Dress: ViewModifier {
+    let href: String, root: Bool
+    private var playing: Bool { Recite.shared.mini && href != "/app/recite" }
+    private var foot: CGFloat { standsAlone(href) ? 28 : playing ? 176 : 106 }
+    func body(content: Content) -> some View {
+        content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .safeAreaInset(edge: .top, spacing: 0) { VStack(spacing: 0) { Head_(href: href, root: root); OfflineLine() }.background { HeadAir() } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if standsAlone(href) && playing { Color.clear.frame(height: 74) } } // the player floats there
+            .background { if root { SwipeBack().frame(width: 0, height: 0) } }
+            .background { Air() }
+            .environment(\.foot, foot)
+            .toolbar(.hidden, for: .navigationBar).toolbar(.hidden, for: .tabBar)
+    }
+}
+/// The lavender that Air lets down from above, by day and by night.
+private let Dawn = Color(uiColor: UIColor(dynamicProvider: { (t: UITraitCollection) -> UIColor in
+    t.userInterfaceStyle == .dark ? UIColor(red: 43 / 255, green: 33 / 255, blue: 96 / 255, alpha: 1) : UIColor(red: 230 / 255, green: 222 / 255, blue: 252 / 255, alpha: 1)
+}))
+/// The page's own air again, behind its name: what scrolls passes under it and dissolves, and no seam is seen. The same light as Air, measured from the top of the whole page.
+private struct HeadAir: View {
+    private func light(_ z: CGSize) -> RadialGradient {
+        let y: CGFloat = -0.04 * UIScreen.main.bounds.height / max(1, z.height)
+        return RadialGradient(colors: [Dawn, Dawn.opacity(0)], center: UnitPoint(x: 0.1, y: y), startRadius: 0, endRadius: max(1, z.width) * 1.15)
+    }
+    var body: some View {
+        GeometryReader { b in ZStack { Ground; light(b.size) } }
+            .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 8) } }
+            .padding(.bottom, -8).ignoresSafeArea(edges: .top).allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+private struct OfflineLine: View {
+    var body: some View {
+        ZStack { if Store.shared.offline { line.transition(.opacity) } }.animation(.easeOut(duration: 0.25), value: Store.shared.offline)
+    }
+    private var line: some View {
+        HStack(spacing: 9) { Icon("bell-off", 17); Txt("بلا اتصال. ترى آخر ما حُفظ على جهازك.", .caption, Purple) }
+            .padding(.horizontal, 14).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading).background(Tint2, in: Capsule()).padding(.horizontal, 14).padding(.vertical, 3)
+    }
+}
+/// The top of a page: at home a greeting, elsewhere its name.
+private struct Head_: View {
+    let href: String, root: Bool
+    private var s: Store { Store.shared }
+    private var name: String { s.me?.name ?? "" }
+    private var unread: Int { s.data["/notices"]?["unread"].i ?? 0 }
+    var body: some View {
+        HStack(spacing: 10) {
+            if root { face } else { Round("back", "رجوع") { s.stepBack() } }
+            Group { if href == "/app" { hello } else { Txt(titleOf(href), .headline, lines: 1).minimumScaleFactor(0.7) } }.frame(maxWidth: .infinity, alignment: .leading)
+            if root { Round("search", "ابحث أو اطلب") { s.asked = true }; bell }
+        }.padding(.horizontal, 16).padding(.vertical, 7)
+    }
+    private var face: some View {
+        Button { buzz(); s.go("/app/me") } label: { Ava(name, s.me?.f ?? false, 48).overlay { Circle().strokeBorder(Paper, lineWidth: 2) } }.buttonStyle(.plain).accessibilityLabel("حسابي")
+    }
+    private var today: String {
+        let t = s.tick, d = DAYS[weekDay(t)]
+        if s.me?.admin == true { return "\(d) \(dayMonth(t))، \(hijri(t))" }
+        return "السلام عليكم، \(d) \(hijri(t))"
+    }
+    private var hello: some View { VStack(alignment: .leading, spacing: 0) { Txt(today, .caption, lines: 1).minimumScaleFactor(0.8); who.minimumScaleFactor(0.7) } }
+    @ViewBuilder private var who: some View {
+        if s.me?.admin == true { HStack(spacing: 6) { Txt("المقرأة", .headline, lines: 1); Penned("اليوم", .headline) } }
+        else if name.hasPrefix("ال") { Txt(name, .headline, lines: 1) }
+        else { HStack(spacing: 6) { Txt("يا", .headline, lines: 1); Penned(callName(name), .headline) } }
+    }
+    private var bell: some View { Round("bell", "الإشعارات") { s.go("/app/notices") }.overlay(alignment: .topLeading) { if unread > 0 { count_.allowsHitTesting(false) } } }
+    private var count_: some View {
+        Txt(unread > 9 ? "٩+" : ar(unread), .tiny, .white, lines: 1).fixedSize().padding(.horizontal, 4).frame(minWidth: 19, minHeight: 19).background(Leafy, in: Capsule()).padding(1.5).background(Paper, in: Capsule())
+            .accessibilityLabel("\(ar(unread)) لم تُقرأ")
+    }
+}
+
+/// The foot of the app, the same under every page: the player when something is heard, and the bar.
+private struct Footing: View {
+    let tabs: [Tab], near: J?
+    private var here: String { Store.shared.here }
+    private var alone: Bool { standsAlone(here) }
+    var body: some View {
+        GeometryReader { g in
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                if here != "/app/recite" { MiniPlayer() }
+                if !alone { Dock(tabs: tabs, near: near).transition(.move(edge: .bottom).combined(with: .opacity)) }
+            }
+            .padding(.bottom, g.safeAreaInsets.bottom > 0 ? -6 : 8).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background { if !alone { fade } }.ignoresSafeArea(.keyboard, edges: .bottom).animation(.spring(duration: 0.4, bounce: 0.1), value: alone)
+    }
+    /// The page grows faint before it goes under the bar.
+    private var fade: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0); LinearGradient(colors: [Ground.opacity(0), Ground.opacity(0.94)], startPoint: .top, endPoint: .bottom).frame(height: 92); Ground.opacity(0.94).frame(height: 40)
+        }.ignoresSafeArea(edges: .bottom).allowsHitTesting(false)
+    }
+}
+/// Four doors and, between them, the one thing most needed now: the meeting when it is near, otherwise «اطلب».
+private struct Dock: View {
+    let tabs: [Tab], near: J?
+    private var s: Store { Store.shared }
+    private var live: Bool { near?["liveAt"].yes == true }
+    private let dusk = Color(.sRGB, red: 0.17, green: 0.13, blue: 0.38)
+    var body: some View {
+        ZStack(alignment: .top) { bar.padding(.top, 13); centre }
+            .padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 600).dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+    private var bar: some View {
+        HStack(spacing: 0) { ForEach(Array(tabs.enumerated()), id: \.element.id) { i, t in if i == 2 { Color.clear.frame(width: 74, height: 1) }; door(t) } }
+            .padding(.horizontal, 9).frame(height: 70)
+            .background { Capsule().fill(Paper).shadow(color: dusk.opacity(0.26), radius: 11, y: 11) }.overlay { Capsule().strokeBorder(Hair, lineWidth: 1).allowsHitTesting(false) }
+    }
+    private func door(_ t: Tab) -> some View {
+        let on = s.tab == t.href, n = waiting(t.href)
+        return Button { buzz(); if on { s.paths[t.href] = [] } else { s.tab = t.href } } label: {
+            VStack(spacing: 2) {
+                ZStack { Capsule().fill(Tint2).scaleEffect(on ? 1 : 0.2).opacity(on ? 1 : 0); Icon(t.icon, 23, Purple, weight: on ? 2.25 : 1.75) }.frame(width: 46, height: 30)
+                    .overlay(alignment: .topLeading) { if n > 0 { Txt(ar(n), .tiny, .white, lines: 1).minimumScaleFactor(0.7).frame(width: 17, height: 17).background(Leafy, in: Circle()) } }
+                Txt(t.href == "/app/students" ? g("طلابي", "طالباتي") : t.label, .tiny, Purple, lines: 1).minimumScaleFactor(0.7)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+        }.buttonStyle(.plain).animation(.spring(duration: 0.35, bounce: 0.3), value: on).accessibilityAddTraits(on ? .isSelected : [])
+    }
+    private func waiting(_ h: String) -> Int {
+        let d = s.data[s.home]
+        if h == "/app/requests" { return d?["counts"]["requests"].i ?? 0 }
+        if h == "/app" && s.me?.sheikh == true { return d?["halaqat"].list.filter { !$0["swap"].no }.count ?? 0 }
+        return 0
+    }
+    private var sign: String { live ? "live" : near != nil ? "mic" : "voice" }
+    private var word: String { live ? g("ادخل", "ادخلي") : near != nil ? "اللقاء" : "اطلب" }
+    private var centre: some View {
+        Button { buzz(); if let h = near { s.go("/app/live/" + h["id"].s) } else { s.asked = true } } label: { VStack(spacing: 1) { bead; Txt(word, .tiny, Purple, lines: 1) }.contentShape(Rectangle()) }
+            .buttonStyle(DockPress()).accessibilityLabel(near != nil ? "اللقاء" : "قل ما تريد")
+    }
+    private var bead: some View {
+        ZStack {
+            if near != nil { Breath(color: live ? Leafy : Solid) }
+            Circle().fill(live ? GreenFill : PurpleFill).shadow(color: (live ? Leafy : Solid).opacity(0.5), radius: 8, y: 7)
+            Circle().strokeBorder(Paper, lineWidth: 3); Icon(sign, 26, .white, weight: 2.1)
+        }.frame(width: 58, height: 58)
+    }
+}
+private struct DockPress: ButtonStyle { func makeBody(configuration c: Configuration) -> some View { c.label.scaleEffect(c.isPressed ? 0.92 : 1).animation(.spring(duration: 0.25, bounce: 0.4), value: c.isPressed) } }
+/// The meeting is near: its button breathes.
+private struct Breath: View {
+    let color: Color
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { t in ring((t.date.timeIntervalSinceReferenceDate * 0.55).truncatingRemainder(dividingBy: 1)) }.allowsHitTesting(false)
+    }
+    private func ring(_ v: Double) -> some View { Circle().fill(color.opacity((1 - v) * 0.32)).scaleEffect(1 + v * 0.42) }
+}
+/// With the phone's own bar hidden, its swipe from the edge falls asleep: this keeps it awake, one for each door's root.
+private struct SwipeBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Finder { Finder() }
+    func updateUIViewController(_ c: Finder, context: Context) {}
+    final class Finder: UIViewController, UIGestureRecognizerDelegate {
+        override func viewWillAppear(_ a: Bool) { super.viewWillAppear(a); wake() }
+        override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); wake() }
+        private func wake() { guard let g = navigationController?.interactivePopGestureRecognizer else { return }; g.isEnabled = true; g.delegate = self }
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { (navigationController?.viewControllers.count ?? 0) > 1 }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy o: UIGestureRecognizer) -> Bool { o is UIPanGestureRecognizer }
+    }
+}
+
+private let TITLES: [String: String] = ["/app": "المقرأة", "/app/times": "مواعيدي", "/app/mushaf": "المصحف", "/app/turns": "تلاواتي", "/app/train": "تدريب اليوم", "/app/review": "مراجعة اليوم", "/app/practice": "مدرّب الحفظ", "/app/words": "كلماتي", "/app/quiz": "اختبر نفسك", "/app/notebook": "دفتري", "/app/session": "جلسة اليوم", "/app/recite": "المُسمِّع", "/app/khatma": "ختمة التلاوة", "/app/path": "مسيرتي", "/app/deck": "ما ينتظر قرارك",
+    "/app/plan": "الأوراد", "/app/hours": "أوقاتي وإجازاتي", "/app/isnad": "الختمات والإجازات", "/app/log": "سجلّ اللقاءات", "/app/lessons": "الفوائد", "/app/announce": "الرسائل", "/app/requests": "الطلبات", "/app/people": "الناس", "/app/report": "نبض المقرأة", "/app/automation": "العمل التلقائي", "/app/notices": "الإشعارات", "/app/me": "حسابي"]
 @MainActor private func titleOf(_ h: String) -> String {
     if let t = TITLES[h] { return t }
     switch h { case "/app/calendar": return Store.shared.me?.admin == true ? "المواعيد" : "التقويم"; case "/app/students": return g("طلابي", "طالباتي"); case "/app/questions": return g("أسئلة طلابك", "أسئلة طالباتك"); default: break }
-    if h.hasSuffix("/mushaf") { return "المصحف" }; if h.hasSuffix("/month") { return "تقرير الشهر" }; if h.hasPrefix("/app/cert/") { return "شهادة إتمام" }; if h.hasPrefix("/app/ijazah/") { return "الإجازة" }; return ""
+    if h.hasSuffix("/mushaf") { return "المصحف" }; if h.hasSuffix("/month") { return "تقرير الشهر" }
+    if h.hasPrefix("/app/students/") { return g("ملفّ الطالب", "ملفّ الطالبة") }; if h.hasPrefix("/app/people/") { return "الملفّ" }
+    if h.hasPrefix("/app/cert/") { return "شهادة إتمام" }; if h.hasPrefix("/app/ijazah/") { return "الإجازة" }; return ""
 }
 
 struct Screen: View {
     let href: String
     private var id: String { let p = href.split(separator: "/"); return p.count > 2 ? String(p[2]) : "" }
+    private var me: Me? { Store.shared.me }
     var body: some View {
         if href == "/app/notices" { NoticesScreen() } else if href == "/app/me" { MeScreen() } else if href.hasPrefix("/app/cert/") { CertScreen(id: id) } else if href.hasPrefix("/app/ijazah/") { IjazahScreen(id: id) }
-        else { switch Store.shared.me?.role { case "student": student; case "supervisor": sheikh; case "admin": admin; default: EmptyView() } }
+        else if href == "/app/live" { Nearest() } else if href == "/app/khatma" && me?.admin == false { KhatmaScreen() } else if href == "/app/deck" && me?.student == false { DeckScreen() }
+        else { switch me?.role { case "student": student; case "supervisor": sheikh; case "admin": admin; default: EmptyView() } }
     }
     @ViewBuilder private var student: some View {
         switch href { case "/app/times": TimesScreen(); case "/app/mushaf": MushafScreen(); case "/app/turns": TurnsScreen(); case "/app/train": TrainScreen(); case "/app/review": ReviewScreen(); default: study }
     }
     @ViewBuilder private var study: some View {
-        switch href { case "/app/practice": PracticeScreen(); case "/app/words": WordsScreen(); case "/app/quiz": QuizScreen(); case "/app/notebook": NotebookScreen(); case "/app/month": MonthScreen(path: "/student/month"); default: StudentToday() }
+        switch href { case "/app/practice": PracticeScreen(); case "/app/words": WordsScreen(); case "/app/quiz": QuizScreen(); case "/app/notebook": NotebookScreen(); case "/app/month": MonthScreen(path: "/student/month"); default: road }
+    }
+    @ViewBuilder private var road: some View {
+        switch href { case "/app/session": SessionScreen(); case "/app/recite": TasmeeScreen(); case "/app/path": PathScreen(); default: StudentToday() }
     }
     @ViewBuilder private var sheikh: some View {
         switch href { case "/app/calendar": SheikhCalendar(); case "/app/students": StudentsScreen(); case "/app/plan": PlanScreen(); case "/app/hours": HoursScreen(); case "/app/isnad": IsnadScreen(); case "/app/questions": QuestionsScreen(); default: more }
@@ -166,3 +380,5 @@ struct Screen: View {
     }
     @ViewBuilder private var person: some View { if href.hasSuffix("/month") { MonthScreen(path: "/admin/people/\(id)/month") } else if href.hasPrefix("/app/people/") { PersonScreen(id: id) } else { AdminToday() } }
 }
+/// Someone asked for «the meeting» without saying which: the page steps back and the nearest opens in its place.
+private struct Nearest: View { var body: some View { Color.clear.task { try? await Task.sleep(for: .milliseconds(450)); let s = Store.shared; if s.here == "/app/live" { s.stepBack(); s.visit("/app/live") } } } }

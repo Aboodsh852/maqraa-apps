@@ -3,9 +3,18 @@ import Foundation
 /// For the pictures GitHub takes: signs in to the try-out site by the door it shows everyone, then opens one screen.
 /// Not in the released app, and useless on the real site, which has no such door.
 enum Studio {
+    /// The app was opened to be pictured: no welcome pages before the door, and the buttons that listen are shown though a simulator hears nothing.
+    static let demo: Bool = {
+        #if DEBUG
+        return ProcessInfo.processInfo.environment["MQ_DEMO"] != nil
+        #else
+        return false
+        #endif
+    }()
     @MainActor static func pose() async {
         #if DEBUG
         let e = ProcessInfo.processInfo.environment, s = Store.shared
+        if let m = e["MQ_SHADE"], let n = Int(m) { Shade.shared.mode = n }
         guard let code = e["MQ_DEMO"], let word = s.door?["word"].s, !word.isEmpty else { return }
         if s.me?.code != code {
             do {
@@ -15,6 +24,7 @@ enum Studio {
             } catch { s.tell(say(error), true); return }
         }
         if let h = e["MQ_GO"], h != "/app" { s.go(h) }
+        if let q = e["MQ_ASK"] { try? await Task.sleep(for: .seconds(1)); s.text = "?" + q; s.asked = true } // the sentence itself, as if it had been said
         #endif
     }
 }

@@ -1,13 +1,55 @@
 import SwiftUI
 import UIKit
 
-// ───── The logo's two colours, exactly, on pale lavender ground ─────
-private func hex(_ v: UInt32) -> Color { Color(.sRGB, red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255) }
-let Purple = hex(0x4A3E97), Green = hex(0x5FAA43), Wash = hex(0xE9F5E3), Tint = hex(0xF1EFFA), Tint2 = hex(0xE4E0F4), Ground = hex(0xF6F5FB), Hair = hex(0xECE9F5)
-let PurpleFill = LinearGradient(colors: [hex(0x5B4DB3), Purple], startPoint: .top, endPoint: .bottom)
-let GreenFill = LinearGradient(colors: [hex(0x6DB953), Green], startPoint: .top, endPoint: .bottom)
-let DeepFill = LinearGradient(colors: [hex(0x5F51B8), Purple, hex(0x41358A)], startPoint: .topLeading, endPoint: .bottomTrailing)
-let HeroFill = LinearGradient(colors: [.white, hex(0xF5F3FC), Wash], startPoint: .topLeading, endPoint: .bottomTrailing)
+// ───── The logo's two colours on pale lavender by day, and on deep violet by night ─────
+private func rgb(_ v: UInt32) -> UIColor { UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
+private func hex(_ v: UInt32) -> Color { Color(uiColor: rgb(v)) }
+private func two(_ day: UInt32, _ night: UInt32) -> Color {
+    let a: UIColor = rgb(day), b: UIColor = rgb(night)
+    return Color(uiColor: UIColor(dynamicProvider: { (t: UITraitCollection) -> UIColor in t.userInterfaceStyle == .dark ? b : a }))
+}
+/// Ink: words and drawings. What white is written on is Solid or Leafy.
+let Purple = two(0x4A3E97, 0xE9E5FF), Green = two(0x5FAA43, 0x97D77B)
+let Solid = two(0x4A3E97, 0x6C5FC8), Leafy = hex(0x5FAA43)
+let Paper = two(0xFFFFFF, 0x221B4A), Ground = two(0xF8F6FE, 0x140F2E), Hair = two(0xECE7FB, 0x362D68)
+let Wash = two(0xE6F4DF, 0x264029), Tint = two(0xF3EFFD, 0x2D2559), Tint2 = two(0xE2DAF8, 0x403675)
+let PurpleFill = LinearGradient(colors: [hex(0x6A5CC2), hex(0x4A3E97)], startPoint: .top, endPoint: .bottom)
+let GreenFill = LinearGradient(colors: [hex(0x78C45C), hex(0x5FAA43)], startPoint: .top, endPoint: .bottom)
+/// A gradient is not mirrored in a right-to-left page: these run from the right above to the left below as they stand.
+let DeepFill = LinearGradient(colors: [hex(0x5B4DB1), hex(0x4A3E97), hex(0x3C317F)], startPoint: UnitPoint(x: 1, y: 0), endPoint: UnitPoint(x: 0, y: 1))
+let HeroFill = LinearGradient(colors: [two(0xFFFFFF, 0x2A2159), two(0xF4F0FE, 0x221B4A), two(0xE8F5E1, 0x213A2E)], startPoint: UnitPoint(x: 1, y: 0), endPoint: UnitPoint(x: 0, y: 1))
+/// The cards' shadow: the logo's purple by day, nothing by night.
+let Shadow = Color(uiColor: UIColor(dynamicProvider: { (t: UITraitCollection) -> UIColor in t.userInterfaceStyle == .dark ? UIColor.clear : rgb(0x4A3E97) }))
+private let Glow = hex(0x4A3E98), Outline = two(0xB8B0E3, 0x6A5DB5), TickEdge = two(0xC3BAEA, 0x6A5DB5), Seat = two(0xFFFFFF, 0x6C5FC8), Glint = two(0xFBFAFF, 0x403675)
+private let Sky = two(0xE6DEFC, 0x2B2160), Grass = two(0xE4F3DC, 0x17301F)
+private let HisFill = LinearGradient(colors: [two(0xF0ECFD, 0x403675), two(0xDCD3F8, 0x2D2559)], startPoint: .topLeading, endPoint: .bottomTrailing)
+private let HerFill = LinearGradient(colors: [two(0xEFF9E9, 0x403675), two(0xD3EBC5, 0x2D2559)], startPoint: .topLeading, endPoint: .bottomTrailing)
+
+/// Day, night, or like the phone.
+@Observable final class Shade {
+    static let shared = Shade()
+    private var kept: Int = UserDefaults.standard.integer(forKey: "shade")
+    /// 0 light always, 1 like the phone, 2 dark always.
+    var mode: Int { get { kept } set { kept = newValue; UserDefaults.standard.set(newValue, forKey: "shade") } }
+    var scheme: ColorScheme? { switch mode { case 1: return nil; case 2: return ColorScheme.dark; default: return ColorScheme.light } }
+}
+
+private struct FootKey: EnvironmentKey { static let defaultValue: CGFloat = 28 }
+private struct DeepKey: EnvironmentKey { static let defaultValue: Bool = false }
+private struct RisenKey: EnvironmentKey { static let defaultValue: Bool = false }
+private struct GapKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+extension EnvironmentValues {
+    /// How much of the foot of a page the floating bar covers.
+    var foot: CGFloat { get { self[FootKey.self] } set { self[FootKey.self] = newValue } }
+}
+private extension EnvironmentValues {
+    /// Inside the deep card, where the ground is dark by day too.
+    var deep: Bool { get { self[DeepKey.self] } set { self[DeepKey.self] = newValue } }
+    /// Inside a card that rises, so that what it holds does not rise again.
+    var risen: Bool { get { self[RisenKey.self] } set { self[RisenKey.self] = newValue } }
+    /// The space between the things of this page, sheet or card; nothing outside them.
+    var gap: CGFloat { get { self[GapKey.self] } set { self[GapKey.self] = newValue } }
+}
 
 enum TS {
     case display, headlineM, headline, title, medium, small, large, body, caption, label, tiny
@@ -25,7 +67,16 @@ struct Txt: View {
     }
 }
 
-// ───── Icons: the site's own drawings ─────
+// ───── Icons: the site's own drawings, and a few of the apps' ─────
+let EXTRA: [String: String] = [
+    "moon": "M19.5 14.2 C18.4 14.7 17.2 15 16 15 C11.6 15 8 11.4 8 7 C8 5.8 8.3 4.6 8.8 3.5 C5.7 4.9 3.5 8 3.5 11.6 C3.5 16.5 7.5 20.5 12.4 20.5 C15.6 20.5 18.2 17.4 19.5 14.2 Z",
+    "flame": "M12 3.2 C12.6 6.4 17.5 8.6 17.5 14 C17.5 17.4 15 20.4 12 20.4 C9 20.4 6.5 17.9 6.5 14.6 C6.5 12.4 7.6 10.9 8.7 9.8 C9 11.2 9.8 12 10.7 12.2 C10.1 9 10.6 5.6 12 3.2 Z",
+    "chart": "M4 20 L20 20 M7 16.5 L7 11 M12 16.5 L12 5.5 M17 16.5 L17 8.5",
+    "speed": "M4.5 16.5 C3.8 15.2 3.5 14 3.5 12.6 C3.5 7.9 7.3 4.6 12 4.6 C16.7 4.6 20.5 7.9 20.5 12.6 C20.5 14 20.2 15.2 19.5 16.5 M12 13 L15.6 9",
+    "sleep": "M5.5 6 L12.5 6 L5.5 14 L12.5 14 M15 12 L19.5 12 L15 17.5 L19.5 17.5",
+    "undo": "M8.5 5 L4.5 9 L8.5 13 M4.8 9 L14.5 9 C17.5 9 19.5 11.2 19.5 14 C19.5 16.8 17.5 19 14.5 19 L9 19",
+    "path": "M6 19.5 C4.6 19.5 3.5 18.4 3.5 17 C3.5 15.6 4.6 14.5 6 14.5 L17.5 14.5 C19.2 14.5 20.5 13.2 20.5 11.5 C20.5 9.8 19.2 8.5 17.5 8.5 L7 8.5 M9.5 6 L7 8.5 L9.5 11",
+]
 @MainActor private var drawn: [String: Path] = [:]
 @MainActor private func drawing(_ name: String) -> Path {
     if let p = drawn[name] { return p }
@@ -42,7 +93,8 @@ struct Txt: View {
         }
         n = []
     }
-    for c in ICONS[name] ?? "" { if "MLCZ".contains(c) { run(); op = c } else if c == " " || c == "," { number() } else { num.append(c) } }
+    let raw: String = ICONS[name] ?? EXTRA[name] ?? ""
+    for c in raw { if "MLCZ".contains(c) { run(); op = c } else if c == " " || c == "," { number() } else { num.append(c) } }
     run(); drawn[name] = p; return p
 }
 struct Icon: View {
@@ -55,23 +107,190 @@ struct Icon: View {
     }
 }
 
+// ───── Light and depth ─────
+extension View {
+    /// One wide shadow under what is already painted, as if the light came from above. Written after the background, never before it.
+    func soft(_ r: CGFloat = 28, _ color: Color = Shadow, a: Double = 0.15, blur: CGFloat = 24, y: CGFloat = 13) -> some View {
+        background { Soft(r: r, color: color, a: a, blur: blur, y: y) }
+    }
+}
+/// A sheet of paper hidden under the card and a little smaller than it: all that is seen of it is its shadow.
+private struct Soft: View {
+    let r: CGFloat, color: Color, a: Double, blur: CGFloat, y: CGFloat
+    var body: some View {
+        RoundedRectangle(cornerRadius: r, style: .continuous).fill(Paper)
+            .shadow(color: color.opacity(a), radius: blur * 0.58, y: y)
+            .padding(EdgeInsets(top: 10, leading: 9, bottom: 1, trailing: 9))
+            .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+/// The screen's own air: lavender from above, a breath of green below.
+struct Air: View {
+    var body: some View {
+        GeometryReader { b in
+            let w: CGFloat = max(1, b.size.width)
+            ZStack {
+                Ground
+                RadialGradient(colors: [Sky, Sky.opacity(0)], center: UnitPoint(x: 0.1, y: -0.04), startRadius: 0, endRadius: w * 1.15)
+                RadialGradient(colors: [Grass, Grass.opacity(0)], center: UnitPoint(x: 0.95, y: 1.02), startRadius: 0, endRadius: w * 0.95)
+            }
+        }
+        .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+/// The deep card's ground: a violet night, light from the right above, a green glow at its foot, and rings of sound.
+struct DeepBack: View {
+    var body: some View {
+        Canvas { c, s in deepNight(c, s) }
+            .environment(\.layoutDirection, .leftToRight).allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+private func deepNight(_ c: GraphicsContext, _ s: CGSize) {
+    let all = Path(CGRect(origin: .zero, size: s)), w: CGFloat = s.width, h: CGFloat = s.height
+    let base = Gradient(colors: [hex(0x5B4DB1), hex(0x4A3E97), hex(0x3C317F)])
+    let moon = Gradient(colors: [hex(0x7C6FD2), hex(0x7C6FD2).opacity(0)])
+    let leaf = Gradient(colors: [hex(0x5FAA43).opacity(0.45), hex(0x5FAA43).opacity(0)])
+    c.fill(all, with: .linearGradient(base, startPoint: CGPoint(x: w, y: 0), endPoint: CGPoint(x: 0, y: h)))
+    c.fill(all, with: .radialGradient(moon, center: CGPoint(x: w * 0.94, y: 0), startRadius: 0, endRadius: w * 0.75))
+    c.fill(all, with: .radialGradient(leaf, center: CGPoint(x: 0, y: h), startRadius: 0, endRadius: w * 0.55))
+    for i in 1...7 {
+        let r: CGFloat = CGFloat(i) * 36, a: Double = 0.10 - Double(i) * 0.011
+        let ring = Path(ellipseIn: CGRect(x: w * 0.04 - r, y: h * 1.02 - r, width: r * 2, height: r * 2))
+        c.stroke(ring, with: .color(Color.white.opacity(a)), lineWidth: 1.2)
+    }
+}
+
+// ───── Entering and growing, once ─────
+private func glide(_ seconds: Double, after: Double = 0) -> Animation { Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: seconds).delay(after) }
+/// Cards first seen at one moment are one wave: each waits by how far it stands below the first of them.
+@MainActor private enum Riser {
+    static var at = Date.distantPast
+    static var top: CGFloat = 0
+    static func join(_ y: CGFloat) {
+        let now = Date()
+        if now.timeIntervalSince(at) > 0.15 { at = now; top = y } else { top = min(top, y) }
+    }
+}
+/// A card comes up into its place the first time it is seen. What waits below the fold, or comes while scrolling, is simply there.
+private struct Rise: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var calm
+    @Environment(\.risen) private var risen
+    @State private var low = false
+    @State private var seen = false
+    func body(content: Content) -> some View {
+        content.environment(\.risen, true).opacity(low ? 0 : 1).offset(y: low ? 26 : 0)
+            .background { GeometryReader { b in Color.clear.onAppear { enter(b.frame(in: .global).minY) } } }
+    }
+    @MainActor private func enter(_ y: CGFloat) {
+        if seen { return }
+        seen = true
+        if calm || risen || y < -20 || y > UIScreen.main.bounds.height { return }
+        low = true; Riser.join(y)
+        Task { @MainActor in
+            let wait: Double = min(0.4, Double(max(0, y - Riser.top)) / 3000)
+            withAnimation(glide(0.46, after: wait)) { low = false }
+        }
+    }
+}
+/// A measure that grows from nothing when first seen. Where nothing ever appears (a picture made of the view), it is whole from the start.
+private struct Grow<C: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var calm
+    @State private var x: Double = 1
+    @State private var seen = false
+    let how: Animation, content: (Double) -> C
+    init(_ how: Animation, @ViewBuilder content: @escaping (Double) -> C) { self.how = how; self.content = content }
+    var body: some View { content(x).onAppear { start() } }
+    @MainActor private func start() {
+        if seen { return }
+        seen = true
+        if calm { return }
+        x = 0
+        Task { @MainActor in withAnimation(how) { x = 1 } }
+    }
+}
+/// A part of a circle, from the top and against the clock, as an Arabic page turns.
+private func turned(_ b: CGRect, _ inset: CGFloat, _ part: Double) -> Path {
+    var p = Path()
+    let x: Double = min(1, part), r: CGFloat = min(b.width, b.height) / 2 - inset
+    if x <= 0.002 || r <= 0 { return p }
+    let n: Int = max(2, Int(80 * x))
+    for i in 0...n {
+        let way: Double = x * Double(i) / Double(n), a: Double = -Double.pi * (0.5 + 2 * way)
+        let dx: CGFloat = r * CGFloat(cos(a)), dy: CGFloat = r * CGFloat(sin(a))
+        let q = CGPoint(x: b.midX + dx, y: b.midY + dy)
+        if i == 0 { p.move(to: q) } else { p.addLine(to: q) }
+    }
+    return p
+}
+
 func buzz() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-private struct Press: ButtonStyle { func makeBody(configuration c: Configuration) -> some View { c.label.scaleEffect(c.isPressed ? 0.97 : 1).animation(.spring(duration: 0.25, bounce: 0.35), value: c.isPressed) } }
+private struct Press: ButtonStyle {
+    var to: CGFloat = 0.97
+    func makeBody(configuration c: Configuration) -> some View { c.label.scaleEffect(c.isPressed ? to : 1).animation(.spring(response: 0.24, dampingFraction: 0.55), value: c.isPressed) }
+}
+
+/// A word of the title in green, over the landing's own strokes of the pen.
+struct Penned: View {
+    let t: String, style: TS
+    init(_ t: String, _ style: TS = .display) { self.t = t; self.style = style }
+    private let write: Animation = Animation.timingCurve(0.4, 0, 0.2, 1, duration: 0.7).delay(0.35)
+    var body: some View { Txt(t, style, Green, lines: 1).background { Grow(write) { x in Strokes(x: x) } } }
+}
+private struct Strokes: View {
+    let x: Double
+    private var pen: StrokeStyle { StrokeStyle(lineWidth: 2.6, lineCap: .round) }
+    var body: some View {
+        ZStack { Pen(x: x, under: false).stroke(Green, style: pen); Pen(x: x, under: true).stroke(Green.opacity(0.55), style: pen) }
+            .environment(\.layoutDirection, .leftToRight).allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+private struct Pen: Shape {
+    var x: Double
+    let under: Bool
+    var animatableData: Double { get { x } set { x = newValue } }
+    func path(in b: CGRect) -> Path {
+        var p = Path()
+        let y: CGFloat = b.minY + b.height * 1.03, w: CGFloat = b.width * CGFloat(x), r: CGFloat = b.maxX
+        if w < 1 { return p }
+        if under {
+            p.move(to: CGPoint(x: r - w * 0.12, y: y + 4))
+            p.addQuadCurve(to: CGPoint(x: r - w * 0.82, y: y + 4), control: CGPoint(x: r - w * 0.5, y: y))
+        } else {
+            p.move(to: CGPoint(x: r, y: y - 2))
+            p.addQuadCurve(to: CGPoint(x: r - w, y: y - 1), control: CGPoint(x: r - w / 2, y: y - 7))
+        }
+        return p
+    }
+}
 
 enum Look { case main, go, soft, light, line }
 struct Btn: View {
     let text: String, look: Look, icon: String, wide: Bool, small: Bool, on: Bool, act: () -> Void
     init(_ text: String, _ look: Look = .main, icon: String = "", wide: Bool = true, small: Bool = false, on: Bool = true, act: @escaping () -> Void) { self.text = text; self.look = look; self.icon = icon; self.wide = wide; self.small = small; self.on = on; self.act = act }
-    private var filled: Bool { on && (look == .main || look == .go) }
-    private var fill: AnyShapeStyle { if !on { return AnyShapeStyle(Tint) }; switch look { case .main: return AnyShapeStyle(PurpleFill); case .go: return AnyShapeStyle(GreenFill); case .soft: return AnyShapeStyle(Tint); default: return AnyShapeStyle(Color.white) } }
-    var body: some View {
-        let ink: Color = filled ? .white : Purple, shape = RoundedRectangle(cornerRadius: small ? 14 : 18, style: .continuous)
-        Button { buzz(); act() } label: {
-            HStack(spacing: 9) { if !icon.isEmpty { Icon(icon, small ? 18 : 21, ink) }; Txt(text, small ? .label : .medium, ink, center: true) }
-                .padding(.horizontal, small ? 14 : 20).padding(.vertical, 8).frame(maxWidth: wide ? .infinity : nil, minHeight: small ? 44 : 54)
-                .background { shape.fill(fill).shadow(color: filled ? (look == .go ? Green : Purple).opacity(0.28) : .clear, radius: 8, y: 6) }.overlay { if look == .line { shape.stroke(Hair, lineWidth: 1.5) } }.contentShape(shape)
-        }.buttonStyle(Press()).disabled(!on)
+    private var ink: Color {
+        if !on { return Purple.opacity(0.5) }
+        return look == .main || look == .go ? Color.white : Purple
     }
+    private var face: some View {
+        HStack(spacing: 9) { if !icon.isEmpty { Icon(icon, small ? 18 : 21, ink) }; Txt(text, small ? .label : .medium, ink, center: true) }
+            .padding(.horizontal, small ? 15 : 22).padding(.vertical, 8).frame(maxWidth: wide ? .infinity : nil, minHeight: small ? 44 : 55)
+            .background { BtnBack(look: look, on: on, small: small) }.contentShape(Capsule())
+    }
+    var body: some View { Button { buzz(); act() } label: { face }.buttonStyle(Press()).disabled(!on) }
+}
+/// Under a button's words: on a filled one the light falls from above, and its own glow lies beneath it.
+private struct BtnBack: View {
+    let look: Look, on: Bool, small: Bool
+    var body: some View {
+        if !on || look == .soft { Capsule().fill(Tint) }
+        else if look == .main { filled(PurpleFill, Glow) }
+        else if look == .go { filled(GreenFill, Leafy) }
+        else { Capsule().fill(Paper).overlay { Capsule().strokeBorder(Hair, lineWidth: 1.3) } }
+    }
+    private func filled(_ fill: LinearGradient, _ glow: Color) -> some View {
+        Capsule().fill(fill).overlay(alignment: .top) { shine }.clipShape(Capsule()).soft(small ? 22 : 28, glow, a: 0.42, blur: 14, y: 7)
+    }
+    private var shine: some View { Capsule().fill(Color.white.opacity(0.2)).frame(height: 1.3).padding(.horizontal, small ? 13 : 17).padding(.top, 1.2) }
 }
 struct LinkBtn: View {
     let text: String, icon: String, color: Color, on: Bool, act: () -> Void
@@ -80,56 +299,84 @@ struct LinkBtn: View {
 }
 struct Round: View {
     let icon: String, about: String, on: Bool, fill: Color, size: CGFloat, act: () -> Void
-    init(_ icon: String, _ about: String, on: Bool = true, fill: Color = .white, size: CGFloat = 44, act: @escaping () -> Void) { self.icon = icon; self.about = about; self.on = on; self.fill = fill; self.size = size; self.act = act }
-    var body: some View { Button { buzz(); act() } label: { Icon(icon, 21).frame(width: size, height: size).background(fill, in: Circle()).opacity(on ? 1 : 0.45) }.buttonStyle(Press()).disabled(!on).accessibilityLabel(about) }
+    init(_ icon: String, _ about: String, on: Bool = true, fill: Color = Paper, size: CGFloat = 44, act: @escaping () -> Void) { self.icon = icon; self.about = about; self.on = on; self.fill = fill; self.size = size; self.act = act }
+    private var face: some View {
+        Icon(icon, 21, on ? Purple : Purple.opacity(0.4)).frame(width: size, height: size)
+            .background { Circle().fill(on ? fill : fill.opacity(0.5)) }.overlay { if fill == Paper { Circle().strokeBorder(Hair, lineWidth: 1) } }.contentShape(Circle())
+    }
+    var body: some View { Button { buzz(); act() } label: { face }.buttonStyle(Press(to: 0.9)).disabled(!on).accessibilityLabel(about) }
 }
 struct Chip: View {
     let text: String, on: Bool, icon: String, act: () -> Void
     init(_ text: String, _ on: Bool = false, icon: String = "", act: @escaping () -> Void) { self.text = text; self.on = on; self.icon = icon; self.act = act }
-    var body: some View {
-        Button { buzz(); act() } label: { HStack(spacing: 7) { if !icon.isEmpty { Icon(icon, 17, on ? .white : Purple) }; Txt(text, .label, on ? .white : Purple) }.padding(.horizontal, 15).padding(.vertical, 8).frame(minHeight: 42).background(on ? Purple : .white, in: Capsule()).overlay { if !on { Capsule().stroke(Hair, lineWidth: 1.2) } } }
-            .buttonStyle(Press()).animation(.easeOut(duration: 0.2), value: on).accessibilityAddTraits(on ? .isSelected : [])
+    private var face: some View {
+        let ink: Color = on ? Color.white : Purple
+        return HStack(spacing: 7) { if !icon.isEmpty { Icon(icon, 17, ink) }; Txt(text, .label, ink) }
+            .padding(.horizontal, 15).padding(.vertical, 8).frame(minHeight: 42)
+            .background(on ? Solid : Paper, in: Capsule()).overlay { if !on { Capsule().strokeBorder(Hair, lineWidth: 1) } }.contentShape(Capsule())
     }
+    var body: some View { Button { buzz(); act() } label: { face }.buttonStyle(Press()).animation(.easeOut(duration: 0.2), value: on).accessibilityAddTraits(on ? .isSelected : []) }
 }
 struct Pill: View {
     let text: String, fill: Color, color: Color, icon: String
     init(_ text: String, _ fill: Color = Tint, _ color: Color = Purple, icon: String = "") { self.text = text; self.fill = fill; self.color = color; self.icon = icon }
-    var body: some View { HStack(spacing: 6) { if !icon.isEmpty { Icon(icon, 15, color) }; Txt(text, .tiny, color) }.padding(.horizontal, 11).padding(.vertical, 5).background(fill, in: Capsule()) }
+    /// White is never written on ink: at night ink itself is light.
+    private var ground: Color {
+        if color != Color.white { return fill }
+        return fill == Purple ? Solid : fill == Green ? Leafy : fill
+    }
+    var body: some View { HStack(spacing: 6) { if !icon.isEmpty { Icon(icon, 15, color) }; Txt(text, .tiny, color) }.padding(.horizontal, 11).padding(.vertical, 5).background(ground, in: Capsule()) }
 }
 struct Rate: View { let r: Int; init(_ r: Int) { self.r = r }; var body: some View { if let t = RATING[r] { Pill(t, r == 4 ? Wash : r == 3 ? Tint2 : Tint, r == 4 ? Green : Purple) } } }
 struct Ava: View {
     let name: String, f: Bool, size: CGFloat
     init(_ name: String, _ f: Bool = false, _ size: CGFloat = 46) { self.name = name; self.f = f; self.size = size }
-    var body: some View { Text(initial(name)).font(.custom("IBMPlexSansArabic-Bold", fixedSize: size * 0.4)).foregroundStyle(Purple).frame(width: size, height: size).background(LinearGradient(colors: f ? [hex(0xEEF8E8), hex(0xD7EDCA)] : [hex(0xEFEDFA), hex(0xE2DEF3)], startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle()).accessibilityHidden(true) }
+    var body: some View { Text(initial(name)).font(.custom("IBMPlexSansArabic-Bold", fixedSize: size * 0.4)).foregroundStyle(Purple).frame(width: size, height: size).background(f ? HerFill : HisFill, in: Circle()).accessibilityHidden(true) }
 }
 struct Ico: View {
     let icon: String, green: Bool, size: CGFloat
     init(_ icon: String, _ green: Bool = false, _ size: CGFloat = 44) { self.icon = icon; self.green = green; self.size = size }
-    var body: some View { Icon(icon, 22, green ? Green : Purple).frame(width: size, height: size).background(green ? Wash : Tint, in: RoundedRectangle(cornerRadius: 15, style: .continuous)) }
+    var body: some View { Icon(icon, size * 0.5, green ? Green : Purple).frame(width: size, height: size).background(green ? Wash : Tint, in: RoundedRectangle(cornerRadius: size * 0.34, style: .continuous)) }
 }
 
 // ───── Cards ─────
+/// A card's own ground: its fill, a hair around it, and the wide shadow under it.
+private struct Plate<S: ShapeStyle>: View {
+    let r: CGFloat, fill: S
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: r, style: .continuous)
+        shape.fill(fill).overlay { shape.strokeBorder(Hair, lineWidth: 1) }.soft(r)
+    }
+}
 struct Card<C: View>: View {
     let pad: CGFloat, content: C
     init(pad: CGFloat = 18, @ViewBuilder content: () -> C) { self.pad = pad; self.content = content() }
-    var body: some View { VStack(alignment: .leading, spacing: 11) { content }.padding(pad).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Purple).background { RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.white).shadow(color: Purple.opacity(0.09), radius: 10, y: 6) } }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) { content }.padding(pad).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Purple)
+            .environment(\.gap, 11).environment(\.deep, false).clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .background { Plate(r: 28, fill: Paper) }.modifier(Rise())
+    }
 }
 struct Hero<C: View>: View {
     let content: C
     init(@ViewBuilder content: () -> C) { self.content = content() }
-    var body: some View { VStack(alignment: .leading, spacing: 13) { content }.padding(21).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Purple).background { RoundedRectangle(cornerRadius: 30, style: .continuous).fill(HeroFill).shadow(color: Purple.opacity(0.12), radius: 14, y: 9) } }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) { content }.padding(21).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Purple)
+            .environment(\.gap, 13).environment(\.deep, false).clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+            .background { Plate(r: 32, fill: HeroFill) }.modifier(Rise())
+    }
 }
-/// The meeting's card, with circles of sound in its corner.
+/// The card of what matters most now. What is written in it is white.
 struct Deep<C: View>: View {
     let content: C
     init(@ViewBuilder content: () -> C) { self.content = content() }
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 32, style: .continuous)
         VStack(alignment: .leading, spacing: 12) { content }.padding(21).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(.white)
-            .background { ZStack(alignment: .bottomTrailing) { Rectangle().fill(DeepFill); Rings() }.clipShape(shape).compositingGroup().shadow(color: Purple.opacity(0.3), radius: 14, y: 10) }
+            .environment(\.gap, 12).environment(\.deep, true).clipShape(shape)
+            .background { DeepBack().clipShape(shape).soft(32, a: 0.42, blur: 26, y: 15) }.modifier(Rise())
     }
 }
-private struct Rings: View { var body: some View { Canvas { c, s in for i in 1...6 { let r = CGFloat(i) * 34; c.stroke(Path(ellipseIn: CGRect(x: s.width - r, y: s.height - r, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.11 - Double(i) * 0.013)), lineWidth: 1.3) } }.allowsHitTesting(false).accessibilityHidden(true) } }
 
 struct Head<E: View>: View {
     let title: String, sub: String, icon: String, green: Bool, end: E
@@ -145,7 +392,7 @@ struct Line<E: View>: View {
             if !ava.isEmpty { Ava(ava, f) } else if !icon.isEmpty { Ico(icon, green) }
             VStack(alignment: .leading, spacing: 1) { Txt(title, .medium); if !sub.isEmpty { Txt(sub, .caption) } }.frame(maxWidth: .infinity, alignment: .leading)
             end
-        }.padding(.vertical, 7).frame(minHeight: 58).contentShape(Rectangle())
+        }.padding(.vertical, 7).frame(minHeight: 60).contentShape(Rectangle())
     }
     var body: some View { if let act { Button { buzz(); act() } label: { row }.buttonStyle(Press()) } else { row } }
 }
@@ -157,21 +404,178 @@ struct Rows<R: View>: View {
     init(_ list: [J], key: String = "id", @ViewBuilder row: @escaping (J) -> R) { self.list = list; self.key = key; self.row = row }
     var body: some View { VStack(spacing: 0) { ForEach(Array(list.enumerated()), id: \.offset) { i, x in if i > 0 { Sep() }; row(x).frame(maxWidth: .infinity, alignment: .leading) } } }
 }
-struct Note: View { let t: String; init(_ t: String) { self.t = t }; var body: some View { Txt(t, .large, Purple).padding(15).frame(maxWidth: .infinity, alignment: .leading).background(Wash, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20, style: .continuous)) } }
+struct Note: View {
+    let t: String
+    init(_ t: String) { self.t = t }
+    var body: some View { Txt(t, .large, Purple).padding(15).frame(maxWidth: .infinity, alignment: .leading).background(Wash, in: UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 7, bottomTrailingRadius: 22, topTrailingRadius: 22, style: .continuous)) }
+}
 struct Warn: View {
     let t: String, icon: String
     init(_ t: String, _ icon: String = "") { self.t = t; self.icon = icon }
-    var body: some View { HStack(alignment: .top, spacing: 10) { if !icon.isEmpty { Icon(icon, 19) }; Txt(t, .body, Purple) }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Tint, in: RoundedRectangle(cornerRadius: 18, style: .continuous)) }
+    var body: some View { HStack(alignment: .top, spacing: 10) { if !icon.isEmpty { Icon(icon, 19) }; Txt(t, .body, Purple) }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Tint, in: RoundedRectangle(cornerRadius: 20, style: .continuous)) }
 }
+private let PICTURE: [String: String] = ["mushaf": "n-mushaf", "bookmark": "n-mushaf", "calendar": "s-circle", "talk": "s-note", "bell": "s-note", "horn": "s-note", "people": "n-room", "inbox": "s-form", "table": "s-form", "star": "s-scroll", "voice": "n-headset"]
 struct Nothing: View {
     let icon: String, title: String, sub: String
     init(_ icon: String, _ title: String, _ sub: String = "") { self.icon = icon; self.title = title; self.sub = sub }
-    var body: some View { VStack(spacing: 8) { Icon(icon, 30, Green).frame(width: 66, height: 66).background(Wash, in: Circle()); Txt(title, .title, center: true); if !sub.isEmpty { Txt(sub, center: true) } }.padding(.vertical, 14).frame(maxWidth: .infinity) }
+    @ViewBuilder private var picture: some View {
+        if let p = PICTURE[icon] { Art(p).frame(width: 132, height: 132) }
+        else if icon == "check" { DoneMark(82) }
+        else { Icon(icon, 31, Green).frame(width: 70, height: 70).background(Wash, in: Circle()) }
+    }
+    var body: some View { VStack(spacing: 9) { picture; Txt(title, .title, center: true); if !sub.isEmpty { Txt(sub, center: true) } }.padding(.vertical, 12).frame(maxWidth: .infinity) }
 }
+/// A ring that closes, then a tick.
+struct DoneMark: View {
+    let size: CGFloat
+    init(_ size: CGFloat = 82) { self.size = size }
+    private let close: Animation = Animation.timingCurve(0.3, 0.7, 0.2, 1, duration: 0.95).delay(0.12)
+    var body: some View {
+        Grow(close) { a in
+            ZStack {
+                Circle().fill(Wash)
+                DoneRing(a: a).stroke(Green, style: StrokeStyle(lineWidth: size * 0.055, lineCap: .round, lineJoin: .round))
+                DoneTick(a: a).stroke(Green, style: StrokeStyle(lineWidth: size * 0.07, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .frame(width: size, height: size).environment(\.layoutDirection, .leftToRight).accessibilityHidden(true)
+    }
+}
+private struct DoneRing: Shape {
+    var a: Double
+    var animatableData: Double { get { a } set { a = newValue } }
+    func path(in b: CGRect) -> Path { turned(b, b.width * 0.05, a / 0.62) }
+}
+private struct DoneTick: Shape {
+    var a: Double
+    var animatableData: Double { get { a } set { a = newValue } }
+    func path(in b: CGRect) -> Path {
+        var p = Path()
+        let t: Double = min(1, (a - 0.5) / 0.5), u: CGFloat = b.width
+        if t <= 0 { return p }
+        let k: CGFloat = CGFloat(min(1, t / 0.4)), q: CGFloat = CGFloat(max(0, (t - 0.4) / 0.6))
+        let x1: CGFloat = 0.33 + 0.12 * k, y1: CGFloat = 0.52 + 0.12 * k, x2: CGFloat = 0.45 + 0.24 * q, y2: CGFloat = 0.64 - 0.26 * q
+        p.move(to: CGPoint(x: u * 0.33, y: u * 0.52)); p.addLine(to: CGPoint(x: u * x1, y: u * y1))
+        if q > 0 { p.addLine(to: CGPoint(x: u * x2, y: u * y2)) }
+        return p
+    }
+}
+
+// ───── Measures ─────
 struct Meter: View {
+    @Environment(\.deep) private var deep
     let v: Double, green: Bool
     init(_ v: Double, green: Bool = true) { self.v = v.isFinite ? min(1, max(0, v)) : 0; self.green = green }
-    var body: some View { GeometryReader { b in ZStack(alignment: .leading) { Capsule().fill(Tint); Capsule().fill(green ? GreenFill : PurpleFill).frame(width: b.size.width * v) } }.frame(height: 8).animation(.easeOut(duration: 0.5), value: v).accessibilityElement().accessibilityValue("\(ar(Int(v * 100)))٪") }
+    var body: some View {
+        Grow(glide(0.8)) { x in Filled(part: v * x, track: deep ? Color.white.opacity(0.18) : Tint2, fill: green ? GreenFill : PurpleFill) }
+            .frame(height: 9).animation(.easeOut(duration: 0.5), value: v).accessibilityElement().accessibilityValue("\(ar(Int(v * 100)))٪")
+    }
+}
+private struct Filled: View {
+    let part: Double, track: Color, fill: LinearGradient
+    var body: some View { GeometryReader { b in ZStack(alignment: .leading) { Capsule().fill(track); Capsule().fill(fill).frame(width: b.size.width * CGFloat(part)) } } }
+}
+/// How much of it is done, as a ring; what is inside says it in words. `light`: on a dark ground that is not the deep card.
+struct Ring<C: View>: View {
+    @Environment(\.deep) private var deep
+    let v: Double, size: CGFloat, weight: CGFloat, color: Color, light: Bool, content: C
+    init(_ v: Double, _ size: CGFloat = 72, _ weight: CGFloat = 8, _ color: Color = Green, light: Bool = false, @ViewBuilder content: () -> C) { self.v = v.isFinite ? min(1, max(0, v)) : 0; self.size = size; self.weight = weight; self.color = color; self.light = light; self.content = content() }
+    private var track: Color { light || deep ? Color.white.opacity(0.18) : Tint2 }
+    private var pen: StrokeStyle { StrokeStyle(lineWidth: weight, lineCap: .round, lineJoin: .round) }
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(track, lineWidth: weight)
+            Grow(glide(1.1)) { x in Loop(x: v * x, inset: weight / 2).stroke(color, style: pen) }
+                .environment(\.layoutDirection, .leftToRight).animation(.easeOut(duration: 0.5), value: v)
+            content
+        }.frame(width: size, height: size)
+    }
+}
+extension Ring where C == EmptyView { init(_ v: Double, _ size: CGFloat = 72, _ weight: CGFloat = 8, _ color: Color = Green, light: Bool = false) { self.init(v, size, weight, color, light: light) { EmptyView() } } }
+private struct Loop: Shape {
+    var x: Double
+    let inset: CGFloat
+    var animatableData: Double { get { x } set { x = newValue } }
+    func path(in b: CGRect) -> Path { turned(b, inset, x) }
+}
+/// A number that counts itself up when first seen, and goes on from where it stands when it changes.
+struct CountUp: View {
+    @Environment(\.accessibilityReduceMotion) private var calm
+    let n: Int, style: TS, color: Color?, end: String
+    @State private var shown: Int
+    @State private var seen = false
+    init(_ n: Int, _ style: TS = .headline, _ color: Color? = nil, end: String = "") { self.n = n; self.style = style; self.color = color; self.end = end; _shown = State(initialValue: n) }
+    var body: some View {
+        Txt(ar(shown) + end, style, color, lines: 1).onAppear { if !seen && !calm { shown = 0 }; seen = true }
+            .task(id: n) { await climb() }.accessibilityLabel(ar(n) + end)
+    }
+    @MainActor private func climb() async {
+        let from: Int = shown
+        if from == n { return }
+        if calm { shown = n; return }
+        for k in 1...25 {
+            try? await Task.sleep(for: .milliseconds(34))
+            if Task.isCancelled { return }
+            let left: Double = 1 - Double(k) / 25, way: Double = 1 - left * left * left
+            shown = from + Int((Double(n - from) * way).rounded())
+        }
+    }
+}
+struct Fact {
+    let n: String, t: String, icon: String, green: Bool, act: (() -> Void)?
+    init(_ n: String, _ t: String, _ icon: String, _ green: Bool = false, act: (() -> Void)? = nil) { self.n = n; self.t = t; self.icon = icon; self.green = green; self.act = act }
+}
+/// The landing's strip of facts: a thread of the two colours along its top.
+struct Facts: View {
+    let l: [Fact]
+    init(_ l: [Fact]) { self.l = l }
+    private var thread: some View {
+        Rectangle().fill(LinearGradient(colors: [hex(0x5FAA43), hex(0x6A5CC2), hex(0x4A3E97)], startPoint: UnitPoint(x: 0, y: 0), endPoint: UnitPoint(x: 1, y: 0))).frame(height: 2.6).padding(.horizontal, 26)
+    }
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(l.enumerated()), id: \.offset) { i, x in
+                if i > 0 { Rectangle().fill(Hair).frame(width: 1, height: 46) }
+                FactCell(x: x)
+            }
+        }
+        .padding(.vertical, 13).padding(.horizontal, 6).frame(maxWidth: .infinity).foregroundStyle(Purple)
+        .background { Plate(r: 26, fill: Paper).overlay(alignment: .top) { thread } }.modifier(Rise())
+    }
+}
+private struct FactCell: View {
+    let x: Fact
+    private var words: some View {
+        VStack(spacing: 3) { Icon(x.icon, 20, x.green ? Green : Purple); Txt(x.n, .title, lines: 1).minimumScaleFactor(0.6); Txt(x.t, .tiny, center: true, lines: 1).minimumScaleFactor(0.7) }
+            .padding(.vertical, 4).padding(.horizontal, 3).frame(maxWidth: .infinity).contentShape(Rectangle())
+    }
+    var body: some View { if let act = x.act { Button { buzz(); act() } label: { words }.buttonStyle(Press()) } else { words } }
+}
+/// Columns side by side, one of them lit: the last, unless another is named.
+struct Bars: View {
+    let l: [(String, Int)], height: CGFloat, lit: Int
+    init(_ l: [(String, Int)], height: CGFloat = 112, lit: Int? = nil) { self.l = l; self.height = height; self.lit = lit ?? l.count - 1 }
+    private var top: Int { var m = 1; for x in l { m = max(m, x.1) }; return m }
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            ForEach(Array(l.enumerated()), id: \.offset) { i, x in
+                Bar(t: x.0, n: x.1, part: Double(x.1) / Double(top), height: height, lit: i == lit, after: Double(i) * 0.035)
+            }
+        }.frame(maxWidth: .infinity, minHeight: height + 44, alignment: .bottom)
+    }
+}
+private struct Bar: View {
+    let t: String, n: Int, part: Double, height: CGFloat, lit: Bool, after: Double
+    private var fill: LinearGradient { lit ? GreenFill : LinearGradient(colors: [Tint2, Tint], startPoint: .top, endPoint: .bottom) }
+    private func tall(_ x: Double) -> CGFloat { 5 + (height - 5) * CGFloat(part * x) }
+    var body: some View {
+        VStack(spacing: 4) {
+            Txt(n > 0 ? ar(n) : " ", .tiny, lines: 1).minimumScaleFactor(0.6)
+            Grow(glide(0.7, after: after)) { x in RoundedRectangle(cornerRadius: 9, style: .continuous).fill(fill).frame(height: tall(x)) }
+                .animation(.easeOut(duration: 0.4), value: part)
+            Txt(t, .tiny, lines: 1).minimumScaleFactor(0.6)
+        }.frame(maxWidth: .infinity)
+    }
 }
 
 // ───── Rows that wrap, rows that slide, choices ─────
@@ -198,74 +602,165 @@ struct Flow: Layout {
 }
 struct Wrap<C: View>: View { let content: C; init(@ViewBuilder content: () -> C) { self.content = content() }; var body: some View { Flow { content }.frame(maxWidth: .infinity, alignment: .leading) } }
 struct Side<C: View>: View { let content: C; init(@ViewBuilder content: () -> C) { self.content = content() }; var body: some View { ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { content }.padding(.vertical, 2) }.scrollClipDisabled() } }
+/// One of a few: the white seat slides to what is chosen.
 struct Seg<X: Hashable>: View {
     let list: [(X, String)], value: X, pick: (X) -> Void
     init(_ list: [(X, String)], _ value: X, pick: @escaping (X) -> Void) { self.list = list; self.value = value; self.pick = pick }
+    private var at: Int? { list.firstIndex { $0.0 == value } }
     var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 0) {
             ForEach(list, id: \.0) { k, t in
-                Button { buzz(); pick(k) } label: { Txt(t, .label, Purple, center: true, lines: 1).minimumScaleFactor(0.7).padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 42).background(k == value ? .white : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous)).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).accessibilityAddTraits(k == value ? .isSelected : [])
+                Button { buzz(); pick(k) } label: { SegWord(t: t, on: k == value) }.buttonStyle(.plain).accessibilityAddTraits(k == value ? .isSelected : [])
             }
-        }.padding(4).background(Tint, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).animation(.easeOut(duration: 0.2), value: value)
+        }
+        .background { if let i = at { SegSeat(i: i, n: list.count) } }
+        .padding(4).background(Tint, in: RoundedRectangle(cornerRadius: 21, style: .continuous)).animation(.spring(response: 0.28, dampingFraction: 0.8), value: value)
+    }
+}
+private struct SegWord: View {
+    let t: String, on: Bool
+    var body: some View {
+        Text(t).font(.custom(on ? "IBMPlexSansArabic-Bold" : "IBMPlexSansArabic-SemiBold", size: 15, relativeTo: .subheadline)).foregroundStyle(Purple).lineLimit(1).minimumScaleFactor(0.7)
+            .padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 42).contentShape(Rectangle())
+    }
+}
+/// An offset runs from the leading edge: SwiftUI mirrors it with the page.
+private struct SegSeat: View {
+    let i: Int, n: Int
+    var body: some View {
+        GeometryReader { b in
+            let w: CGFloat = b.size.width / CGFloat(max(1, n))
+            RoundedRectangle(cornerRadius: 17, style: .continuous).fill(Seat).soft(17, a: 0.2, blur: 8, y: 3).padding(.horizontal, 1.5).frame(width: w).offset(x: w * CGFloat(i))
+        }
     }
 }
 struct Tiles<X: Hashable>: View {
     let list: [(X, String)], cols: Int, on: (X) -> Bool, pick: (X) -> Void
     init(_ list: [(X, String)], _ cols: Int, on: @escaping (X) -> Bool, pick: @escaping (X) -> Void) { self.list = list; self.cols = cols; self.on = on; self.pick = pick }
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: max(1, cols)), spacing: 8) {
-            ForEach(list, id: \.0) { k, t in
-                let sel = on(k)
-                Button { buzz(); pick(k) } label: { Txt(t, .label, sel ? .white : Purple, center: true).padding(8).frame(maxWidth: .infinity, minHeight: 52).background(sel ? Purple : Tint, in: RoundedRectangle(cornerRadius: 18, style: .continuous)) }
-                    .buttonStyle(Press()).accessibilityAddTraits(sel ? .isSelected : [])
-            }
-        }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: max(1, cols)), spacing: 8) { ForEach(list, id: \.0) { k, t in tile(k, t, on(k)) } }
+    }
+    private func tile(_ k: X, _ t: String, _ sel: Bool) -> some View {
+        Button { buzz(); pick(k) } label: {
+            Txt(t, .label, sel ? Color.white : Purple, center: true).padding(8).frame(maxWidth: .infinity, minHeight: 52).background(sel ? Solid : Tint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }.buttonStyle(Press()).animation(.easeOut(duration: 0.2), value: sel).accessibilityAddTraits(sel ? .isSelected : [])
     }
 }
 struct Switch: View {
     let title: String, sub: String, on: Bool, enabled: Bool, set: (Bool) -> Void
     init(_ title: String, _ sub: String = "", on: Bool, enabled: Bool = true, set: @escaping (Bool) -> Void) { self.title = title; self.sub = sub; self.on = on; self.enabled = enabled; self.set = set }
-    var body: some View { Toggle(isOn: Binding(get: { on }, set: { set($0) })) { VStack(alignment: .leading, spacing: 1) { Txt(title, .medium); if !sub.isEmpty { Txt(sub, .caption) } } }.tint(Green).disabled(!enabled).frame(minHeight: 54) }
+    var body: some View { Toggle(isOn: Binding(get: { on }, set: { set($0) })) { VStack(alignment: .leading, spacing: 1) { Txt(title, .medium); if !sub.isEmpty { Txt(sub, .caption) } } }.tint(Leafy).disabled(!enabled).frame(minHeight: 54) }
 }
 struct Check: View {
     let title: String, sub: String, on: Bool, set: (Bool) -> Void
     init(_ title: String, _ sub: String = "", on: Bool, set: @escaping (Bool) -> Void) { self.title = title; self.sub = sub; self.on = on; self.set = set }
+    private var words: some View { VStack(alignment: .leading, spacing: 1) { Txt(title, .medium); if !sub.isEmpty { Txt(sub, .caption) } }.frame(maxWidth: .infinity, alignment: .leading) }
     var body: some View {
-        Button { buzz(); set(!on) } label: {
-            HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(on ? Green : Tint).frame(width: 28, height: 28).overlay { if on { Icon("check", 18, .white, weight: 2.8) } }
-                VStack(alignment: .leading, spacing: 1) { Txt(title, .medium); if !sub.isEmpty { Txt(sub, .caption) } }.frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(minHeight: 50).contentShape(Rectangle())
-        }.buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
+        Button { buzz(); set(!on) } label: { HStack(spacing: 12) { Tick(on); words }.frame(minHeight: 52).contentShape(Rectangle()) }
+            .buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+/// A round place for a tick: the green springs out from its middle.
+struct Tick: View {
+    let on: Bool, size: CGFloat
+    init(_ on: Bool, _ size: CGFloat = 27) { self.on = on; self.size = size }
+    private var pen: StrokeStyle { StrokeStyle(lineWidth: size * 0.1, lineCap: .round, lineJoin: .round) }
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(TickEdge, lineWidth: 1.8)
+            Circle().fill(Leafy).scaleEffect(on ? 1 : 0.05).opacity(on ? 1 : 0)
+            TickLine().stroke(Color.white, style: pen).opacity(on ? 1 : 0)
+        }
+        .frame(width: size, height: size).environment(\.layoutDirection, .leftToRight).animation(.spring(response: 0.26, dampingFraction: 0.55), value: on).accessibilityHidden(true)
+    }
+}
+private struct TickLine: Shape {
+    func path(in b: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: b.width * 0.29, y: b.height * 0.52))
+        p.addLine(to: CGPoint(x: b.width * 0.44, y: b.height * 0.67))
+        p.addLine(to: CGPoint(x: b.width * 0.72, y: b.height * 0.36))
+        return p
     }
 }
 
 // ───── Asking for words, days and hours ─────
+/// `say`: a microphone at its end writes what is spoken. A field of several lines has it by itself.
 struct Field: View {
-    let label: String, max: Int, lines: Int, type: UIKeyboardType, ltr: Bool, secure: Bool
+    let label: String, max: Int, lines: Int, type: UIKeyboardType, ltr: Bool, secure: Bool, say: Bool
     @Binding var text: String
     @State private var show = false
     @FocusState private var focused: Bool
-    init(_ label: String, _ text: Binding<String>, max: Int = 200, lines: Int = 1, type: UIKeyboardType = .default, ltr: Bool = false, secure: Bool = false) { self.label = label; _text = text; self.max = max; self.lines = lines; self.type = type; self.ltr = ltr; self.secure = secure }
+    init(_ label: String, _ text: Binding<String>, max: Int = 200, lines: Int = 1, type: UIKeyboardType = .default, ltr: Bool = false, secure: Bool = false, say: Bool? = nil) { self.label = label; _text = text; self.max = max; self.lines = lines; self.type = type; self.ltr = ltr; self.secure = secure; self.say = say ?? (lines > 1) }
     @ViewBuilder private var input: some View { if secure && !show { SecureField("", text: $text) } else if lines > 1 { TextField("", text: $text, axis: .vertical).lineLimit(lines...(lines + 6)) } else { TextField("", text: $text) } }
+    private var writing: some View {
+        input.font(TS.large.font).foregroundStyle(Purple).keyboardType(type).textInputAutocapitalization(.never).autocorrectionDisabled(ltr || secure).focused($focused)
+            .environment(\.layoutDirection, ltr ? .leftToRight : .rightToLeft).accessibilityLabel(label)
+    }
+    @ViewBuilder private var end: some View {
+        if secure { Button { show.toggle() } label: { Icon(show ? "eye-off" : "eye", 21).frame(width: 34, height: 34) }.buttonStyle(.plain).accessibilityLabel("إظهار كلمة المرور") }
+        else if say && Ear.shared.able { Dictate($text) }
+    }
+    private var box: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return HStack(spacing: 8) { writing; end }.padding(.horizontal, 16).padding(.vertical, 11).frame(minHeight: 56)
+            .background(focused ? Paper : Tint, in: shape).overlay { shape.strokeBorder(focused ? Outline : Color.clear, lineWidth: 1.5) }
+            .contentShape(Rectangle()).onTapGesture { focused = true }.animation(.easeOut(duration: 0.18), value: focused)
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Txt(label, .small, Purple)
-            HStack { input.font(TS.large.font).foregroundStyle(Purple).keyboardType(type).textInputAutocapitalization(.never).autocorrectionDisabled(ltr || secure).focused($focused).environment(\.layoutDirection, ltr ? .leftToRight : .rightToLeft).accessibilityLabel(label)
-                if secure { Button { show.toggle() } label: { Icon(show ? "eye-off" : "eye", 21).frame(width: 34, height: 34) }.buttonStyle(.plain).accessibilityLabel("إظهار كلمة المرور") } }
-                .padding(.horizontal, 15).padding(.vertical, 12).frame(minHeight: 54).background(focused ? .white : Tint, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(focused ? hex(0xB8B0E3) : .clear, lineWidth: 1.5) }.contentShape(Rectangle()).onTapGesture { focused = true }
-        }.onChange(of: text) { _, v in if v.count > max { text = String(v.prefix(max)) } }
+        VStack(alignment: .leading, spacing: 6) { Txt(label, .small, Purple); box }.onChange(of: text) { _, v in if v.count > max { text = String(v.prefix(max)) } }
     }
 }
-private struct Boxed<C: View>: View { let label: String, content: C; init(_ label: String, @ViewBuilder content: () -> C) { self.label = label; self.content = content() }; var body: some View { VStack(alignment: .leading, spacing: 6) { Txt(label, .small, Purple, lines: 1); content.padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).background(Tint, in: RoundedRectangle(cornerRadius: 18, style: .continuous)) } } }
+/// What is asked, and beneath it what was chosen.
+private struct Boxed<C: View>: View {
+    let label: String, content: C
+    init(_ label: String, @ViewBuilder content: () -> C) { self.label = label; self.content = content() }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) { Txt(label, .caption, Purple, lines: 1); content }
+            .padding(.horizontal, 16).padding(.vertical, 9).frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+            .background(Tint, in: RoundedRectangle(cornerRadius: 20, style: .continuous)).contentShape(Rectangle())
+    }
+}
+/// The phone's own menu; a long list opens as a sheet that can be searched.
 struct Pick<X: Hashable>: View {
     let label: String, list: [(X, String)], value: X, pick: (X) -> Void
+    @State private var open = false
     init(_ label: String, _ list: [(X, String)], _ value: X, pick: @escaping (X) -> Void) { self.label = label; self.list = list; self.value = value; self.pick = pick }
-    var body: some View {
-        Boxed(label) {
-            Menu { Picker(label, selection: Binding(get: { value }, set: { pick($0) })) { ForEach(list, id: \.0) { k, t in Text(t).tag(k) } } } label: { HStack { Txt(list.first { $0.0 == value }?.1 ?? "اختر", .medium, Purple, lines: 1).frame(maxWidth: .infinity, alignment: .leading); Icon("down", 16) }.contentShape(Rectangle()) }
+    private var chosen: String { list.first { $0.0 == value }?.1 ?? "اختر" }
+    private var face: some View { Boxed(label) { HStack(spacing: 8) { Txt(chosen, .medium, Purple, lines: 1).frame(maxWidth: .infinity, alignment: .leading); Icon("down", 16) } } }
+    private var menu: some View {
+        Menu { Picker(label, selection: Binding(get: { value }, set: { pick($0) })) { ForEach(list, id: \.0) { k, t in Text(t).tag(k) } } } label: { face }
+    }
+    private var door: some View {
+        Button { buzz(); open = true } label: { face }.buttonStyle(Press())
+            .sheet(isPresented: $open) { PickSheet(label: label, list: list, value: value) { k in pick(k); open = false } }
+    }
+    var body: some View { if list.count > 40 { door } else { menu } }
+}
+private struct PickSheet<X: Hashable>: View {
+    let label: String, list: [(X, String)], value: X, pick: (X) -> Void
+    @State private var find = ""
+    init(label: String, list: [(X, String)], value: X, pick: @escaping (X) -> Void) { self.label = label; self.list = list; self.value = value; self.pick = pick }
+    private var shown: [(X, String)] {
+        let k: String = Quran.plain(ar(find.trimmingCharacters(in: .whitespaces)))
+        return k.isEmpty ? list : list.filter { (x: (X, String)) -> Bool in Quran.plain(x.1).contains(k) }
+    }
+    private var choices: some View {
+        ScrollViewReader { to in
+            ScrollView { LazyVStack(spacing: 2) { ForEach(shown, id: \.0) { k, t in row(k, t) } } }.scrollDismissesKeyboard(.immediately).onAppear { to.scrollTo(value, anchor: .center) }
         }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) { Txt(label, .headline); Field("ابحث", $find); choices }
+            .padding(.horizontal, 19).padding(.top, 26).foregroundStyle(Purple).background(Paper).environment(\.layoutDirection, .rightToLeft)
+            .presentationDetents([.large]).presentationDragIndicator(.visible).presentationCornerRadius(34).preferredColorScheme(Shade.shared.scheme)
+    }
+    private func row(_ k: X, _ t: String) -> some View {
+        let on: Bool = k == value
+        return Button { buzz(); pick(k) } label: {
+            HStack(spacing: 10) { Txt(t, .medium).frame(maxWidth: .infinity, alignment: .leading); if on { Icon("check", 18, Green, weight: 2.6) } }
+                .padding(.horizontal, 16).padding(.vertical, 13).background(on ? Tint : Color.clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 struct DateField: View {
@@ -290,31 +785,80 @@ struct SheetBox<C: View>: View {
     @Environment(\.dismiss) private var dismiss
     let title: String, sub: String, content: C
     init(_ title: String, _ sub: String = "", @ViewBuilder content: () -> C) { self.title = title; self.sub = sub; self.content = content() }
+    private var top: some View { HStack(alignment: .top) { VStack(alignment: .leading, spacing: 2) { Txt(title, .headline); if !sub.isEmpty { Txt(sub) } }.frame(maxWidth: .infinity, alignment: .leading); Round("close", "إغلاق", fill: Tint, size: 38) { dismiss() } } }
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top) { VStack(alignment: .leading, spacing: 2) { Txt(title, .headline); if !sub.isEmpty { Txt(sub) } }.frame(maxWidth: .infinity, alignment: .leading); Round("close", "إغلاق", fill: Tint, size: 38) { dismiss() } }
-                content
-            }.padding(18).padding(.top, 8).foregroundStyle(Purple)
-        }.scrollDismissesKeyboard(.interactively).background(.white).overlay(alignment: .bottom) { ToastView() }
-            .environment(\.layoutDirection, .rightToLeft).presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationCornerRadius(30)
+        ScrollView { VStack(alignment: .leading, spacing: 13) { top; content }.padding(.horizontal, 19).padding(.top, 26).padding(.bottom, 26).foregroundStyle(Purple).environment(\.gap, 13) }
+            .scrollDismissesKeyboard(.interactively).background(Paper).overlay(alignment: .bottom) { ToastView() }.environment(\.layoutDirection, .rightToLeft)
+            .presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationCornerRadius(34).preferredColorScheme(Shade.shared.scheme)
     }
 }
+/// While we wait: the shape of what is coming, with light passing over it. Or what went wrong, and a way to ask again.
+struct Wait: View {
+    let error: Error?, again: () -> Void
+    init(_ error: Error? = nil, again: @escaping () -> Void = {}) { self.error = error; self.again = again }
+    var body: some View { if let error { Card { Nothing("refresh", say(error)); Btn("أعد المحاولة", .soft, act: again) } } else { Skeleton() } }
+}
+private struct Skeleton: View {
+    @Environment(\.accessibilityReduceMotion) private var calm
+    private func part(_ d: Date) -> Double { calm ? 0 : d.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.3) / 1.3 }
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: calm)) { time in Bones(x: part(time.date)) }
+            .frame(maxWidth: .infinity).accessibilityElement().accessibilityLabel("لحظة…")
+    }
+}
+private struct Bones: View {
+    let x: Double
+    private var light: LinearGradient {
+        let m: CGFloat = CGFloat(1.6 - x * 2.6)
+        return LinearGradient(colors: [Tint, Glint, Tint], startPoint: UnitPoint(x: m - 0.3, y: 0), endPoint: UnitPoint(x: m + 0.3, y: 0.12))
+    }
+    private func bar(_ part: CGFloat, _ h: CGFloat) -> some View { GeometryReader { b in Capsule().fill(light).frame(width: b.size.width * part) }.frame(height: h) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            RoundedRectangle(cornerRadius: 28, style: .continuous).fill(light).frame(height: 118)
+            HStack(spacing: 12) { Circle().fill(light).frame(width: 46, height: 46); VStack(alignment: .leading, spacing: 9) { bar(0.72, 15); bar(0.44, 12) } }
+        }
+    }
+}
+/// The kept copy at once, then the fresh one. It is one thing on the page, so it asks once however much it shows.
 struct Load<C: View>: View {
     let url: String, every: Double, content: (J) -> C
     @State private var turn = 0
     @Environment(\.scenePhase) private var phase
+    @Environment(\.gap) private var gap
     init(_ url: String, every: Double = 0, @ViewBuilder content: @escaping (J) -> C) { self.url = url; self.every = every; self.content = content }
+    /// A screen that is not a page has no margins of its own to wait in.
+    private var margin: CGFloat { gap == 0 ? 16 : 0 }
+    @ViewBuilder private var inside: some View {
+        if let d = Store.shared.kept(url) { content(d) }
+        else if let e = Store.shared.errors[url] { Wait(e) { turn += 1 }.padding(.horizontal, margin) }
+        else { Wait().padding(.horizontal, margin) }
+    }
     var body: some View {
-        Group { if let d = Store.shared.kept(url) { content(d) } else if let e = Store.shared.errors[url] { Card { Nothing("refresh", say(e)); Btn("أعد المحاولة", .soft) { turn += 1 } } } else { ProgressView().tint(Purple).controlSize(.large).frame(maxWidth: .infinity, minHeight: 170) } }
-            .task(id: "\(url)\(turn)") { await Store.shared.load(url); while every > 0 && !Task.isCancelled { try? await Task.sleep(for: .seconds(every)); if Task.isCancelled { return }; if UIApplication.shared.applicationState == .active { await Store.shared.load(url) } } }
+        VStack(alignment: .leading, spacing: gap == 0 ? 14 : gap) { inside }.task(id: "\(url)\(turn)") { await keep() }
             .onChange(of: phase) { old, new in if new == .active && old != .active { turn += 1 } }
     }
+    @MainActor private func keep() async {
+        await Store.shared.load(url)
+        while every > 0 && !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(every))
+            if Task.isCancelled { return }
+            if UIApplication.shared.applicationState == .active { await Store.shared.load(url) }
+        }
+    }
 }
+/// A page of cards; pulled down, it asks again. It is clear: the air behind it belongs to the whole screen.
 struct Page<C: View>: View {
+    @Environment(\.foot) private var foot
     let urls: [String], content: C
     init(_ urls: String..., @ViewBuilder content: () -> C) { self.urls = urls; self.content = content() }
-    var body: some View { ScrollView { VStack(alignment: .leading, spacing: 14) { content }.padding(14).padding(.bottom, 20).frame(maxWidth: 720).frame(maxWidth: .infinity) }.scrollDismissesKeyboard(.interactively).background(Ground).foregroundStyle(Purple).refreshable { for u in urls { await Store.shared.load(u) } } }
+    private var column: some View {
+        VStack(alignment: .leading, spacing: 15) { content }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, foot)
+            .frame(maxWidth: 720).frame(maxWidth: .infinity).environment(\.gap, 15)
+    }
+    var body: some View {
+        ScrollView { column }.scrollDismissesKeyboard(.interactively).foregroundStyle(Purple).refreshable { for u in urls { await Store.shared.load(u) } }
+    }
 }
 struct Asking: Identifiable { let id = UUID(); let title, text, yes: String; let act: () -> Void; init(_ title: String, _ text: String, _ yes: String, _ act: @escaping () -> Void) { self.title = title; self.text = text; self.yes = yes; self.act = act } }
 extension View {
@@ -323,7 +867,16 @@ extension View {
 struct ToastView: View {
     var body: some View {
         let s = Store.shared
-        ZStack { if !s.toast.isEmpty { HStack(spacing: 11) { Icon(s.warn ? "bell-off" : "check", 19, .white, weight: 2.4); Txt(s.toast, .medium, .white) }.padding(.horizontal, 16).padding(.vertical, 13).background(Purple, in: RoundedRectangle(cornerRadius: 20, style: .continuous)).shadow(color: Purple.opacity(0.35), radius: 14, y: 8).padding(14).transition(.move(edge: .bottom).combined(with: .opacity)).onTapGesture { s.toast = "" } } }.animation(.spring(duration: 0.35), value: s.toast)
+        ZStack { if !s.toast.isEmpty { Toasted(t: s.toast, warn: s.warn).transition(.move(edge: .bottom).combined(with: .opacity)).onTapGesture { s.toast = "" } } }
+            .animation(.spring(response: 0.31, dampingFraction: 0.7), value: s.toast)
+    }
+}
+private struct Toasted: View {
+    let t: String, warn: Bool
+    private var mark: some View { Icon(warn ? "bell-off" : "check", 17, .white, weight: 2.4).frame(width: 30, height: 30).background(warn ? Color.white.opacity(0.18) : Leafy, in: Circle()) }
+    var body: some View {
+        HStack(spacing: 11) { mark; Txt(t, .medium, .white) }.padding(.horizontal, 15).padding(.vertical, 13)
+            .background(Solid, in: RoundedRectangle(cornerRadius: 24, style: .continuous)).soft(24, hex(0x241A5C), a: 0.4, blur: 18, y: 9).padding(14)
     }
 }
 
