@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">المقرأة</string>
+    <string name="widget_meet">لقاؤك القادم ومعه الوِرد</string>
+    <string name="widget_day">يومك مع القرآن</string>
+    <string name="tile">اللقاء</string>
     <color name="purple">#4a3e97</color>
     <color name="ground">#f6f5fb</color>
     <style name="Theme.Maqraa" parent="android:Theme.Material.Light.NoActionBar">

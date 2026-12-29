@@ -3,6 +3,7 @@ package org.alerteqaa.maqraa
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color as AColor
 import android.net.ConnectivityManager
 import android.net.Network
@@ -17,12 +18,22 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -33,91 +44,114 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** The same addresses as the site, so a notice opens the very screen it speaks of. */
+/** The same addresses as the site, so a notice opens the very screen it speaks of. The apps' own are /app/deck, session, recite, khatma and path. */
 object Nav {
-    val stack = mutableStateListOf("/app"); val here get() = stack.last(); var page by mutableIntStateOf(0); var link by mutableStateOf(""); var straight = ""
+    val stack = mutableStateListOf("/app"); val here get() = stack.last(); var page by mutableIntStateOf(0); var link by mutableStateOf(""); var straight = ""; var span: Span? = null; var step = ""; var text by mutableStateOf(""); var deeper = true; var asked by mutableStateOf(false)
     val TABS = mapOf("student" to listOf(Tab("/app", "day", "اليوم"), Tab("/app/times", "calendar", "مواعيدي"), Tab("/app/mushaf", "mushaf", "المصحف"), Tab("/app/turns", "voice", "تلاواتي")),
         "supervisor" to listOf(Tab("/app", "day", "يومي"), Tab("/app/calendar", "calendar", "التقويم"), Tab("/app/students", "people", "طلابي"), Tab("/app/plan", "spark", "الأوراد")),
         "admin" to listOf(Tab("/app", "grid", "نظرة"), Tab("/app/requests", "inbox", "الطلبات"), Tab("/app/calendar", "calendar", "المواعيد"), Tab("/app/people", "people", "الناس")))
     fun reset() { stack.clear(); stack += "/app" }
-    fun go(raw: String) { val h = raw.substringBefore('?').ifEmpty { "/app" }; if (h == here) return; if (TABS[App.me?.role].orEmpty().any { it.href == h }) { stack.clear(); if (h != "/app") stack += "/app"; stack += h } else stack += h }
-    fun back() { if (stack.size > 1) stack.removeAt(stack.size - 1) }
+    /** «/app/live» alone means the nearest meeting. */
+    private fun whole(h: String) = if (h != "/app/live") h else Outside.card.let { if (it["id"].yes && it["at"].n - System.currentTimeMillis() < HOUR) "/app/live/${it["id"].s}" else "/app" }
+    fun go(raw: String) { val h = whole(raw.substringBefore('?').ifEmpty { "/app" }); if (h == here) return; deeper = true; if (TABS[App.me?.role].orEmpty().any { it.href == h }) { deeper = false; stack.clear(); if (h != "/app") stack += "/app"; stack += h } else stack += h }
+    fun back() { deeper = false; if (stack.size > 1) stack.removeAt(stack.size - 1) }
     /** From a notice, or a link of the site opened on the phone. */
-    fun open(u: Uri) { val p = if (u.scheme == "maqraa") u.path ?: "/app" else u.path ?: "/app"; val f = u.fragment ?: ""; if (p == "/app/activate" || p == "/app/follow" || p == "/app/verify" || p == "/app/join") { link = "$p#$f" } else if (p.startsWith("/app")) { link = ""; go(p) } }
+    fun open(u: Uri) { val p = u.path ?: "/app"; val f = u.fragment ?: ""; if (p == "/app/activate" || p == "/app/follow" || p == "/app/verify" || p == "/app/join") { link = "$p#$f" } else if (p.startsWith("/app")) { link = ""; go(p) } }
 }
 class Tab(val href: String, val icon: String, val label: String)
+/** How much of the foot of a page the floating bar covers. */
+val LocalFoot = compositionLocalOf<Dp> { 28.dp }
 
 class MainActivity : ComponentActivity() {
+    private fun bars() { val b = if (Shade.night) SystemBarStyle.dark(AColor.TRANSPARENT) else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT); enableEdgeToEdge(b, b) }
+    private fun look(c: Configuration) { Shade.phone = c.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES }
     override fun onCreate(b: Bundle?) {
-        installSplashScreen().setKeepOnScreenCondition { !App.ready }; super.onCreate(b)
-        enableEdgeToEdge(SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT), SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT))
-        if (b == null) intent?.data?.let(Nav::open)
-        if (!App.ready) App.scope.launch { App.boot() }
-        setContent { MaqraaTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Surface(Modifier.fillMaxSize(), color = Ground, contentColor = Purple) { Root() } } } }
+        installSplashScreen().setKeepOnScreenCondition { !App.ready }; super.onCreate(b); look(resources.configuration); bars()
+        if (!App.ready) App.scope.launch { App.boot() }; if (b == null) intent?.data?.let { u -> App.scope.launch { snapshotFlow { App.ready }.first { it }; Nav.open(u) } }
+        setContent { val night = Shade.night; LaunchedEffect(night) { bars() }; MaqraaTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Surface(Modifier.fillMaxSize(), color = Ground, contentColor = Purple) { Root() } } } }
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); i.data?.let(Nav::open) }
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); look(c) }
 }
 
 @Composable
 fun Root() {
     LaunchedEffect(Unit) { while (true) { delay(15_000); App.tick = System.currentTimeMillis() } }
-    val c = LocalContext.current
+    val c = LocalContext.current; var welcomed by remember { mutableStateOf(Api.plain.getBoolean("welcomed", false)) }
     DisposableEffect(Unit) { val m = c.getSystemService(ConnectivityManager::class.java); val cb = object : ConnectivityManager.NetworkCallback() { override fun onAvailable(n: Network) { App.scope.launch { if (App.offline && App.me != null) App.refresh(App.home) } } }; runCatching { m.registerDefaultNetworkCallback(cb) }; onDispose { runCatching { m.unregisterNetworkCallback(cb) } } }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().air()) {
         val link = Nav.link
         when {
-            !App.ready -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+            !App.ready -> Box(Modifier.fillMaxSize(), Alignment.Center) { Wave({ .5f }, Modifier.size(120.dp, 56.dp), n = 13) }
             link.isNotEmpty() -> { BackHandler { Nav.link = "" }; val (p, f) = link.split('#', limit = 2); when (p) { "/app/activate" -> ActivateScreen(f); "/app/follow" -> FollowScreen(f); "/app/verify" -> VerifyScreen(f); else -> JoinScreen() } }
-            App.me == null -> LoginScreen()
+            App.me == null -> if (!welcomed && Api.fake == null) Welcome { welcomed = true; Api.plain.edit().putBoolean("welcomed", true).apply() } else LoginScreen()
             Nav.here.startsWith("/app/live/") -> key(Nav.here) { RoomScreen(Nav.here.removePrefix("/app/live/")) }
             else -> Shell()
         }
-        Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 74.dp)) { Toast() }
+        Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 90.dp)) { Toast() }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class) @Composable
+@Composable
 private fun Shell() {
     val me = App.me ?: return; val c = LocalContext.current; val home = query(App.home, if (me.admin) 45_000 else 40_000); val notices = query("/notices", 120_000); val d = home.data; val now = App.tick
-    LaunchedEffect(d) { if (d != null && !me.admin) Remind.plan(c, d, me.role) }
+    LaunchedEffect(d) { if (d != null) { if (!me.admin) Remind.plan(c, d, me.role); Outside.keep(d, me) } }
     LaunchedEffect(me.code) { Notify.schedule(c); Push.on() }
     LaunchedEffect(notices.data) { notices.data?.get("notices")?.list?.firstOrNull()?.let { Api.plain.edit().putLong("noticed", it["at"].n).apply() } }
-    val here = Nav.here; BackHandler(Nav.stack.size > 1) { Nav.back() }; LaunchedEffect(here) { if (Recite.key.startsWith("page").not() && Recite.key.isNotEmpty()) Recite.stop() }
-    var finding by remember { mutableStateOf(false) }; val tabs = Nav.TABS[me.role]!!; val root = tabs.any { it.href == here }
-    val near = if (me.admin) null else d?.get("halaqat")?.list?.filter { h -> h["liveAt"].yes || (h["next"].yes && !(if (me.student) h["excused"].list.any { it.n == h["next"].n } else d["excuses"].list.any { it["halaqa"].s == h["id"].s && it["at"].n == h["next"].n })) }?.minByOrNull { if (it["liveAt"].yes) 0 else it["next"].n }
-    Scaffold(containerColor = Ground, contentColor = Purple,
-        topBar = { TopAppBar({ Txt(titleOf(here, me), T.titleLarge) }, navigationIcon = { if (!root) IconButton({ Nav.back() }) { Icon("back", 23.dp, about = "رجوع") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Ground, titleContentColor = Purple, navigationIconContentColor = Purple), actions = {
-            if (root) IconButton({ finding = true }) { Icon("search", 22.dp, Purple, about = "ابحث") }
-            val n = notices.data?.get("unread")?.i ?: 0; if (here != "/app/notices") IconButton({ Nav.go("/app/notices") }) { BadgedBox({ if (n > 0) Badge(containerColor = Green, contentColor = Color.White) { Txt(if (n > 9) "٩+" else ar(n), T.labelSmall) } }) { Icon("bell", 23.dp, Purple, about = "الإشعارات") } }
-            if (root) Box(Modifier.padding(horizontal = 9.dp).clip(CircleShape).clickable { Nav.go("/app/me") }) { Ava(me.name, me.f, 38.dp) } }) },
-        bottomBar = { NavigationBar(containerColor = Color.White, tonalElevation = 0.dp, modifier = Modifier.shadow(18.dp, spotColor = Purple)) {
-            tabs.forEachIndexed { i, t -> if (i == 2 && near != null) NavigationBarItem(false, { Nav.go("/app/live/${near["id"].s}") }, { Box(Modifier.size(46.dp).clip(CircleShape).background(if (near["liveAt"].yes) GreenFill else PurpleFill), Alignment.Center) { Icon(if (near["liveAt"].yes) "live" else "mic", 23.dp, Color.White) } }, label = { Txt(if (near["liveAt"].yes) g("ادخل", "ادخلي") else "اللقاء", T.labelSmall) }, colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent))
-                val on = here == t.href; val badge = if (t.href == "/app/requests") d?.get("counts")?.get("requests")?.i ?: 0 else if (me.sheikh && t.href == "/app") d?.get("halaqat")?.list?.count { it["swap"].yes && !it["swap"].no } ?: 0 else 0
-                NavigationBarItem(on, { Nav.go(t.href) }, { BadgedBox({ if (badge > 0) Badge(containerColor = Green, contentColor = Color.White) { Txt(ar(badge), T.labelSmall) } }) { Icon(t.icon, 23.dp, weight = if (on) 2.2f else 1.8f) } }, label = { Txt(if (t.href == "/app/students") g("طلابي", "طالباتي") else t.label, T.labelSmall, lines = 1) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Purple, selectedTextColor = Purple, indicatorColor = Tint2, unselectedIconColor = Purple, unselectedTextColor = Purple)) } } }
-    ) { pad -> Column(Modifier.fillMaxSize().padding(pad)) {
-        if (App.offline) Row(Modifier.fillMaxWidth().background(Tint2).padding(14.dp, 7.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Icon("bell-off", 17.dp); Txt("بلا اتصال. ترى آخر ما حُفظ على جهازك.", T.bodySmall) }
-        AnimatedContent(here, transitionSpec = { (fadeIn() + slideInVertically { it / 22 }) togetherWith fadeOut() }, label = "") { Box(Modifier.fillMaxSize()) { Screen(it, me, home, notices) } }
-    } }
-    if (finding) FindSheet(d) { finding = false }
+    val here = Nav.here; BackHandler(Nav.stack.size > 1) { Nav.back() }; val tabs = Nav.TABS[me.role]!!; val root = tabs.any { it.href == here }; val alone = here in setOf("/app/session", "/app/recite", "/app/deck")
+    val near = if (me.admin) null else d?.get("halaqat")?.list?.filter { h -> h["liveAt"].yes || (h["next"].yes && h["next"].n - now < 45 * MIN && !(if (me.student) h["excused"].list.any { it.n == h["next"].n } else d["excuses"].list.any { it["halaqa"].s == h["id"].s && it["at"].n == h["next"].n })) }?.minByOrNull { if (it["liveAt"].yes) 0 else it["next"].n }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Head_(here, root, me, notices.data?.get("unread")?.i ?: 0) { Nav.asked = true }
+            AnimatedVisibility(App.offline) { Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp).clip(CircleShape).background(Tint2).padding(14.dp, 7.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Icon("bell-off", 17.dp); Txt("بلا اتصال. ترى آخر ما حُفظ على جهازك.", T.bodySmall) } }
+            CompositionLocalProvider(LocalFoot provides if (alone) 28.dp else if (Recite.key.isNotEmpty()) 190.dp else 124.dp) {
+                AnimatedContent(here, Modifier.weight(1f), { val k = if (Nav.deeper) -1 else 1; (fadeIn(tween(240)) + slideInHorizontally(tween(330, easing = CubicBezierEasing(.2f, .8f, .2f, 1f))) { k * it / 7 }) togetherWith (fadeOut(tween(130)) + slideOutHorizontally(tween(260)) { -k * it / 12 }) }, label = "") { h -> CompositionLocalProvider(LocalOpening provides remember { Opening() }) { Box(Modifier.fillMaxSize()) { Screen(h, me, home, notices) } } }
+            }
+        }
+        if (!alone) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(116.dp).background(Brush.verticalGradient(listOf(Ground.copy(alpha = 0f), Ground.copy(alpha = .94f)))))
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()) { if (here != "/app/recite") MiniPlayer(); if (!alone) Dock(tabs, here, near, { t -> if (t.href == "/app/requests") d?.get("counts")?.get("requests")?.i ?: 0 else if (me.sheikh && t.href == "/app") d?.get("halaqat")?.list?.count { it["swap"].orNull != null } ?: 0 else 0 }) { Nav.asked = true } }
+    }
+    if (Nav.asked) HelperSheet(d) { Nav.asked = false }
 }
-private fun titleOf(h: String, me: Me) = when { h == "/app" -> "المقرأة"; h == "/app/times" -> "مواعيدي"; h.endsWith("/mushaf") -> "المصحف"; h == "/app/turns" -> "تلاواتي"; h == "/app/train" -> "تدريب اليوم"; h == "/app/review" -> "مراجعة اليوم"; h == "/app/practice" -> "مدرّب الحفظ"; h == "/app/words" -> "كلماتي"; h == "/app/quiz" -> "اختبر نفسك"; h == "/app/notebook" -> "دفتري"; h.endsWith("/month") -> "تقرير الشهر"; h == "/app/calendar" -> if (me.admin) "المواعيد" else "التقويم"; h == "/app/students" -> g("طلابي", "طالباتي"); h == "/app/plan" -> "الأوراد"; h == "/app/hours" -> "أوقاتي وإجازاتي"; h == "/app/isnad" -> "الختمات والإجازات"; h == "/app/questions" -> g("أسئلة طلابك", "أسئلة طالباتك"); h == "/app/log" -> "سجلّ اللقاءات"; h == "/app/lessons" -> "الفوائد"; h == "/app/announce" -> "الرسائل"; h == "/app/requests" -> "الطلبات"; h == "/app/people" -> "الناس"; h == "/app/report" -> "تقرير المقرأة"; h == "/app/automation" -> "العمل التلقائي"; h == "/app/notices" -> "الإشعارات"; h == "/app/me" -> "حسابي"; h.startsWith("/app/cert/") -> "شهادة إتمام"; h.startsWith("/app/ijazah/") -> "الإجازة"; else -> "" }
+/** The top of a page: at home a greeting, elsewhere its name. */
+@Composable private fun Head_(here: String, root: Boolean, me: Me, unread: Int, find: () -> Unit) = Row(Modifier.fillMaxWidth().padding(16.dp, 7.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    if (root) Box(Modifier.clip(CircleShape).clickable { Nav.go("/app/me") }.border(2.dp, Paper, CircleShape)) { Ava(me.name, me.f, 48.dp) } else Round("back", "رجوع") { Nav.back() }
+    Column(Modifier.weight(1f)) { if (here == "/app") { Txt(if (me.admin) "${DAYS[weekDay(App.tick)]} ${dayMonth(App.tick)}، ${hijri(App.tick)}" else "السلام عليكم، ${DAYS[weekDay(App.tick)]} ${hijri(App.tick)}", T.bodySmall, lines = 1); if (me.admin) Row { Txt("المقرأة ", T.headlineSmall); Penned("اليوم", T.headlineSmall) } else if (me.name.startsWith("ال")) Txt(me.name, T.headlineSmall, lines = 1) else Row { Txt("يا ", T.headlineSmall); Penned(callName(me.name), T.headlineSmall) } } else Txt(titleOf(here), T.headlineSmall, lines = 1) }
+    if (root) { Round("search", "ابحث أو اطلب", act = find); Box { Round("bell", "الإشعارات") { Nav.go("/app/notices") }; if (unread > 0) Box(Modifier.align(Alignment.TopStart).heightIn(min = 19.dp).widthIn(min = 19.dp).clip(CircleShape).background(Paper).padding(1.5.dp).clip(CircleShape).background(Leafy).padding(horizontal = 4.dp), Alignment.Center) { Txt(if (unread > 9) "٩+" else ar(unread), T.labelSmall, Color.White, lines = 1) } } }
+}
+/** Four doors and, between them, the one thing most needed now: the meeting when it is near, otherwise «اطلب». */
+@Composable private fun Dock(tabs: List<Tab>, here: String, near: J?, badge: (Tab) -> Int, ask: () -> Unit) = Box(Modifier.fillMaxWidth().padding(16.dp, 8.dp, 16.dp, 12.dp)) { val tap = rememberTap(); val live = near?.get("liveAt")?.yes == true
+    Row(Modifier.padding(top = 12.dp).fillMaxWidth().height(70.dp).soft(35.dp, Color(0xFF2B2160), .26f, 22.dp, 11.dp).clip(CircleShape).background(Paper).border(1.dp, Hair, CircleShape).padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        tabs.forEachIndexed { i, t -> if (i == 2) Spacer(Modifier.width(74.dp)); val on = here == t.href; val a by animateFloatAsState(if (on) 1f else 0f, spring(.7f, 420f), label = ""); val n = badge(t)
+            Column(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).clickable(role = Role.Tab) { tap(); Nav.go(t.href) }, Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Box(contentAlignment = Alignment.Center) { Box(Modifier.size(46.dp, 30.dp).scale(a).clip(CircleShape).background(Tint2)); Icon(t.icon, 23.dp, weight = 1.75f + a * .5f); if (n > 0) Box(Modifier.align(Alignment.TopStart).size(17.dp).clip(CircleShape).background(Leafy), Alignment.Center) { Txt(ar(n), T.labelSmall, Color.White) } }; Txt(if (t.href == "/app/students") g("طلابي", "طالباتي") else t.label, T.labelSmall, lines = 1) } }
+    }
+    val src = remember { MutableInteractionSource() }; val clock = rememberClock(near != null)
+    Column(Modifier.align(Alignment.TopCenter), Arrangement.spacedBy(1.dp), Alignment.CenterHorizontally) { Box(Modifier.drawBehind { if (near != null) { val v = clock.value * .55f % 1f; drawCircle((if (live) Leafy else Color(0xFF6A5CC2)).copy(alpha = (1 - v) * .32f), size.minDimension / 2 * (1 + v * .42f)) } }.press(src, .9f).size(62.dp).soft(31.dp, if (live) Leafy else Color(0xFF4A3E98), .5f, 15.dp, 7.dp).clip(CircleShape).background(if (live) GreenFill else PurpleFill).border(3.dp, Paper, CircleShape).clickable(src, ripple(), role = Role.Button) { tap(); if (near != null) Nav.go("/app/live/${near["id"].s}") else ask() }, Alignment.Center) { Icon(if (live) "live" else if (near != null) "mic" else "voice", 27.dp, Color.White, 2.1f, about = if (near != null) "اللقاء" else "قل ما تريد") }; Txt(if (live) g("ادخل", "ادخلي") else if (near != null) "اللقاء" else "اطلب", T.labelSmall, lines = 1) }
+}
+private fun titleOf(h: String): String { val me = App.me; return when { h == "/app/times" -> "مواعيدي"; h.endsWith("/mushaf") -> "المصحف"; h == "/app/turns" -> "تلاواتي"; h == "/app/train" -> "تدريب اليوم"; h == "/app/review" -> "مراجعة اليوم"; h == "/app/practice" -> "مدرّب الحفظ"; h == "/app/words" -> "كلماتي"; h == "/app/quiz" -> "اختبر نفسك"; h == "/app/notebook" -> "دفتري"; h == "/app/session" -> "جلسة اليوم"; h == "/app/recite" -> "المُسمِّع"; h == "/app/khatma" -> "ختمة التلاوة"; h == "/app/path" -> "مسيرتي"; h == "/app/deck" -> "ما ينتظر قرارك"; h.endsWith("/month") -> "تقرير الشهر"; h == "/app/calendar" -> if (me?.admin == true) "المواعيد" else "التقويم"; h == "/app/students" -> g("طلابي", "طالباتي"); h == "/app/plan" -> "الأوراد"; h == "/app/hours" -> "أوقاتي وإجازاتي"; h == "/app/isnad" -> "الختمات والإجازات"; h == "/app/questions" -> g("أسئلة طلابك", "أسئلة طالباتك"); h == "/app/log" -> "سجلّ اللقاءات"; h == "/app/lessons" -> "الفوائد"; h == "/app/announce" -> "الرسائل"; h == "/app/requests" -> "الطلبات"; h == "/app/people" -> "الناس"; h == "/app/report" -> "نبض المقرأة"; h == "/app/automation" -> "العمل التلقائي"; h == "/app/notices" -> "الإشعارات"; h == "/app/me" -> "حسابي"; h.startsWith("/app/cert/") -> "شهادة إتمام"; h.startsWith("/app/ijazah/") -> "الإجازة"; else -> "" } }
 
 @Composable
 fun Screen(h: String, me: Me, home: Query, notices: Query) {
     val id = h.split('/').getOrElse(3) { "" }
     when {
-        h == "/app/notices" -> NoticesScreen(notices); h == "/app/me" -> MeScreen(); h.startsWith("/app/cert/") -> CertScreen(id); h.startsWith("/app/ijazah/") -> IjazahScreen(id)
-        me.student -> when (h) { "/app/times" -> TimesScreen(home); "/app/mushaf" -> MushafScreen(); "/app/turns" -> TurnsScreen(home); "/app/train" -> TrainScreen(home); "/app/review" -> ReviewScreen(); "/app/practice" -> PracticeScreen(home); "/app/words" -> WordsScreen(); "/app/quiz" -> QuizScreen(); "/app/notebook" -> NotebookScreen(home); "/app/month" -> MonthScreen("/student/month"); else -> StudentToday(home) }
+        h == "/app/notices" -> NoticesScreen(notices); h == "/app/me" -> MeScreen(); h.startsWith("/app/cert/") -> CertScreen(id); h.startsWith("/app/ijazah/") -> IjazahScreen(id); h == "/app/khatma" && !me.admin -> KhatmaScreen()
+        me.student -> when (h) { "/app/times" -> TimesScreen(home); "/app/mushaf" -> MushafScreen(); "/app/turns" -> TurnsScreen(home); "/app/train" -> TrainScreen(home); "/app/review" -> ReviewScreen(); "/app/practice" -> PracticeScreen(home); "/app/words" -> WordsScreen(); "/app/quiz" -> QuizScreen(); "/app/notebook" -> NotebookScreen(home); "/app/month" -> MonthScreen("/student/month"); "/app/session" -> SessionScreen(home); "/app/recite" -> TasmeeScreen(home); "/app/path" -> PathScreen(home); else -> StudentToday(home) }
+        h == "/app/deck" -> DeckScreen(home)
         me.sheikh -> when { h == "/app/calendar" -> SheikhCalendar(home); h == "/app/students" -> StudentsScreen(home); h == "/app/plan" -> PlanScreen(); h == "/app/hours" -> HoursScreen(); h == "/app/isnad" -> IsnadScreen(); h == "/app/questions" -> QuestionsScreen(); h == "/app/log" -> LogScreen(); h == "/app/lessons" -> LessonsScreen(home); h == "/app/announce" -> AnnounceScreen(home); h == "/app/mushaf" -> MushafScreen(); h.endsWith("/mushaf") -> MushafScreen(id); h.endsWith("/month") -> MonthScreen("/supervisor/students/$id/month"); h.startsWith("/app/students/") -> StudentScreen(id); else -> SheikhToday(home) }
         else -> when { h == "/app/requests" -> RequestsScreen(); h == "/app/calendar" -> AdminCalendar(); h == "/app/people" -> PeopleScreen(); h == "/app/report" -> ReportScreen(); h == "/app/announce" -> AnnounceScreen(home); h == "/app/automation" -> AutomationScreen(); h.endsWith("/month") -> MonthScreen("/admin/people/$id/month"); h.startsWith("/app/people/") -> PersonScreen(id); else -> AdminToday(home) }
     }
@@ -127,11 +161,11 @@ fun Screen(h: String, me: Me, home: Query, notices: Query) {
 @OptIn(ExperimentalMaterial3Api::class) @Composable
 fun PageOf(vararg load: () -> Unit, content: LazyListScope.() -> Unit) {
     var turning by remember { mutableStateOf(false) }; LaunchedEffect(turning) { if (turning) { delay(900); turning = false } }
-    PullToRefreshBox(turning, { turning = true; load.forEach { it() } }, Modifier.fillMaxSize()) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp, 8.dp, 14.dp, 30.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content) }
+    PullToRefreshBox(turning, { turning = true; load.forEach { it() } }, Modifier.fillMaxSize()) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, LocalFoot.current), verticalArrangement = Arrangement.spacedBy(15.dp), content = content) }
 }
-fun LazyListScope.one(content: @Composable () -> Unit) = item { content() }
+fun LazyListScope.one(content: @Composable () -> Unit) = item { Enter(content) }
 /** Asks for what is needed at the moment it is needed, then goes on either way. */
-@Composable fun asking(vararg p: String, then: (Boolean) -> Unit): () -> Unit { val c = LocalContext.current; val l = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> then(r.values.all { it }) }; return { if (p.all { c.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }) then(true) else l.launch(arrayOf(*p)) } }
+@Composable fun asking(vararg p: String, then: (Boolean) -> Unit): () -> Unit { val c = LocalContext.current; val act by rememberUpdatedState(then); val l = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> act(r.values.all { it }) }; return { if (p.all { c.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }) act(true) else l.launch(arrayOf(*p)) } }
 /** «يصلك التذكير على هاتفك»: asked once, beside the first meeting, never as a wall. */
 @Composable fun BellAsk() { val c = LocalContext.current; var hide by remember { mutableStateOf(Notify.allowed(c) || Api.plain.getBoolean("nobell", false)) }; val ask = asking(*(if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray())) { ok -> hide = true; if (ok) { Push.on(); App.tell("يصلك التذكير على هاتفك.") } else Api.plain.edit().putBoolean("nobell", true).apply() }
     if (!hide) Card { Head(g("نذكّرك قبل لقائك", "نذكّركِ قبل لقائكِ"), "يصلك التذكير ولو كان التطبيق مغلقًا، وكلمة شيخك ووِردك الجديد", "bell", true); Two({ m -> Btn("ذكّرني", Look.Go, small = true, modifier = m, act = ask) }, { m -> Btn("ليس الآن", Look.Soft, small = true, modifier = m) { hide = true; Api.plain.edit().putBoolean("nobell", true).apply() } }) } }
