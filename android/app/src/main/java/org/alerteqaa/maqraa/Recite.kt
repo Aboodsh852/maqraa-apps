@@ -48,11 +48,11 @@ object Recite {
         val l = if (times > 1) List(times) { items(x).last() } else items(x); size = l.size; with { it.setMediaItems(l); it.repeatMode = if (loop && times == 1) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF; it.prepare(); it.play() } }
     fun toggle() = with { if (it.isPlaying) it.pause() else it.play() }
     fun stop() { key = ""; playing = false; label = ""; c?.run { stop(); clearMediaItems() } }
-    fun setVoice(i: Int) { voice = i; Api.plain.edit().putInt("voice", i).apply(); val k = key; val l = last; if (k.isNotEmpty() && l != null) { key = ""; play(l.first, k, l.second) } }
-    fun setLoop(on: Boolean) { loop = on; Api.plain.edit().putBoolean("loop", on).apply(); c?.repeatMode = if (on) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF }
+    fun chooseVoice(i: Int) { voice = i; Api.plain.edit().putInt("voice", i).apply(); val k = key; val l = last; if (k.isNotEmpty() && l != null) { key = ""; play(l.first, k, l.second) } }
+    fun loopOn(on: Boolean) { loop = on; Api.plain.edit().putBoolean("loop", on).apply(); c?.repeatMode = if (on) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF }
 }
 @Composable fun Listen(x: Span, key: String, label: String = "اسمعه") {
     var open by remember { mutableStateOf(false) }; val mine = Recite.key == key
     Row { Chip(if (mine) Recite.label.ifEmpty { "لحظة…" } else label, mine, if (mine && Recite.playing) "pause" else if (mine) "play" else "sound") { Recite.play(x, key) }; if (mine) Round("more", "القارئ والتكرار", fill = androidx.compose.ui.graphics.Color.Transparent) { open = true } }
-    if (open) Sheet("الصوت", close = { open = false }) { Tiles(Recite.VOICES.mapIndexed { i, v -> i to v.second }, 3, { it == Recite.voice }) { Recite.setVoice(it) }; Toggle("أعد المقطع كلّما انتهى", on = Recite.loop) { Recite.setLoop(it) }; Btn("أوقفه", Look.Soft, "stop") { Recite.stop(); open = false } }
+    if (open) Sheet("الصوت", close = { open = false }) { Tiles(Recite.VOICES.mapIndexed { i, v -> i to v.second }, 3, { it == Recite.voice }) { Recite.chooseVoice(it) }; Toggle("أعد المقطع كلّما انتهى", on = Recite.loop) { Recite.loopOn(it) }; Btn("أوقفه", Look.Soft, "stop") { Recite.stop(); open = false } }
 }

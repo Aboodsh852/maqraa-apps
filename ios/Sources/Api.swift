@@ -59,8 +59,21 @@ struct Me { let name, role, gender, code: String; let child: Bool; var f: Bool {
 /// Who I am, and what the screens share.
 @MainActor @Observable final class Store {
     static let shared = Store()
-    var me: Me?, ready = false, door: J?, offline = false, tick = nowMs(), toast = "", warn = false, data: [String: J] = [:], errors: [String: ApiError] = [:]
-    var tab = "", paths: [String: [String]] = [:], live: String?, link = "", page = 0, straight = ""
+    var me: Me?
+    var ready = false
+    var door: J?
+    var offline = false
+    var tick = nowMs()
+    var toast = ""
+    var warn = false
+    var data: [String: J] = [:]
+    var errors: [String: ApiError] = [:]
+    var tab = ""
+    var paths: [String: [String]] = [:]
+    var live: String?
+    var link = ""
+    var page = 0
+    var straight = ""
     @ObservationIgnored private var toastId = 0
     private static let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "kept")
     private func worth(_ u: String) -> Bool { u.range(of: "^/(student|supervisor|admin)/(home|progress|notebook|lessons|turns)$|^/notices$", options: .regularExpression) != nil }

@@ -14,8 +14,8 @@ jobs:
       - working-directory: ios
         run: |
           mkdir -p ../out; sudo xcode-select -s /Applications/Xcode_16.4.app; brew install xcodegen >/dev/null; xcodegen generate
-          xcodebuild build -project Maqraa.xcodeproj -scheme Maqraa -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > ../out/ios-full.txt 2>&1; code=$?
-          grep -E "error:|BUILD" ../out/ios-full.txt | sort -u | sed "s#$PWD/##" > ../out/ios.txt; tail -40 ../out/ios-full.txt; exit $code
+          xcodebuild build -project Maqraa.xcodeproj -scheme Maqraa -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > ../out/ios-full.txt 2>&1 && code=0 || code=$?
+          grep -E "error:|BUILD" ../out/ios-full.txt | sort -u | sed "s#$PWD/##" > ../out/ios.txt || true; tail -40 ../out/ios-full.txt; exit $code
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with: { name: ios, path: out }

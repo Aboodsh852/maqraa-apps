@@ -49,10 +49,28 @@ private func report(_ pc: RTCPeerConnection) async -> [Stat] { await withChecked
  «ادخل» is pressed, and nothing is heard, seen or recorded there.
  */
 @MainActor @Observable final class Live {
-    var status = "door", ready = false, problem = "", room: J?, cards: J?, about: J?, me = "", role: String, hasAudio = true
-    var mic = "off", muted = false, cam = "off", mayShow = false, speaker = true, willing = false
-    var pictures: [String: RTCVideoTrack] = [:], mine: RTCVideoTrack?
-    var hostLevel = 0.0, readerLevel = 0.0, myLevel = 0.0, poor = false, shaky: [String: Bool] = [:]
+    var status = "door"
+    var ready = false
+    var problem = ""
+    var room: J?
+    var cards: J?
+    var about: J?
+    var me = ""
+    var role: String
+    var hasAudio = true
+    var mic = "off"
+    var muted = false
+    var cam = "off"
+    var mayShow = false
+    var speaker = true
+    var willing = false
+    var pictures: [String: RTCVideoTrack] = [:]
+    var mine: RTCVideoTrack?
+    var hostLevel = 0.0
+    var readerLevel = 0.0
+    var myLevel = 0.0
+    var poor = false
+    var shaky: [String: Bool] = [:]
     @ObservationIgnored var onPlay: (Int, Int) -> Void = { _, _ in }
     @ObservationIgnored var onPoint: (Ref3) -> Void = { _ in }
     @ObservationIgnored var onCheer: (Int) -> Void = { _ in }

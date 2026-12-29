@@ -317,7 +317,10 @@ private struct SaveSheet: View {
 @MainActor @Observable final class Recite {
     static let shared = Recite()
     static let voices = [("Husary_128kbps", "الحصري"), ("Minshawy_Murattal_128kbps", "المنشاوي"), ("Alafasy_128kbps", "العفاسي")]
-    var key = "", label = "", playing = false, at = 0
+    var key = ""
+    var label = ""
+    var playing = false
+    var at = 0
     var loop: Bool { didSet { UserDefaults.standard.set(loop, forKey: "loop") } }
     private(set) var voice: Int
     @ObservationIgnored private var player: AVQueuePlayer?

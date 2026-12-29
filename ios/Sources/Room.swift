@@ -66,7 +66,20 @@ enum RoomSheet: String, Identifiable { case span, cheer, play, lesson, quiz, rat
 /// What the meeting's screen holds beside the line itself.
 @MainActor @Observable final class RoomDesk {
     let id: String, live: Live, me: Me
-    var entered = false, sheet: RoomSheet?, word: Word?, now = nowMs(), point: Ref3?, cheer = "", sign = "", result: J?, taps = [0, 0, 0], since = -1, firstBack = 0, signed = -1, waiting: J?, ahead: J?
+    var entered = false
+    var sheet: RoomSheet?
+    var word: Word?
+    var now = nowMs()
+    var point: Ref3?
+    var cheer = ""
+    var sign = ""
+    var result: J?
+    var taps = [0, 0, 0]
+    var since = -1
+    var firstBack = 0
+    var signed = -1
+    var waiting: J?
+    var ahead: J?
     var host: Bool { me.sheikh }
     var visit: Bool { me.admin }
     init(_ id: String) { self.id = id; let m = Store.shared.me ?? Me(name: "", role: "student", gender: "m", code: "", child: false); me = m; live = Live(id, m.sheikh ? "host" : m.admin ? "visitor" : "student") }
