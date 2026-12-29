@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Notify.task, using: nil) { t in
             Notify.schedule(); let work = Task { await Notify.look(); t.setTaskCompleted(success: !Task.isCancelled) }; t.expirationHandler = { work.cancel() }
         }
-        Push.start(self); return true
+        Look_.dress(); Push.start(self); return true
     }
     func application(_ app: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken t: Data) { if Push.able { Messaging.messaging().apnsToken = t } }
     func application(_ app: UIApplication, didReceiveRemoteNotification i: [AnyHashable: Any]) async -> UIBackgroundFetchResult { await Notify.look(); return .newData }
@@ -30,6 +30,23 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
         let href = r.notification.request.content.userInfo["u"] as? String ?? "/app/notices"
         await MainActor.run { let s = Store.shared; if s.ready && s.me != nil { s.link = ""; s.go(href) } else { Self.waiting = href } }
+    }
+}
+
+/// The phone's own bars in the logo's two colours and the app's own letters.
+@MainActor private enum Look_ {
+    static func dress() {
+        let ink = UIColor(Purple), green = UIColor(Green)
+        func face(_ size: CGFloat) -> UIFont { UIFont(name: "IBMPlexSansArabic-SemiBold", size: size) ?? .systemFont(ofSize: size, weight: .semibold) }
+        let n = UINavigationBarAppearance(); n.configureWithOpaqueBackground(); n.backgroundColor = UIColor(Ground); n.shadowColor = .clear; n.titleTextAttributes = [.foregroundColor: ink, .font: face(18)]
+        UINavigationBar.appearance().standardAppearance = n; UINavigationBar.appearance().scrollEdgeAppearance = n; UINavigationBar.appearance().compactAppearance = n
+        let t = UITabBarAppearance(); t.configureWithOpaqueBackground(); t.backgroundColor = .white; t.shadowColor = UIColor(Hair)
+        for i in [t.stackedLayoutAppearance, t.inlineLayoutAppearance, t.compactInlineLayoutAppearance] {
+            i.normal.iconColor = ink; i.normal.titleTextAttributes = [.foregroundColor: ink, .font: face(11)]
+            i.selected.iconColor = green; i.selected.titleTextAttributes = [.foregroundColor: green, .font: face(11)]
+            for s in [i.normal, i.selected] { s.badgeBackgroundColor = green; s.badgeTextAttributes = [.foregroundColor: UIColor.white, .font: face(11)] }
+        }
+        UITabBar.appearance().standardAppearance = t; UITabBar.appearance().scrollEdgeAppearance = t
     }
 }
 
@@ -67,22 +84,24 @@ private struct Shell: View {
         TabView(selection: Binding(get: { s.tab }, set: { t in if t == s.tab { s.paths[t] = [] }; s.tab = t; if !Recite.shared.key.hasPrefix("page") { Recite.shared.stop() } })) {
             ForEach(tabs) { t in stack(t).tabItem { Label { Text(t.href == "/app/students" ? g("طلابي", "طالباتي") : t.label) } icon: { Image(uiImage: TabIcon.of(t.icon)) } }.tag(t.href).badge(badge(t.href)) }
         }
+        .tint(Green)
         .task(id: "\(s.me?.code ?? "")\(phase == .active)") { while !Task.isCancelled && phase == .active { await s.load(s.home); if s.me == nil { return }; plan(); await s.load("/notices"); if let d = s.data["/notices"] { Notify.saw(d) }; try? await Task.sleep(for: .seconds(s.me?.admin == true ? 45 : 40)) } }
         .fullScreenCover(item: Binding<Live_?>(get: { s.live.map { Live_(id: $0) } }, set: { s.live = $0?.id })) { x in RoomScreen(id: x.id).id(x.id).environment(\.layoutDirection, .rightToLeft).foregroundStyle(Purple).overlay(alignment: .bottom) { ToastView().padding(.bottom, 90) } }
         .sheet(isPresented: $finding) { FindSheet() }
     }
     private func plan() { if role != "admin", let d = s.data[s.home] { Remind.plan(home: d, role: role) } }
-    private func badge(_ h: String) -> Int { let d = s.data[s.home]; if h == "/app/requests" { return d?["counts"]["requests"].i ?? 0 }; if role == "supervisor" && h == "/app" { return d?["halaqat"].list.filter { !$0["swap"].no }.count ?? 0 }; return 0 }
+    private func badge(_ h: String) -> Text? { let n = waiting(h); return n > 0 ? Text(ar(n)) : nil }
+    private func waiting(_ h: String) -> Int { let d = s.data[s.home]; if h == "/app/requests" { return d?["counts"]["requests"].i ?? 0 }; if role == "supervisor" && h == "/app" { return d?["halaqat"].list.filter { !$0["swap"].no }.count ?? 0 }; return 0 }
     private func stack(_ t: Tab) -> some View {
         NavigationStack(path: Binding(get: { s.paths[t.href] ?? [] }, set: { s.paths[t.href] = $0 })) {
             Screen(href: t.href).navigationTitle(titleOf(t.href)).toolbar { tools(root: true) }.modifier(Dress(near: near)).navigationDestination(for: String.self) { h in Screen(href: h).navigationTitle(titleOf(h)).toolbar { tools(root: false) }.modifier(Dress(near: near)) }
-        }
+        }.tint(Purple)
     }
     @ToolbarContentBuilder private func tools(root: Bool) -> some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
             if root { Button { finding = true } label: { Icon("search", 22) }.accessibilityLabel("ابحث") }
             let n = s.data["/notices"]?["unread"].i ?? 0
-            Button { if s.paths[s.tab]?.last != "/app/notices" { s.go("/app/notices") } } label: { Icon("bell", 23).overlay(alignment: .topTrailing) { if n > 0 { Txt(n > 9 ? "٩+" : ar(n), .tiny, .white).padding(.horizontal, 5).background(Green, in: Capsule()).offset(x: 7, y: -7) } } }.accessibilityLabel(n > 0 ? "الإشعارات، \(ar(n)) لم تُقرأ" : "الإشعارات")
+            Button { if s.paths[s.tab]?.last != "/app/notices" { s.go("/app/notices") } } label: { Icon("bell", 23).overlay(alignment: .topTrailing) { if n > 0 { Txt(n > 9 ? "٩+" : ar(n), .tiny, .white, lines: 1).fixedSize().padding(.horizontal, 5).background(Green, in: Capsule()).offset(x: 7, y: -7) } } }.accessibilityLabel(n > 0 ? "الإشعارات، \(ar(n)) لم تُقرأ" : "الإشعارات")
             if root, let me = s.me { Button { s.go("/app/me") } label: { Ava(me.name, me.f, 34) }.accessibilityLabel("حسابي") }
         }
     }
@@ -105,7 +124,7 @@ private struct Dress: ViewModifier {
         let live = h["liveAt"].yes, who = Store.shared.me?.student == true ? h["supervisor"].s : h["student"]["name"].s
         return Button { buzz(); Store.shared.go("/app/live/" + h["id"].s) } label: {
             HStack(spacing: 12) { Icon(live ? "live" : "mic", 23, .white); VStack(alignment: .leading, spacing: 0) { Txt(live ? g("ادخل اللقاء الآن", "ادخلي اللقاء الآن") : "اللقاء \(until(h["next"].i, Store.shared.tick))", .medium, .white, lines: 1); Txt("مع \(who)", .caption, .white, lines: 1) }.frame(maxWidth: .infinity, alignment: .leading); Icon("next", 18, .white) }
-                .padding(.horizontal, 18).padding(.vertical, 10).background(live ? GreenFill : PurpleFill, in: RoundedRectangle(cornerRadius: 22, style: .continuous)).shadow(color: (live ? Green : Purple).opacity(0.3), radius: 10, y: 6)
+                .padding(.horizontal, 18).padding(.vertical, 10).background { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(live ? GreenFill : PurpleFill).shadow(color: (live ? Green : Purple).opacity(0.3), radius: 10, y: 6) }
         }.buttonStyle(.plain).padding(.horizontal, 14).padding(.vertical, 8)
     }
 }

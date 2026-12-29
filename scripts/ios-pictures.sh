@@ -10,7 +10,7 @@ shot() { # role screen name
   xcrun simctl spawn "$phone" launchctl list | grep -q $id && echo "$3 alive" >> ../out/launch.txt || echo "$3 CRASHED" >> ../out/launch.txt
 }
 xcrun simctl launch "$phone" $id > ../out/launch.txt 2>&1; sleep 25; xcrun simctl io "$phone" screenshot $out/0-door.png > /dev/null 2>&1
-shot 333333 /app today 35; for s in times mushaf turns train practice me; do shot 333333 /app/$s $s; done
+shot 333333 /app first 40; for s in times mushaf turns train practice me; do shot 333333 /app/$s $s; done; shot 333333 /app today; shot 333333 /app/notices notices; shot 333333 /app/live/h_kygw35x5xy7gb6knx3 room-door 25
 shot 222222 /app today 25; for s in calendar students plan hours log; do shot 222222 /app/$s $s; done
 shot 111111 /app today 25; for s in requests calendar people report automation; do shot 111111 /app/$s $s; done
 cp ~/Library/Logs/DiagnosticReports/Maqraa*.ips ../out/ 2>/dev/null; cat ../out/launch.txt; ls $out | wc -l

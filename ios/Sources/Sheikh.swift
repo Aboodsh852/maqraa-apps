@@ -864,7 +864,7 @@ private struct LogRow: View {
         VStack(alignment: .leading, spacing: 7) {
             Line(n, "\(clock(m["at"].i))، \(ar(m["minutes"].i)) د، \(kind(m["kind"].s).label)", ava: n, f: iAmF, act: { Store.shared.go("/app/students/\(id)") }) { if !m["present"].yes { Pill(m["excuse"].no ? "غاب" : "اعتذر") } }
             ForEach(m["turns"].list.map { Item($0) }) { turn($0.j) }
-        }
+        }.padding(.bottom, 10)
     }
     @ViewBuilder private func turn(_ t: J) -> some View {
         HStack { Txt(t["span"].span.map(spanText) ?? "", .small); Spacer(); Rate(t["rating"].i) }

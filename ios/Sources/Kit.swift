@@ -69,8 +69,7 @@ struct Btn: View {
         Button { buzz(); act() } label: {
             HStack(spacing: 9) { if !icon.isEmpty { Icon(icon, small ? 18 : 21, ink) }; Txt(text, small ? .label : .medium, ink, center: true) }
                 .padding(.horizontal, small ? 14 : 20).padding(.vertical, 8).frame(maxWidth: wide ? .infinity : nil, minHeight: small ? 44 : 54)
-                .background(fill, in: shape).overlay { if look == .line { shape.stroke(Hair, lineWidth: 1.5) } }.contentShape(shape)
-                .shadow(color: filled ? (look == .go ? Green : Purple).opacity(0.28) : .clear, radius: 8, y: 6)
+                .background { shape.fill(fill).shadow(color: filled ? (look == .go ? Green : Purple).opacity(0.28) : .clear, radius: 8, y: 6) }.overlay { if look == .line { shape.stroke(Hair, lineWidth: 1.5) } }.contentShape(shape)
         }.buttonStyle(Press()).disabled(!on)
     }
 }
@@ -113,12 +112,12 @@ struct Ico: View {
 struct Card<C: View>: View {
     let pad: CGFloat, content: C
     init(pad: CGFloat = 18, @ViewBuilder content: () -> C) { self.pad = pad; self.content = content() }
-    var body: some View { VStack(alignment: .leading, spacing: 11) { content }.padding(pad).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Purple).background(.white, in: RoundedRectangle(cornerRadius: 26, style: .continuous)).shadow(color: Purple.opacity(0.09), radius: 10, y: 6) }
+    var body: some View { VStack(alignment: .leading, spacing: 11) { content }.padding(pad).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Purple).background { RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.white).shadow(color: Purple.opacity(0.09), radius: 10, y: 6) } }
 }
 struct Hero<C: View>: View {
     let content: C
     init(@ViewBuilder content: () -> C) { self.content = content() }
-    var body: some View { VStack(alignment: .leading, spacing: 13) { content }.padding(21).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Purple).background(HeroFill, in: RoundedRectangle(cornerRadius: 30, style: .continuous)).shadow(color: Purple.opacity(0.12), radius: 14, y: 9) }
+    var body: some View { VStack(alignment: .leading, spacing: 13) { content }.padding(21).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Purple).background { RoundedRectangle(cornerRadius: 30, style: .continuous).fill(HeroFill).shadow(color: Purple.opacity(0.12), radius: 14, y: 9) } }
 }
 /// The meeting's card, with circles of sound in its corner.
 struct Deep<C: View>: View {
@@ -127,7 +126,7 @@ struct Deep<C: View>: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
         VStack(alignment: .leading, spacing: 12) { content }.padding(21).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(.white)
-            .background { ZStack(alignment: .bottomTrailing) { Rectangle().fill(DeepFill); Rings() }.clipShape(shape) }.shadow(color: Purple.opacity(0.3), radius: 14, y: 10)
+            .background { ZStack(alignment: .bottomTrailing) { Rectangle().fill(DeepFill); Rings() }.clipShape(shape).compositingGroup().shadow(color: Purple.opacity(0.3), radius: 14, y: 10) }
     }
 }
 private struct Rings: View { var body: some View { Canvas { c, s in for i in 1...6 { let r = CGFloat(i) * 34; c.stroke(Path(ellipseIn: CGRect(x: s.width - r, y: s.height - r, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.11 - Double(i) * 0.013)), lineWidth: 1.3) } }.allowsHitTesting(false).accessibilityHidden(true) } }

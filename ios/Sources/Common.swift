@@ -4,9 +4,9 @@ import SwiftUI
 private func latinDigits(_ s: String) -> String { String(s.compactMap { c in c.wholeNumberValue.map { Character(String($0)) } }) }
 private func isToken(_ s: String) -> Bool { s.range(of: "^[A-Za-z0-9_-]{32}$", options: .regularExpression) != nil }
 struct Password: View {
-    let label: String; @Binding var text: String; @State private var show = false
+    let label: String; @Binding var text: String
     init(_ label: String, _ text: Binding<String>) { self.label = label; _text = text }
-    var body: some View { HStack(spacing: 8) { Field(label, $text, secure: !show); Round(show ? "eye-off" : "eye", "إظهار كلمة المرور", fill: Tint) { show.toggle() } } }
+    var body: some View { Field(label, $text, secure: true) }
 }
 struct LoginScreen: View {
     @State private var code = ""; @State private var word = ""; @State private var w = Work()

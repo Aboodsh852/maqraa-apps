@@ -237,10 +237,12 @@ struct MapGrid: View {
 struct MushafScreen: View {
     let student: String
     init(student: String = "") { self.student = student }
+    /// The portion he memorises, before the lesson he studies.
+    private func own(_ l: [J]) -> Span? { (l.filter { $0["kind"].s != "tafsir" } + l).compactMap { $0["portion"].span }.first }
     var body: some View {
         let s = Store.shared
-        if s.me?.student == true { Load(s.home) { h in MushafBook(url: "/student/mushaf", mine: true, keep: true, wird: h["halaqat"].list.compactMap { $0["portion"].span }.first) } }
-        else if !student.isEmpty { Load("/supervisor/students/\(student)") { d in MushafBook(url: "/supervisor/students/\(student)/mushaf", mine: false, keep: false, wird: d["places"].list.compactMap { $0["portion"].span }.first) } }
+        if s.me?.student == true { Load(s.home) { h in MushafBook(url: "/student/mushaf", mine: true, keep: true, wird: own(h["halaqat"].list)) } }
+        else if !student.isEmpty { Load("/supervisor/students/\(student)") { d in MushafBook(url: "/supervisor/students/\(student)/mushaf", mine: false, keep: false, wird: own(d["places"].list)) } }
         else { MushafBook(url: nil, mine: true, keep: true, wird: nil) }
     }
 }
