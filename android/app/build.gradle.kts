@@ -18,8 +18,8 @@ android {
         applicationId = "org.alerteqaa.maqraa"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.2.1"
         buildConfigField("String", "SITE", "\"https://maqraa.alerteqaa.org\"")
         buildConfigField("String", "FCM_APP", text(push.getProperty("app")))
         buildConfigField("String", "FCM_KEY", text(push.getProperty("key")))
