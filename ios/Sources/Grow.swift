@@ -5,10 +5,10 @@ import SwiftUI
 // ───── The mirror: what comes back in his recitation, and whether it grows less ─────
 struct Slip: Identifiable { let code: String, n: Int, now: Int, was: Int; var id: String { code } }
 /// `trend`: 1 the notes grow fewer, -1 they grow more, 0 as they were or too little to say.
-struct Mirror { let slips: [Slip], ratings: [Int], trend: Int, size: Int }
+struct Glass { let slips: [Slip], ratings: [Int], trend: Int, size: Int }
 private func marks(_ x: [J], _ c: String) -> Int { var n = 0; for t in x { n += t["marks"].list.filter { $0["kind"].s == c }.count }; return n }
 private func perTurn(_ x: [J]) -> Double { var n = 0; for t in x { n += t["marks"].list.count }; return Double(n) / Double(max(1, x.count)) }
-func mirrorOf(_ turns: [J]) -> Mirror {
+func mirrorOf(_ turns: [J]) -> Glass {
     let l: [J] = Array(turns.filter { $0["kind"].s != "tafsir" }.sorted { $0["at"].i > $1["at"].i }.prefix(12))
     let half: Int = (l.count + 1) / 2, a: [J] = Array(l.prefix(half)), b: [J] = Array(l.dropFirst(half))
     var codes: [String] = []
@@ -18,9 +18,9 @@ func mirrorOf(_ turns: [J]) -> Mirror {
     let fa: Double = perTurn(a), fb: Double = perTurn(b)
     var trend = 0
     if l.count >= 4 { if fa < fb * 0.8 { trend = 1 } else if fa > fb * 1.25 && fa - fb >= 0.5 { trend = -1 } }
-    return Mirror(slips: Array(all.prefix(4)), ratings: Array(rates.prefix(10).reversed()), trend: trend, size: l.count)
+    return Glass(slips: Array(all.prefix(4)), ratings: Array(rates.prefix(10).reversed()), trend: trend, size: l.count)
 }
-func mirrorSay(_ m: Mirror) -> String {
+func mirrorSay(_ m: Glass) -> String {
     if m.size == 0 { return "تظهر بعد أوّل تلاوة" }
     if m.slips.isEmpty { return "لا ملاحظات في آخر التلاوات، ما شاء الله" }
     if m.trend > 0 { return "الملاحظات تقلّ، والتلاوة تتحسّن" }
@@ -28,7 +28,7 @@ func mirrorSay(_ m: Mirror) -> String {
     return "هذه أكثر ما يتكرّر، فابدأ بها"
 }
 struct MirrorCard: View {
-    let m: Mirror, pick: ((String) -> Void)?
+    let m: Glass, pick: ((String) -> Void)?
     init(_ turns: [J], pick: ((String) -> Void)? = nil) { m = mirrorOf(turns); self.pick = pick }
     private var top: Int { m.slips.first?.n ?? 1 }
     var body: some View {
