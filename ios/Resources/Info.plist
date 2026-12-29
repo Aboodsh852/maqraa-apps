@@ -22,7 +22,7 @@
 	<key>NSCalendarsFullAccessUsageDescription</key><string>لتكتب مواعيد لقاءاتك في تقويمٍ خاصٍّ بالمقرأة على هاتفك، وتغيّرها حين تُنقل أو تُلغى. ولا تمسّ تقاويمك الأخرى.</string>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key><string>لتضيف مواعيد لقاءاتك إلى تقويم هاتفك.</string>
 	<key>NSCameraUsageDescription</key><string>ليراك شيخك أو طالبك في اللقاء إن فتحت كاميرتك بنفسك. وهي مغلقةٌ حتى تفتحها، ولا يُسجَّل شيء.</string>
-	<key>NSMicrophoneUsageDescription</key><string>ليسمع شيخك قراءتك في اللقاء، ويتابع هاتفك تسميعك حين تطلب ذلك. لا يُفتح إلا بفعلك، ولا يُسجَّل شيء.</string>
+	<key>NSMicrophoneUsageDescription</key><string>ليسمع شيخك قراءتك في اللقاء، ويتابع هاتفك تسميعك، وتسجّل تلاوتك لتسمعها حين تطلب ذلك. لا يُفتح إلا بفعلك، واللقاء لا يُسجَّل، وتسجيلك يبقى على هاتفك.</string>
 	<key>NSSpeechRecognitionUsageDescription</key><string>ليكتب هاتفك ما تقوله ويتابع تسميعك. لا تحفظ المقرأة صوتك.</string>
 	<key>NSSupportsLiveActivities</key><true/>
 	<key>UIAppFonts</key><array><string>IBMPlexSansArabic-Regular.ttf</string><string>IBMPlexSansArabic-Medium.ttf</string><string>IBMPlexSansArabic-SemiBold.ttf</string><string>IBMPlexSansArabic-Bold.ttf</string><string>KFGQPC-Hafs.ttf</string></array>

@@ -581,6 +581,8 @@ private struct SaveSheet: View {
         for i in x.from.index...min(x.to.index, x.from.index + 400) { let r = refAt(i); if r.a == 1 && r.s != 1 && r.s != 9 { out.append(("001001", "البسملة")) }; out.append((pad(r.s) + pad(r.a), "\(SURAHS[r.s - 1])، الآية \(ar(r.a))")) }
         return out
     }
+    /// The files of a passage, a basmala before the surah that has one.
+    func names(_ x: Span) -> [String] { verses(x).map { $0.file } }
     func play(_ x: Span, _ key: String, times: Int = 1) {
         if self.key == key { toggle(); return }
         if Ear.shared.on { Ear.shared.stop() } // one or the other: the phone does not listen to itself
@@ -592,7 +594,7 @@ private struct SaveSheet: View {
     private func begin(_ i: Int) {
         guard i >= 0, i < list.count else { return stop() }
         session(); player?.pause(); watch = []
-        items = list[i...].map { AVPlayerItem(url: URL(string: "https://everyayah.com/data/\(Self.voices[voice].0)/\($0.file).mp3")!) }
+        items = list[i...].map { AVPlayerItem(url: Shelf.at(Self.voices[voice].0, $0.file)) }
         let p = AVQueuePlayer(items: Array(items.prefix(3))); p.defaultRate = Float(speed); player = p; at = i; label = list[i].title
         watch.append(p.observe(\.timeControlStatus) { p, _ in let on = p.timeControlStatus != .paused; Task { @MainActor in if Recite.shared.player === p { Recite.shared.playing = on; Recite.shared.tellPhone() } } })
         watch.append(p.observe(\.currentItem?.status) { p, _ in let bad = p.currentItem?.status == .failed; Task { @MainActor in if bad && Recite.shared.player === p { Recite.shared.broke() } } })

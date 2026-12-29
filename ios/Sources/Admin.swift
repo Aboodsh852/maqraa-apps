@@ -22,7 +22,7 @@ private struct AdminDay: View {
     private var list: [Meet] { agenda(d["halaqat"].list, midnight(now), midnight(now) + DAY, now, d["met"].list, d["excuses"].list) }
     var body: some View {
         let l = list
-        Col { banner; facts(l); needsCard(needs(l)); line(l); pulse; BellAsk(); MoreLine() }
+        Col { banner; facts(l); needsCard(needs(l)); line(l); pulse; StartCard(d: d); LettersLine(title: "رسائل اليوم جاهزة", sub: "تذكير اللقاءات، ومن يغيب، ومن يُشكر"); MoreLine() }
     }
     /// What waits for his decision, the answers already chosen.
     private var banner: some View {

@@ -82,7 +82,7 @@ extension Store {
     func visit(_ raw: String) { link = ""; let h = whole(raw); if h != here { go(h) } }
     /// Signing out by one's own hand also forgets what this phone kept for him alone.
     func goodbye() async {
-        await signOut()
+        await signOut(); Takes.shared.forget()
         Khatmas.shared.save(nil); Daily.set("day", nil, "", "", ""); Dates.on = false; Dates.drop(); Outside.clear()
     }
 }
@@ -341,7 +341,7 @@ private struct SwipeBack: UIViewControllerRepresentable {
 }
 
 private let TITLES: [String: String] = ["/app": "المقرأة", "/app/times": "مواعيدي", "/app/mushaf": "المصحف", "/app/turns": "تلاواتي", "/app/train": "تدريب اليوم", "/app/review": "مراجعة اليوم", "/app/practice": "مدرّب الحفظ", "/app/words": "كلماتي", "/app/quiz": "اختبر نفسك", "/app/notebook": "دفتري", "/app/session": "جلسة اليوم", "/app/recite": "المُسمِّع", "/app/khatma": "ختمة التلاوة", "/app/path": "مسيرتي", "/app/deck": "ما ينتظر قرارك",
-    "/app/plan": "الأوراد", "/app/hours": "أوقاتي وإجازاتي", "/app/isnad": "الختمات والإجازات", "/app/log": "سجلّ اللقاءات", "/app/lessons": "الفوائد", "/app/announce": "الرسائل", "/app/requests": "الطلبات", "/app/people": "الناس", "/app/report": "نبض المقرأة", "/app/automation": "العمل التلقائي", "/app/notices": "الإشعارات", "/app/me": "حسابي", "/app/more": "كلّ الأدوات", "/app/alerts": "إعدادات الإشعارات"]
+    "/app/plan": "الأوراد", "/app/hours": "أوقاتي وإجازاتي", "/app/isnad": "الختمات والإجازات", "/app/log": "سجلّ اللقاءات", "/app/lessons": "الفوائد", "/app/announce": "الرسائل", "/app/requests": "الطلبات", "/app/people": "الناس", "/app/report": "نبض المقرأة", "/app/automation": "العمل التلقائي", "/app/notices": "الإشعارات", "/app/me": "حسابي", "/app/more": "كلّ الأدوات", "/app/mirror": "مرآة التلاوة", "/app/voice": "سجّل واسمع نفسك", "/app/letters": "رسائل جاهزة", "/app/alerts": "إعدادات الإشعارات"]
 @MainActor private func titleOf(_ h: String) -> String {
     if let t = TITLES[h] { return t }
     switch h { case "/app/calendar": return Store.shared.me?.admin == true ? "المواعيد" : "التقويم"; case "/app/students": return g("طلابي", "طالباتي"); case "/app/questions": return g("أسئلة طلابك", "أسئلة طالباتك"); default: break }
@@ -356,7 +356,7 @@ struct Screen: View {
     private var me: Me? { Store.shared.me }
     var body: some View {
         if href == "/app/notices" { NoticesScreen() } else if href == "/app/me" { MeScreen() } else if href == "/app/more" { MoreScreen() } else if href == "/app/alerts" { AlertsScreen() } else if href.hasPrefix("/app/cert/") { CertScreen(id: id) } else if href.hasPrefix("/app/ijazah/") { IjazahScreen(id: id) }
-        else if href == "/app/live" { Nearest() } else if href == "/app/khatma" && me?.admin == false { KhatmaScreen() } else if href == "/app/deck" && me?.student == false { DeckScreen() }
+        else if href == "/app/live" { Nearest() } else if href == "/app/khatma" && me?.admin == false { KhatmaScreen() } else if href == "/app/deck" && me?.student == false { DeckScreen() } else if href == "/app/letters" && me?.student == false { LettersScreen() }
         else { switch me?.role { case "student": student; case "supervisor": sheikh; case "admin": admin; default: EmptyView() } }
     }
     @ViewBuilder private var student: some View {
@@ -366,7 +366,7 @@ struct Screen: View {
         switch href { case "/app/practice": PracticeScreen(); case "/app/words": WordsScreen(); case "/app/quiz": QuizScreen(); case "/app/notebook": NotebookScreen(); case "/app/month": MonthScreen(path: "/student/month"); default: road }
     }
     @ViewBuilder private var road: some View {
-        switch href { case "/app/session": SessionScreen(); case "/app/recite": TasmeeScreen(); case "/app/path": PathScreen(); default: StudentToday() }
+        switch href { case "/app/session": SessionScreen(); case "/app/recite": TasmeeScreen(); case "/app/path": PathScreen(); case "/app/mirror": MirrorScreen(); case "/app/voice": VoiceScreen(); default: StudentToday() }
     }
     @ViewBuilder private var sheikh: some View {
         switch href { case "/app/calendar": SheikhCalendar(); case "/app/students": StudentsScreen(); case "/app/plan": PlanScreen(); case "/app/hours": HoursScreen(); case "/app/isnad": IsnadScreen(); case "/app/questions": QuestionsScreen(); default: more }

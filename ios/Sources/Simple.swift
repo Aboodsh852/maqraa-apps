@@ -17,23 +17,24 @@ struct Hall: Identifiable { let id: String; let doors: [Doorway] }
     if me.student {
         var learn: [Doorway] = []
         if Ear.shared.able { learn.append(Doorway("/app/recite", "mic", "المُسمِّع", "يستمع إلى قراءتك ويتابعك كلمةً كلمة")) }
+        learn.append(Doorway("/app/voice", "voice", "سجّل واسمع نفسك", "قارن تلاوتك بصوت القارئ"))
         learn.append(Doorway("/app/practice", "phones", "مدرّب الحفظ", "آيةً آية، بالتكرار والستر"))
         learn.append(Doorway("/app/train", "swap", "تدريب اليوم", "كلماتك وما حان وقت مراجعته"))
         learn.append(Doorway("/app/quiz", "spark", "اختبر نفسك", "خمسة مواضع من محفوظك"))
         learn.append(Doorway("/app/khatma", "mushaf", "ختمة التلاوة", "تقسم المصحف على أيّامك"))
-        let far: [Doorway] = [Doorway("/app/path", "path", "مسيرتي", "أيّامك وصفحاتك وحضورك"), Doorway("/app/month", "table", "تقرير الشهر", "صفحةٌ ترسلها لأهلك")]
+        let far: [Doorway] = [Doorway("/app/path", "path", "مسيرتي", "أيّامك وصفحاتك وحضورك"), Doorway("/app/mirror", "eye", "مرآة التلاوة", "ما يتكرّر من الملاحظات، وهل يقلّ"), Doorway("/app/month", "table", "تقرير الشهر", "صفحةٌ ترسلها لأهلك")]
         let ask: [Doorway] = [Doorway("/app/notebook", "bookmark", "دفتري وأسئلتي", g("اسأل شيخك، واكتب فوائدك", "اسألي معلّمتك، واكتبي فوائدك"))]
         return [Hall(id: "احفظ وراجع", doors: learn), Hall(id: "تابع تقدّمك", doors: far), Hall(id: g("شيخك", "معلّمتك"), doors: ask)]
     }
     if me.sheikh {
         let meets: [Doorway] = [Doorway("/app/hours", "clock", "أوقاتي وإجازاتي", "متى تستقبل، ومتى تغيب"), Doorway("/app/log", "table", "سجلّ اللقاءات", "ما مضى منها وما قُرئ فيها")]
-        var pupils: [Doorway] = [Doorway("/app/questions", "talk", "الأسئلة", "ما كتبوه لك، وجوابك عنه"), Doorway("/app/announce", "horn", "رسالةٌ لهم", "تصل هواتفهم دفعةً واحدة"), Doorway("/app/lessons", "bookmark", "الفوائد", "ما تكتبه لهم ليرجعوا إليه")]
+        var pupils: [Doorway] = [Doorway("/app/questions", "talk", "الأسئلة", "ما كتبوه لك، وجوابك عنه"), Doorway("/app/letters", "send", "رسائل جاهزة", "كلمةٌ مكتوبة لمن غاب أو أتقن"), Doorway("/app/announce", "horn", "رسالةٌ لهم", "تصل هواتفهم دفعةً واحدة"), Doorway("/app/lessons", "bookmark", "الفوائد", "ما تكتبه لهم ليرجعوا إليه")]
         let pairs: [J] = home?["halaqat"].list ?? []
         if pairs.contains(where: { $0["kind"].s == "ijazah" }) { pupils.append(Doorway("/app/isnad", "star", "الختمات والإجازات", "ما أتمّوه عليك")) }
         let own: [Doorway] = [Doorway("/app/mushaf", "mushaf", "المصحف", "اقرأ واستمع"), Doorway("/app/khatma", "day", "ختمة التلاوة", "تقسم المصحف على أيّامك")]
         return [Hall(id: "لقاءاتك", doors: meets), Hall(id: g("طلابك", "طالباتك"), doors: pupils), Hall(id: "لك", doors: own)]
     }
-    let daily: [Doorway] = [Doorway("/app/deck", "bolt", "ما ينتظر قرارك", "بطاقةً بطاقة، والمقترح جاهز"), Doorway("/app/announce", "horn", "الرسائل", "إلى الطلاب أو المشايخ أو الجميع")]
+    let daily: [Doorway] = [Doorway("/app/deck", "bolt", "ما ينتظر قرارك", "بطاقةً بطاقة، والمقترح جاهز"), Doorway("/app/letters", "send", "رسائل جاهزة", "تذكير اليوم، ومن يغيب، ومن يُشكر"), Doorway("/app/announce", "horn", "الرسائل", "إلى الطلاب أو المشايخ أو الجميع")]
     let place: [Doorway] = [Doorway("/app/report", "chart", "نبض المقرأة", "الحضور والمقاعد وتقارير الشهر"), Doorway("/app/automation", "swap", "العمل التلقائي", "ما ترسله المقرأة وحدها، ومتى")]
     return [Hall(id: "كلّ يوم", doors: daily), Hall(id: "المقرأة", doors: place)]
 }

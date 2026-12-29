@@ -40,8 +40,13 @@ private struct SheikhDay: View {
         banner
         line
         if d["hours"].i == 0 { Card(pad: 14) { Line("حدّد أوقاتك", "فيحجز طلابك البديل بأنفسهم", "clock", act: { Store.shared.go("/app/hours") }) } }
-        BellAsk()
+        StartCard(d: d)
+        letters
         MoreLine()
+    }
+    @ViewBuilder private var letters: some View {
+        let n: Int = sheikhMsgs(d).count
+        if n > 0 { LettersLine(title: count(n, "رسالةٌ جاهزة", "رسالتان جاهزتان", "رسائل جاهزة", "رسالةً جاهزة"), sub: "لمن غاب أو أتقن. تراها ثم ترسلها") }
     }
     /// What waits for his decision, the answers already chosen.
     private var banner: some View {
@@ -438,6 +443,7 @@ private struct StudentFacts: View {
             if p["kind"].s != "tafsir" { WholeCard(halaqa: p["halaqa"].s, name: d["name"].s).id(p["halaqa"].s) }
             quizzes
             skills
+            MirrorCard(d["turns"].list)
             Came(d["meetings"].list)
             ForEach(d["turns"].list.map { Item($0) }) { TurnCard($0.j) }
             Btn("شارك تقريره", .line, icon: "send") { share(report) }
@@ -457,14 +463,7 @@ private struct StudentFacts: View {
             .padding(.horizontal, 14).padding(.vertical, 9).background(z["good"].i == z["total"].i ? Wash : Tint, in: RoundedRectangle(cornerRadius: 16))
     }
     @ViewBuilder private var skills: some View {
-        let l = d["kinds"].list, top = max(1, l.map { $0["n"].i }.max() ?? 1)
         if !d["skills"].list.isEmpty { Card { Head("مهاراته", "من تقييمك، والأضعف أوّلًا", "star", true); Skills(d["skills"].list) } }
-        if !l.isEmpty {
-            Card {
-                Head("أكثر ما يتكرّر", "من ملاحظاتك على تلاوته", "ear")
-                ForEach(l.map { Item($0, "kind") }) { k in Txt("\(markLabel(k.id))، \(ar(k.j["n"].i))", .small); Meter(Double(k.j["n"].i) / Double(top), green: false) }
-            }
-        }
     }
     private var report: String {
         let m = d["meetings"].list

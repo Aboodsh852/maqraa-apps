@@ -20,7 +20,7 @@ private struct TodayBody: View {
     private var progress: J? { Store.shared.kept("/student/progress") }
     var body: some View {
         VStack(spacing: 15) { if let h { full(h) } else { empty } }
-            .task { await Store.shared.load("/student/progress") }
+            .task { await Store.shared.load("/student/progress"); await Shelf.shared.keep(l.flatMap { [$0["portion"].span, $0["review"].span].compactMap { $0 } }) }
             .sheet(isPresented: $read) { if let h, let s = h["portion"].span { ReadSheet(s: s) { tick("wird:\(h["id"].s)", true) } } }
             .sheet(item: $book) { BookSheet(h: $0.h, at: $0.at) }
     }
@@ -31,7 +31,7 @@ private struct TodayBody: View {
     @ViewBuilder private func full(_ h: J) -> some View {
         if l.count > 1 { Side { ForEach(l.map { Item($0) }) { x in Chip(kind(x.j["kind"].s).label, x.id == h["id"].s, icon: kind(x.j["kind"].s).icon) { chosen = x.id } } } }
         NextCard(h: h, move: { book = Booking(h: h, at: h["next"].i) }, owed: { book = Booking(h: h, at: nil) }, back: { unexcuse(h) })
-        BellAsk()
+        StartCard(d: d)
         if !Ease.shared.on { DayPath(d: d, p: progress) }
         WirdCard(h: h) { read = true }
         todo; last; if !Ease.shared.on { KhatmaCard() }; MoreLine()
@@ -84,7 +84,7 @@ private struct WirdCard: View {
     private func filled(_ s: Span) -> some View {
         VStack(alignment: .leading, spacing: 13) { Pill(h["kind"].s == "tafsir" ? "درسك القادم" : "وِردك", Wash, Green); Txt(spanText(s), .headline); if let r = h["review"].span { Txt("ومراجعتك: \(spanText(r))", .small) }
             if words.isEmpty { Color.clear.frame(height: 60) } else { Glyphs(words, 33) }
-            HStack(spacing: 9) { Btn(g("اقرأه", "اقرئيه"), icon: "mushaf", act: read); second(s) }; if !Ease.shared.on { links(s) } }
+            HStack(spacing: 9) { Btn(g("اقرأه", "اقرئيه"), icon: "mushaf", act: read); second(s) }; if !Ease.shared.on { links(s) }; if Shelf.shared.has(s) { Txt("صوته محفوظٌ على هاتفك، تسمعه بلا إنترنت", .caption) } }
     }
     private func inMushaf(_ s: Span) { Store.shared.page = pageOf(s.from); Store.shared.go("/app/mushaf") }
     /// What he sees on the card is what he recites, though he has more than one portion.
