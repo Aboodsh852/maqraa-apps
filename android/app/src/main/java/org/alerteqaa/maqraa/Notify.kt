@@ -33,7 +33,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-class MaqraaApp : Application() { override fun onCreate() { super.onCreate(); app = this; Api.start(this); Shade.mode = Api.plain.getInt("shade", 0); Ease.on = Api.plain.getBoolean("ease", false); Recite.start(this); Notify.start(this); Push.start(this); Outside.start(this); Khatmas.start(); Ear.check(this); App.scope.launch(kotlinx.coroutines.Dispatchers.Default) { Arts.warm(app) } }
+class MaqraaApp : Application() { override fun onCreate() { super.onCreate(); app = this; Api.start(this); Shade.mode = Api.plain.getInt("shade", 0); Ease.on = Api.plain.getBoolean("ease", false); Recite.start(this); Notify.start(this); Push.start(this); Outside.start(this); Khatmas.start(); Flags.start(); Pact.start(); Ear.check(this); App.scope.launch(kotlinx.coroutines.Dispatchers.Default) { Arts.warm(app) } }
     companion object { lateinit var app: Context } }
 
 /**

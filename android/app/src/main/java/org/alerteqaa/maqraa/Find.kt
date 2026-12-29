@@ -1,0 +1,89 @@
+package org.alerteqaa.maqraa
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+
+// ───── A word of the Quran, found on the phone itself, with no network (shared/words.txt, scripts/words.py) ─────
+/** [from]..[to]: the words of the verse that were asked for, counted from one. [exact]: written the very same way. */
+class Found(val ref: Ref, val from: Int, val to: Int, val exact: Boolean)
+object Finder {
+    private var book: Array<List<String>>? = null
+    @Synchronized private fun all(c: Context) = book ?: c.assets.open("words.txt").bufferedReader().readLines().map { it.split(' ') }.toTypedArray().also { book = it }
+    /** What is typed, folded as the words of the file were. */
+    fun fold(s: String): String { val b = StringBuilder(); for (x in s) when (x) { 'ٱ', 'أ', 'إ', 'آ', 'ا' -> b.append('ا'); 'ى', 'ئ' -> b.append('ي'); 'ؤ' -> b.append('و'); 'ة' -> b.append('ه'); 'ء', 'ـ' -> { }; in 'ب'..'ي' -> b.append(x); in '\u064B'..'\u065F', '\u0670', in '\u06D6'..'\u06ED' -> { }; else -> if (b.isNotEmpty() && b.last() != ' ') b.append(' ') }; return b.toString().trim() }
+    private fun bone(s: String) = s.filter { it !in "اوي" }
+    fun search(c: Context, text: String, most: Int = 300): List<Found> { val q = fold(text).split(' ').filter { it.isNotEmpty() }; if (q.isEmpty() || q.joinToString("").length < 2) return emptyList(); val n = q.size; val out = ArrayList<Found>(); val near = ArrayList<Found>(); val b = all(c); val bones = q.map(::bone)
+        fun one(w: String, i: Int): Int { val f = if ('|' in w) w.split('|') else listOf(w); val x = q[i]; if (x in f) return 2; val first = i == 0; val last = i == n - 1
+            if (f.any { if (first && last) x.length > 2 && x in it else if (first) x.length > 1 && it.endsWith(x) else last && it.startsWith(x) }) return 1
+            return if (bones[i].length > 2 && f.any { bone(it) == bones[i] }) 0 else -1 }
+        for (v in b.indices) { val w = b[v]; for (at in 0..w.size - n) { var s = 2; for (i in 0 until n) { s = minOf(s, one(w[at + i], i)); if (s < 0) break }; if (s < 0) continue; (if (s > 0) out else near) += Found(refAt(v), at + 1, at + n, s == 2) }; if (out.size >= most * 4) break }
+        return (if (out.isNotEmpty()) out.sortedBy { !it.exact } else near).take(most) }
+    /** A place written instead of a word: «الكهف», «البقرة ٢٥٥», «٢:٢٥٥», «صفحة ٣٠٠», «جزء ٥». */
+    fun place(text: String): List<Pair<String, Int>> { val d = text.map { if (it in '٠'..'٩') '0' + (it - '٠') else it }.joinToString(""); val nums = Regex("\\d+").findAll(d).map { it.value.toInt() }.toList(); val w = fold(d.filter { !it.isDigit() }).removePrefix("سوره ").trim(); val out = ArrayList<Pair<String, Int>>()
+        fun aya(s: Int, a: Int) { if (s in 1..114 && a in 1..AYAT[s - 1]) out += "${SURAHS[s - 1]}، الآية ${ar(a)}" to pageOf(Ref(s, a)) }
+        if (w.isEmpty()) { if (nums.size == 2) aya(nums[0], nums[1]) else nums.singleOrNull()?.let { if (it in 1..604) out += "صفحة ${ar(it)}" to it; if (it in 1..30) out += "الجزء ${ar(it)}" to JUZ_PAGE[it - 1] } }
+        else if (w == "صفحه") nums.firstOrNull()?.takeIf { it in 1..604 }?.let { out += "صفحة ${ar(it)}" to it } else if (w == "جز" || w == "الجز") nums.firstOrNull()?.takeIf { it in 1..30 }?.let { out += "الجزء ${ar(it)}" to JUZ_PAGE[it - 1] }
+        else if (w.length > 1) SURAHS.forEachIndexed { i, s -> val f = fold(s); if (f == w || f == "ال$w" || (nums.isEmpty() && w.length > 2 && f.startsWith(w))) { if (nums.isEmpty()) out += "سورة $s" to SURAH_PAGE[i] else aya(i + 1, nums[0]) } }
+        return out.take(4) }
+}
+@Composable fun FindScreen() { val c = LocalContext.current; var t by remember { mutableStateOf(Nav.text.also { Nav.text = "" }) }; var most by remember(t) { mutableIntStateOf(12) }; val old = remember { mutableStateListOf<String>().apply { addAll(Api.plain.getString("found", "")!!.split('\n').filter { it.isNotEmpty() }) } }
+    val l by produceState<List<Found>?>(null, t) { if (t.isBlank()) { value = null; return@produceState }; delay(220); value = withContext(Dispatchers.Default) { runCatching { Finder.search(c, t) }.getOrDefault(emptyList()) } }; val go = remember(t) { Finder.place(t) }
+    fun open(page: Int, spot: Triple<Int, Int, Int>? = null) { val x = t.trim(); old.remove(x); old.add(0, x); Api.plain.edit().putString("found", old.take(8).joinToString("\n")).apply(); Nav.spot = spot; Nav.page = page; Nav.go("/app/mushaf") }
+    PageOf {
+        one { Field("كلمةٌ من آية، أو سورةٌ، أو صفحة", t, { t = it }, 90, say = true) }
+        if (t.isBlank()) { if (old.isNotEmpty()) one { Card { Head("بحثت عنه من قبل", icon = "clock"); Wrap { old.take(8).forEach { x -> Chip(x) { t = x } } } } }; one { Card { Head("كيف أبحث؟", "ولو نسيت أوّل الآية، ويعمل بلا إنترنت", "search", true); Rows(listOf("فبأي آلاء ربكما" to "جزءٌ من آية، بلا تشكيل", "الكهف ١٠" to "سورةٌ ورقم آية", "صفحة ٣٠٠" to "أو جزءٌ برقمه")) { (x, s) -> Line(x, s, act = { t = x }) } } }; return@PageOf }
+        if (go.isNotEmpty()) one { Card(12.dp) { Rows(go) { (n, p) -> Line(n, "صفحة ${ar(p)}", "mushaf", true, act = { open(p) }) } } }
+        val list = l; if (list == null) { if (go.isEmpty()) one { Wait() }; return@PageOf }
+        if (list.isEmpty()) { if (go.isEmpty()) one { Card { Empty("search", "لم نجدها", "جرّب كلمةً واحدة من الآية، أو اكتبها كما تنطقها.") } }; return@PageOf }
+        val n = list.map { it.ref.code }.distinct().size; one { Txt(if (list[0].exact || list[0].let { t.trim().length > 2 }) "في ${count(n, "آيةٍ واحدة", "آيتين", "آيات", "آيةً")}${if (list.size >= 300) " أو أكثر" else ""}" else "أقرب ما وجدنا", T.titleSmall) }
+        list.distinctBy { it.ref.code }.take(most).forEach { f -> item(f.ref.code) { FoundCard(f, list.filter { it.ref == f.ref }) { open(pageOf(f.ref), Triple(f.ref.s, f.ref.a, f.from)) } } }
+        if (n > most) one { Btn("المزيد", Look.Soft, small = true) { most += 20 } } } }
+@Composable private fun FoundCard(f: Found, same: List<Found>, act: () -> Unit) { val w by produceState<List<Word>?>(null, f.ref) { value = runCatching { Quran.words(Span(f.ref, f.ref)) }.getOrNull() }
+    Card(15.dp, act) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) { Pill("${SURAHS[f.ref.s - 1]} ${ar(f.ref.a)}", Tint, icon = "mushaf"); Spacer(Modifier.weight(1f)); Txt("صفحة ${ar(pageOf(f.ref))}", T.labelSmall); Icon("next", 16.dp) }
+        val l = w; if (l == null) Spacer(Modifier.height(46.dp)) else { val from = if (l.size <= 26) 0 else maxOf(0, f.from - 9); Glyphs(l.drop(from).take(26), 25f, under = { x -> if (!x.end && same.any { x.w in it.from..it.to }) 2 else 0 }) } } }
+
+// ───── Marks he puts in the mushaf himself. They stay on the phone ─────
+class Flag(val s: Int, val a: Int, val w: Int, val name: String, val at: Long) { val ref get() = Ref(s, a) }
+object Flags {
+    var list by mutableStateOf(listOf<Flag>()); private set
+    fun start() { list = runCatching { J(JSONArray(Api.plain.getString("flags", "[]"))).list.map { Flag(it["s"].i, it["a"].i, it["w"].i, it["n"].s, it["t"].n) } }.getOrDefault(emptyList()) }
+    private fun save(l: List<Flag>) { list = l; Api.plain.edit().putString("flags", JSONArray(l.map { obj("s" to it.s, "a" to it.a, "w" to it.w, "n" to it.name, "t" to it.at) }).toString()).apply() }
+    fun put(s: Int, a: Int, w: Int, name: String) = save((listOf(Flag(s, a, w, name.trim(), System.currentTimeMillis())) + list.filter { it.s != s || it.a != a }).take(60))
+    fun drop(f: Flag) = save(list.filter { it !== f }); fun at(s: Int, a: Int) = list.firstOrNull { it.s == s && it.a == a }; fun clear() = save(emptyList())
+}
+@Composable fun FlagRow(w: Word) { val had = Flags.at(w.s, w.a); var name by remember(w) { mutableStateOf<String?>(null) }; val t = name
+    if (t == null) Chip(if (had == null) "ضع علامةً هنا" else "ارفع العلامة", had != null, "bookmark") { if (had != null) Flags.drop(had) else name = "" }
+    else Column(verticalArrangement = Arrangement.spacedBy(9.dp)) { Wrap { listOf("وقفت هنا", "أراجعها", "أتدبّرها", "أحفظها").forEach { Chip(it, t == it) { name = it } } }; Field("أو اسمٌ لها (إن شئت)", t, { name = it }, 40); Btn("ضعها", Look.Go, "bookmark", small = true) { Flags.put(w.s, w.a, w.w, t); name = null; App.tell("وُضعت العلامة. تجدها في «إلى أين؟».") } } }
+@Composable fun FlagList(go: (Flag) -> Unit) { if (Flags.list.isEmpty()) Empty("bookmark", "لا علامات بعد", "المس كلمةً في المصحف، ثم «ضع علامةً هنا».") else Rows(Flags.list) { f -> Line(f.name.ifEmpty { "علامة" }, "${SURAHS[f.s - 1]} ${ar(f.a)}، صفحة ${ar(pageOf(f.ref))}، ${day(f.at)}", "bookmark", true, act = { go(f) }) { Round("close", "ارفعها", fill = Tint, size = 38.dp) { Flags.drop(f) } } } }
+
+// ───── The mushaf as thirty parts: how much of each was heard, and its pages one touch further ─────
+@Composable fun MapGrid(turns: List<J>, wird: Span?, open: (Int) -> Unit) {
+    val read = remember(turns) { HashMap<Int, Int>().also { m -> for (t in turns.reversed()) t["span"].span?.let { for (p in pagesOf(it)) m[p] = t["rating"].i.takeIf { r -> r > 0 } ?: m[p] ?: 3 } } }; fun pages(j: Int) = JUZ_PAGE[j - 1]..(if (j == 30) 604 else JUZ_PAGE[j] - 1)
+    var juz by remember { mutableIntStateOf(wird?.let { juzOf(pageOf(it.from)) } ?: read.keys.maxOrNull()?.let(::juzOf) ?: 30) }; val tap = rememberTap(); val soft = if (Shade.night) Color(0xFF3F7A2E) else Color(0xFFB9DDAA)
+    Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Txt(if (read.isEmpty()) "تمتلئ كلّما قرأت على شيخك" else "${pagesText(read.size)} قُرئت مع الشيخ من ٦٠٤", T.titleSmall)
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) { (1..30).chunked(6).forEach { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(7.dp)) { row.forEach { j -> val v = pages(j).count { it in read } / pages(j).count().toFloat(); val on = j == juz; val fill = if (v >= 1f) Leafy else soft; val shape = RoundedCornerShape(15.dp)
+            Box(Modifier.weight(1f).aspectRatio(1f).clip(shape).background(Tint).drawBehind { if (v > 0f) drawRoundRect(fill, Offset(0f, size.height * (1 - maxOf(.12f, v))), Size(size.width, size.height * maxOf(.12f, v)), CornerRadius(0f)) }.then(if (on) Modifier.border(2.4.dp, Solid, shape) else Modifier).clickable { tap(); juz = j }, Alignment.Center) { Txt(ar(j), T.titleMedium, if (v >= 1f) Color.White else Purple) } } } } }
+        val l = pages(juz).toList(); val had = l.count { it in read }; Row(verticalAlignment = Alignment.CenterVertically) { Txt("الجزء ${ar(juz)}", T.titleMedium, modifier = Modifier.weight(1f)); Txt(if (had == 0) "لم يُقرأ بعد" else if (had == l.size) "قُرئ كلّه" else "${ar(had)} من ${pagesText(l.size)}", T.bodySmall) }
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { l.chunked(8).forEach { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(5.dp)) { row.forEach { p -> val mine = wird != null && p in pagesOf(wird); val r = read[p]; Box(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(11.dp)).background(if (mine) Solid else if (r == null) Tint else if (r >= 3) Leafy else soft).clickable { open(p) }, Alignment.Center) { Txt(ar(p), T.labelSmall, if (mine || (r ?: 0) >= 3) Color.White else Purple, lines = 1) } }; repeat(8 - row.size) { Spacer(Modifier.weight(1f)) } } } }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { listOfNotNull(if (wird != null) Solid to "الوِرد" else null, Leafy to "أُتقن", soft to "يُراجَع").forEach { (x, t) -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Box(Modifier.size(11.dp).clip(CircleShape).background(x)); Txt(t, T.labelSmall) } } } } }
