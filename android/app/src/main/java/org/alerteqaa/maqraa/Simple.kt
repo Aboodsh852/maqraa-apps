@@ -21,15 +21,15 @@ class Door(val h: String, val i: String, val t: String, val s: String)
 /** Everything the app can do, once, under names that say what it is for. */
 fun doorsOf(me: Me, home: J?): List<Pair<String, List<Door>>> = when {
     me.student -> listOf(
-        "احفظ وراجع" to listOfNotNull(if (Ear.able) Door("/app/recite", "mic", "المُسمِّع", "يستمع إلى قراءتك ويتابعك كلمةً كلمة") else null, Door("/app/practice", "phones", "مدرّب الحفظ", "آيةً آية، بالتكرار والستر"), Door("/app/train", "swap", "تدريب اليوم", "كلماتك وما حان وقت مراجعته"), Door("/app/quiz", "spark", "اختبر نفسك", "خمسة مواضع من محفوظك"), Door("/app/khatma", "mushaf", "ختمة التلاوة", "تقسم المصحف على أيّامك")),
-        "تابع تقدّمك" to listOf(Door("/app/path", "path", "مسيرتي", "أيّامك وصفحاتك وحضورك"), Door("/app/month", "table", "تقرير الشهر", "صفحةٌ ترسلها لأهلك")),
+        "احفظ وراجع" to listOfNotNull(if (Ear.able) Door("/app/recite", "mic", "المُسمِّع", "يستمع إلى قراءتك ويتابعك كلمةً كلمة") else null, Door("/app/voice", "voice", "سجّل واسمع نفسك", "قارن تلاوتك بصوت القارئ"), Door("/app/practice", "phones", "مدرّب الحفظ", "آيةً آية، بالتكرار والستر"), Door("/app/train", "swap", "تدريب اليوم", "كلماتك وما حان وقت مراجعته"), Door("/app/quiz", "spark", "اختبر نفسك", "خمسة مواضع من محفوظك"), Door("/app/khatma", "mushaf", "ختمة التلاوة", "تقسم المصحف على أيّامك")),
+        "تابع تقدّمك" to listOf(Door("/app/path", "path", "مسيرتي", "أيّامك وصفحاتك وحضورك"), Door("/app/mirror", "eye", "مرآة التلاوة", "ما يتكرّر من الملاحظات، وهل يقلّ"), Door("/app/month", "table", "تقرير الشهر", "صفحةٌ ترسلها لأهلك")),
         "شيخك" to listOf(Door("/app/notebook", "bookmark", "دفتري وأسئلتي", g("اسأل شيخك، واكتب فوائدك", "اسألي معلّمتك، واكتبي فوائدك"))))
     me.sheikh -> listOf(
         "لقاءاتك" to listOf(Door("/app/hours", "clock", "أوقاتي وإجازاتي", "متى تستقبل، ومتى تغيب"), Door("/app/log", "table", "سجلّ اللقاءات", "ما مضى منها وما قُرئ فيها")),
-        g("طلابك", "طالباتك") to listOfNotNull(Door("/app/questions", "talk", "الأسئلة", "ما كتبوه لك، وجوابك عنه"), Door("/app/announce", "horn", "رسالةٌ لهم", "تصل هواتفهم دفعةً واحدة"), Door("/app/lessons", "bookmark", "الفوائد", "ما تكتبه لهم ليرجعوا إليه"), if (home?.get("halaqat")?.list?.any { it["kind"].s == "ijazah" } == true) Door("/app/isnad", "star", "الختمات والإجازات", "ما أتمّوه عليك") else null),
+        g("طلابك", "طالباتك") to listOfNotNull(Door("/app/questions", "talk", "الأسئلة", "ما كتبوه لك، وجوابك عنه"), Door("/app/letters", "send", "رسائل جاهزة", "كلمةٌ مكتوبة لمن غاب أو أتقن"), Door("/app/announce", "horn", "رسالةٌ لهم", "تصل هواتفهم دفعةً واحدة"), Door("/app/lessons", "bookmark", "الفوائد", "ما تكتبه لهم ليرجعوا إليه"), if (home?.get("halaqat")?.list?.any { it["kind"].s == "ijazah" } == true) Door("/app/isnad", "star", "الختمات والإجازات", "ما أتمّوه عليك") else null),
         "لك" to listOf(Door("/app/mushaf", "mushaf", "المصحف", "اقرأ واستمع"), Door("/app/khatma", "day", "ختمة التلاوة", "تقسم المصحف على أيّامك")))
     else -> listOf(
-        "كلّ يوم" to listOf(Door("/app/deck", "bolt", "ما ينتظر قرارك", "بطاقةً بطاقة، والمقترح جاهز"), Door("/app/announce", "horn", "الرسائل", "إلى الطلاب أو المشايخ أو الجميع")),
+        "كلّ يوم" to listOf(Door("/app/deck", "bolt", "ما ينتظر قرارك", "بطاقةً بطاقة، والمقترح جاهز"), Door("/app/letters", "send", "رسائل جاهزة", "تذكير اليوم، ومن يغيب، ومن يُشكر"), Door("/app/announce", "horn", "الرسائل", "إلى الطلاب أو المشايخ أو الجميع")),
         "المقرأة" to listOf(Door("/app/report", "chart", "نبض المقرأة", "الحضور والمقاعد وتقارير الشهر"), Door("/app/automation", "swap", "العمل التلقائي", "ما ترسله المقرأة وحدها، ومتى")))
 }
 @Composable fun MoreScreen(home: Query) { val me = App.me ?: return; val d = home.data

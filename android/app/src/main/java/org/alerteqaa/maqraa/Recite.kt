@@ -54,8 +54,11 @@ object Recite {
     private var app: Context? = null; private var c: MediaController? = null; private var last: Pair<Span, Int>? = null
     fun start(x: Context) { app = x.applicationContext; voice = Api.plain.getInt("voice", 0); loop = Api.plain.getBoolean("loop", false); speed = Api.plain.getFloat("speed", 1f) }
     private fun pad(n: Int) = "%03d".format(java.util.Locale.ROOT, n)
+    fun address(v: Int, file: String) = "https://everyayah.com/data/${VOICES[v].first}/$file.mp3"
+    /** The files of a passage, a basmala before the surah that has one. */
+    fun names(x: Span): List<String> = (x.from.index..minOf(x.to.index, x.from.index + 400)).flatMap { i -> val r = refAt(i); listOfNotNull(if (r.a == 1 && r.s != 1 && r.s != 9) "001001" else null, pad(r.s) + pad(r.a)) }
     private fun items(x: Span): List<MediaItem> { val out = ArrayList<MediaItem>()
-        fun add(file: String, title: String) { out += MediaItem.Builder().setUri(Uri.parse("https://everyayah.com/data/${VOICES[voice].first}/$file.mp3")).setMediaId(title).setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(VOICES[voice].second).setAlbumTitle("مقرأة الارتقاء").build()).build() }
+        fun add(file: String, title: String) { out += MediaItem.Builder().setUri(Shelf.local(voice, file)?.let(Uri::fromFile) ?: Uri.parse(address(voice, file))).setMediaId(title).setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(VOICES[voice].second).setAlbumTitle("مقرأة الارتقاء").build()).build() }
         for (i in x.from.index..minOf(x.to.index, x.from.index + 400)) { val r = refAt(i); if (r.a == 1 && r.s != 1 && r.s != 9) add("001001", "البسملة"); add(pad(r.s) + pad(r.a), "${SURAHS[r.s - 1]}، الآية ${ar(r.a)}") }; return out }
     private fun with(act: (MediaController) -> Unit) { c?.let { return act(it) }; val a = app ?: return
         val f = MediaController.Builder(a, SessionToken(a, ComponentName(a, ReciteService::class.java))).buildAsync()

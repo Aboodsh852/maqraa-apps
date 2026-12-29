@@ -151,7 +151,7 @@ object App {
         ready = true
     }
     fun forget() { me = null; data.clear(); Api.secret("me", null); Api.secret("cookie", null); File(Api.dir, "kept").deleteRecursively(); Notify.clear(); Outside.clear() }
-    suspend fun signOut(c: Context) { Recite.stop(); Push.off(); runCatching { Api.post("/auth/logout") }; forget(); Nav.reset(); Khatmas.save(null); Daily.set("day", null, "", "", ""); Dates.on = false; Remind.clear(c) }
+    suspend fun signOut(c: Context) { Recite.stop(); Takes.forget(c); Push.off(); runCatching { Api.post("/auth/logout") }; forget(); Nav.reset(); Khatmas.save(null); Daily.set("day", null, "", "", ""); Dates.on = false; Remind.clear(c) }
     fun tell(t: String, warn: Boolean = false) { toast = t to warn }
     fun fail(e: Throwable) { if (e is CancellationException) return; if (e is ApiError && e.status == 401 && e.code == "sign_in") forget(); tell(say(e), true) }
     fun kept(url: String): J? { data[url]?.let { return it }; if (!WORTH.matches(url)) return null; return runCatching { J(JSONObject(File(Api.dir, "kept/${url.replace('/', '_')}").readText())) }.getOrNull() }
