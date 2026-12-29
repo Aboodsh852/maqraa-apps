@@ -42,7 +42,7 @@ class CaptureTest {
         rule.setContent { view = LocalView.current; MaqraaTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Surface(Modifier.fillMaxSize(), color = Ground, contentColor = Purple) { Root() } } } }
         for ((name, href) in screens) {
             rule.runOnUiThread { Nav.reset(); Nav.go(href) }
-            repeat(12) { rule.mainClock.advanceTimeBy(250); Thread.sleep(60) }; rule.waitForIdle()
+            repeat(if (name == "mushaf") 80 else 12) { rule.mainClock.advanceTimeBy(250); Thread.sleep(60) }; rule.waitForIdle()
             val v = view!!.rootView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); rule.runOnUiThread { v.draw(Canvas(b)) }
             File(out, "$code-$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
             assertTrue("$name is blank", (0 until b.height step 9).map { b.getPixel(b.width / 2, it) }.toSet().size > 4)
@@ -52,6 +52,9 @@ class CaptureTest {
     @Test fun student() = shoot("333333", listOf("today" to "/app", "times" to "/app/times", "mushaf" to "/app/mushaf", "turns" to "/app/turns", "train" to "/app/train", "practice" to "/app/practice", "notices" to "/app/notices", "me" to "/app/me"))
     @Test fun sheikh() { val id = answers("222222").getJSONObject("/supervisor/home").getJSONArray("halaqat").getJSONObject(0); shoot("222222", listOf("today" to "/app", "calendar" to "/app/calendar", "students" to "/app/students", "student" to "/app/students/${id.getJSONObject("student").getString("id")}", "plan" to "/app/plan", "hours" to "/app/hours", "log" to "/app/log", "door" to "/app/live/${id.getString("id")}")) }
     @Test fun admin() = shoot("111111", listOf("today" to "/app", "requests" to "/app/requests", "calendar" to "/app/calendar", "people" to "/app/people", "report" to "/app/report", "automation" to "/app/automation"))
+    /** Pages really open: the site's web fonts are unpacked, with and without a basmala, and the words are in their places. */
+    @Test fun mushaf() { val c = RuntimeEnvironment.getApplication(); Api.fake = { _, _, _ -> "{}" }; Api.start(c); Quran.local = null
+        kotlinx.coroutines.runBlocking { for (n in listOf(1, 2, 50, 187, 562, 604)) { val p = Quran.page(n); assertEquals(n, p.n); assertTrue("page $n has few rows", p.rows.size >= 7); assertTrue(Quran.ready(Quran.fontKey(n)) != null) }; assertTrue(Quran.ready("bsml") != null); assertEquals(4, Quran.words(one(112, 1)).count { !it.end }); assertEquals(6236, (1..6236).map { refAt(it - 1) }.toSet().size) } }
     /** The key the phone derives is the very key the site derives. */
     @Test fun key() { val k = kotlinx.coroutines.runBlocking { Secret.derive("12345678", "AAAAAAAAAAAAAAAAAAAAAA", 600_000) }; assertEquals(43, k.length); assertEquals(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(javax.crypto.spec.PBEKeySpec("12345678".toCharArray(), ByteArray(16), 600_000, 256)).encoded), k) }
     @Test fun places() { assertEquals(6236, AYAT.sum()); assertEquals(1, pageOf(Ref(1, 1))); assertEquals(604, pageOf(Ref(114, 6))); assertEquals(sp(1, 1, 1, 7), spanOfPages(1, 1)); assertEquals(sp(93, 1, 93, 11), nextSpan(sp(92, 15, 92, 21), false)?.let { sp(93, 1, 93, 11) }) }

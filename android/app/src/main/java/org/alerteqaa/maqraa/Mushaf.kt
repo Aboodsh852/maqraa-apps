@@ -164,7 +164,7 @@ fun Leaf(p: Page?, max: Float = 40f, notes: List<J> = emptyList(), span: Span? =
 @Composable
 fun MushafScreen(student: String = "") {
     val me = App.me ?: return; val book = if (me.student) query("/student/mushaf").data else if (student.isNotEmpty()) query("/supervisor/students/$student/mushaf").data else null
-    val places = if (me.student) App.data[App.home]?.get("halaqat")?.list else if (student.isNotEmpty()) App.data["/supervisor/students/$student"]?.get("places")?.list else null; val wird = places?.firstNotNullOfOrNull { it["portion"].span }
+    val places = if (me.student) App.data[App.home]?.get("halaqat")?.list else if (student.isNotEmpty()) App.data["/supervisor/students/$student"]?.get("places")?.list else null; val wird = places?.sortedBy { it["kind"].s == "tafsir" }?.firstNotNullOfOrNull { it["portion"].span }
     val state = rememberPagerState((if (student.isEmpty()) Api.plain.getInt("page", 0) else 0).let { if (it > 0) it else wird?.let { w -> pageOf(w.from) } ?: 1 } - 1) { 604 }; val n = state.currentPage + 1; val scope = rememberCoroutineScope(); fun go(p: Int) = scope.launch { state.scrollToPage(p - 1) }
     LaunchedEffect(n) { if (student.isEmpty()) Api.plain.edit().putInt("page", n).apply(); runCatching { if (n < 604) Quran.page(n + 1) } }
     LaunchedEffect(Nav.page) { if (Nav.page > 0) { state.scrollToPage(Nav.page - 1); Nav.page = 0 } }
