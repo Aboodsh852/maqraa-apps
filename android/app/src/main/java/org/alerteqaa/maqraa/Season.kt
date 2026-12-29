@@ -8,6 +8,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -19,7 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -29,6 +32,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 // ───── «حصاد الشهر»: what thirty days gathered, said one thing at a time, then a picture to share ─────
 /** One page of it: what it is about, one number, and what that number means. */
@@ -54,10 +60,13 @@ fun sheikhSeason(log: J?, now: Long): List<Leafpage> { val since = now - 30 * DA
         if (!last) Box(Modifier.fillMaxSize().pointerInput(l.size) { detectTapGestures(onPress = { hold = true; tryAwaitRelease(); hold = false }, onTap = { p -> tap(); if (p.x > size.width * .66f) { if (at > 0) at-- } else at++ }) })
         Row(Modifier.fillMaxWidth().padding(20.dp, 17.dp), Arrangement.spacedBy(6.dp)) { for (i in 0..l.size) Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = .22f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(if (i < at || last) 1f else if (i == at) run.value else 0f).clip(CircleShape).background(Color(0xFFB7E3A2))) } }
         AnimatedContent(at, Modifier.fillMaxSize().padding(24.dp, 44.dp, 24.dp, 24.dp), { (fadeIn(tween(420)) + slideInVertically(tween(520)) { it / 9 }) togetherWith fadeOut(tween(180)) }, label = "") { i -> val p = l.getOrNull(i); if (p != null) SeasonPage(p) else SeasonEnd(me, l) { at = 0 } } } } } }
+/** The voice of the landing, closed into a ring around what was gathered. */
+@Composable private fun Rays(modifier: Modifier) { val clock = rememberClock(); val born = remember { Animatable(0f) }; LaunchedEffect(Unit) { born.animateTo(1f, tween(1300)) }
+    Canvas(modifier) { val t = clock.value; val n = 84; val r = size.minDimension * .42f; for (i in 0 until n) { val u = i / n.toFloat(); if (u > born.value) break; val g = -PI.toFloat() * (.5f + 2 * u); val v = (sin(u * 6 * PI.toFloat() + t * 1.1f) * .5f + .5f) * (sin(u * 2 * PI.toFloat() * 5 - t * .7f) * .35f + .65f); val h = size.minDimension * (.012f + .05f * v); drawLine(if (v > .55f) Color(0xFFB7E3A2) else Color.White.copy(alpha = .34f), Offset(center.x + cos(g) * (r - h), center.y + sin(g) * (r - h)), Offset(center.x + cos(g) * (r + h), center.y + sin(g) * (r + h)), 2.6.dp.toPx(), StrokeCap.Round) } } }
 @Composable private fun SeasonPage(p: Leafpage) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
     Box(Modifier.size(78.dp).clip(CircleShape).background(Color.White.copy(alpha = .13f)), Alignment.Center) { Icon(p.icon, 38.dp, Color(0xFFB7E3A2), 1.7f) }; Spacer(Modifier.height(10.dp)); Txt(p.top, T.titleLarge, align = TextAlign.Center)
-    if (p.bars.isEmpty()) Count(p.n, T.displaySmall.copy(fontSize = 104.sp, lineHeight = 116.sp), Color.White) else { Txt(DAYS[p.lit], T.displaySmall.copy(fontSize = 52.sp, lineHeight = 70.sp), align = TextAlign.Center); val top = maxOf(1, p.bars.maxOf { it.second }); Row(Modifier.fillMaxWidth().height(130.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) { p.bars.forEachIndexed { i, (t, n) -> Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) { Box(Modifier.fillMaxWidth().height((8 + 88 * n / top).dp).clip(RoundedCornerShape(10.dp)).background(if (i == p.lit) Color(0xFF93D477) else Color.White.copy(alpha = .2f))); Txt(t.take(5), T.labelSmall, lines = 1) } } } }
-    if (p.bars.isEmpty()) Txt(p.unit, T.headlineMedium, Color(0xFFB7E3A2), TextAlign.Center); Txt(p.sub, T.bodyLarge, align = TextAlign.Center) }
+    if (p.bars.isEmpty()) Box(Modifier.size(272.dp), Alignment.Center) { Rays(Modifier.fillMaxSize()); Column(horizontalAlignment = Alignment.CenterHorizontally) { Count(p.n, T.displaySmall.copy(fontSize = (if (p.n > 999) 58 else 84).sp, lineHeight = 96.sp), Color.White); Txt(p.unit, T.titleLarge, Color(0xFFB7E3A2), TextAlign.Center, 2) } } else { Txt(DAYS[p.lit], T.displaySmall.copy(fontSize = 52.sp, lineHeight = 70.sp), align = TextAlign.Center); val top = maxOf(1, p.bars.maxOf { it.second }); Row(Modifier.fillMaxWidth().height(130.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) { p.bars.forEachIndexed { i, (t, n) -> Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) { Box(Modifier.fillMaxWidth().height((8 + 88 * n / top).dp).clip(RoundedCornerShape(10.dp)).background(if (i == p.lit) Color(0xFF93D477) else Color.White.copy(alpha = .2f))); Txt(t.take(5), T.labelSmall, lines = 1) } } } }
+    Txt(p.sub, T.bodyLarge, align = TextAlign.Center) }
 @Composable private fun SeasonEnd(me: Me, l: List<Leafpage>, again: () -> Unit) { val layer = rememberGraphicsLayer(); val scope = rememberCoroutineScope(); val c = LocalContext.current; val now = System.currentTimeMillis()
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) { Column(Modifier.fillMaxWidth().background(Color(0xFF3C317F)).padding(20.dp, 22.dp), Arrangement.spacedBy(13.dp), Alignment.CenterHorizontally) { Txt("مقرأة الارتقاء", T.labelLarge, Color(0xFFB7E3A2)); Txt(if (me.student) me.name else "حصاد ${me.name}", T.headlineMedium, align = TextAlign.Center); Txt("ثلاثون يومًا حتى ${dayMonth(now)}", T.bodyMedium)
