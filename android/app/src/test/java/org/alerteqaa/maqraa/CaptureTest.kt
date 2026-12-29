@@ -35,7 +35,7 @@ class CaptureTest {
     private fun shoot(code: String, screens: List<Pair<String, String>>) {
         val all = answers(code); val missing = LinkedHashSet<String>()
         Api.fake = { _, path, _ -> all.optJSONObject(path)?.toString() ?: run { missing += path; throw ApiError(404, "not_found") } }
-        val c = RuntimeEnvironment.getApplication(); Api.start(c); Notify.start(c)
+        val c = RuntimeEnvironment.getApplication(); runCatching { androidx.work.WorkManager.initialize(c, androidx.work.Configuration.Builder().build()) }; Api.start(c); Notify.start(c)
         Quran.local = null // the pages come from the try-out site
         App.data.clear(); App.offline = false; App.become(J(all.getJSONObject("/me").getJSONObject("user"))); App.ready = true; Nav.link = ""; Nav.reset()
         var view: android.view.View? = null
