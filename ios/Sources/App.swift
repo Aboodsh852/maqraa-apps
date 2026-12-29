@@ -116,7 +116,7 @@ private struct Shell: View {
 private struct Dress: ViewModifier {
     let near: J?
     func body(content: Content) -> some View {
-        content.navigationBarTitleDisplayMode(.inline).toolbarBackground(Ground, for: .navigationBar).background(Ground)
+        content.navigationBarTitleDisplayMode(.inline).background(Ground)
             .safeAreaInset(edge: .top, spacing: 0) { if Store.shared.offline { HStack(spacing: 9) { Icon("bell-off", 17); Txt("بلا اتصال. ترى آخر ما حُفظ على جهازك.", .caption, Purple) }.padding(.horizontal, 14).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading).background(Tint2) } }
             .safeAreaInset(edge: .bottom, spacing: 0) { if let h = near { button(h) } }
     }
