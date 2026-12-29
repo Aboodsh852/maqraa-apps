@@ -33,7 +33,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-class MaqraaApp : Application() { override fun onCreate() { super.onCreate(); app = this; Api.start(this); Shade.mode = Api.plain.getInt("shade", 0); Recite.start(this); Notify.start(this); Push.start(this); Outside.start(this); Khatmas.start(); Ear.check(this); App.scope.launch(kotlinx.coroutines.Dispatchers.Default) { Arts.warm(app) } }
+class MaqraaApp : Application() { override fun onCreate() { super.onCreate(); app = this; Api.start(this); Shade.mode = Api.plain.getInt("shade", 0); Ease.on = Api.plain.getBoolean("ease", false); Recite.start(this); Notify.start(this); Push.start(this); Outside.start(this); Khatmas.start(); Ear.check(this); App.scope.launch(kotlinx.coroutines.Dispatchers.Default) { Arts.warm(app) } }
     companion object { lateinit var app: Context } }
 
 /**
@@ -54,7 +54,8 @@ object Notify {
         if (!allowed(c)) return
         val n = NotificationCompat.Builder(c, if (meet) MEET else NEWS).setSmallIcon(R.drawable.ic_note).setColor(0xFF4A3E97.toInt()).setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setContentIntent(tap(c, href)).setAutoCancel(true).setPriority(if (meet) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT).setCategory(if (meet) NotificationCompat.CATEGORY_EVENT else NotificationCompat.CATEGORY_MESSAGE).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         if (href.startsWith("/app/live/")) n.addAction(0, "ادخل اللقاء", tap(c, href))
-        if (at > System.currentTimeMillis()) n.setWhen(at).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true).setTimeoutAfter(at - System.currentTimeMillis() + 5 * MIN).addAction(0, "الوِرد", tap(c, if (Api.secret("me")?.contains("student") == true) "/app/practice" else "/app")) // it counts down to the meeting by itself
+        val mine = Api.secret("me")?.contains("student") == true; if (at > System.currentTimeMillis()) n.addAction(0, "انقله أو اعتذر", tap(c, if (mine) "/app/times" else "/app/calendar"))
+        if (at > System.currentTimeMillis()) n.setWhen(at).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true).setTimeoutAfter(at - System.currentTimeMillis() + 5 * MIN).also { if (mine) it.addAction(0, "الوِرد", tap(c, "/app/practice")) } // it counts down to the meeting by itself
         try { NotificationManagerCompat.from(c).notify(key, 1, n.build()) } catch (_: SecurityException) { }
     }
     fun clear() { if (::c.isInitialized) NotificationManagerCompat.from(c).cancelAll() }
@@ -62,9 +63,13 @@ object Notify {
     @Synchronized fun fresh(id: String): Boolean { val had = Api.plain.getStringSet("seen", emptySet())!!; if (id in had) return false; Api.plain.edit().putStringSet("seen", (had.toList().takeLast(150) + id).toSet()).apply(); return true }
     suspend fun look() {
         if (!Api.signedIn) return
-        val d = Api.get("/notices"); val last = Api.plain.getLong("noticed", 0); val list = d["notices"].list
-        if (last > 0 && !Push.live) for (n in list.filter { !it["read"].yes && it["at"].n > last }.reversed()) if (fresh(n["id"].s)) show(n["id"].s, n["title"].s, n["body"].s, n["href"].s, n["kind"].s == "halaqa")
-        list.firstOrNull()?.let { Api.plain.edit().putLong("noticed", it["at"].n).apply() }
+        val d = Api.get("/notices"); val last = Api.plain.getLong("noticed", 0); val list = d["notices"].list; val now = System.currentTimeMillis(); val m = Math.floorMod(now + Zone.here, DAY) / MIN; val night = m >= 1350 || m < 390
+        val new = if (last > 0) list.filter { !it["read"].yes && it["at"].n > last } else emptyList(); var held = false
+        if (new.isNotEmpty()) { val mute = runCatching { Api.get("/push")["mute"].list.map { it.s } }.getOrDefault(emptyList())
+            for (n in new.reversed()) { val meet = n["kind"].s == "halaqa"; if (n["kind"].s in mute) continue
+                if ((night && !meet) || (Push.live && now - n["at"].n < 6 * MIN)) { held = true; continue } // left for the morning, or for push still on its way
+                if (fresh(n["id"].s)) show(n["id"].s, n["title"].s, n["body"].s, n["href"].s, meet) } }
+        if (!held) list.firstOrNull()?.let { Api.plain.edit().putLong("noticed", it["at"].n).apply() }
         if (last == 0L && list.isEmpty()) Api.plain.edit().putLong("noticed", System.currentTimeMillis()).apply()
     }
     fun schedule(x: Context) = WorkManager.getInstance(x).enqueueUniquePeriodicWork("look", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<LookWork>(15, TimeUnit.MINUTES).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build())
@@ -88,7 +93,7 @@ object Remind {
     /** One alarm at a time: the nearest. Ringing sets the next. */
     fun arm(c: Context) {
         val l = (Api.secret("alarms")?.let { J(JSONArray(it)).list } ?: emptyList()) + Daily.next(); val now = System.currentTimeMillis(); val m = c.getSystemService(AlarmManager::class.java); val p = PendingIntent.getBroadcast(c, 7, Intent(c, RemindReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = l.filter { it["at"].n > now }.minByOrNull { it["at"].n }; if (n == null) m.cancel(p) else m.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, n["at"].n, p)
+        val n = l.filter { it["at"].n > now }.minByOrNull { it["at"].n }; if (n == null) m.cancel(p) else try { if (exact(c)) m.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, n["at"].n, p) else m.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, n["at"].n, p) } catch (_: SecurityException) { m.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, n["at"].n, p) }
     }
     fun ring(c: Context) { val now = System.currentTimeMillis(); Api.secret("alarms")?.let { J(JSONArray(it)).list }?.filter { it["at"].n in now - 20 * MIN..now + MIN }?.forEach { if (Notify.fresh("al" + it["id"].s)) Notify.show("al" + it["id"].s.take(23), it["t"].s, it["b"].s, it["h"].s, true, it["w"].n) }; Daily.ring(now); arm(c) }
     fun clear(c: Context) { Api.secret("alarms", null); c.getSystemService(AlarmManager::class.java).cancel(PendingIntent.getBroadcast(c, 7, Intent(c, RemindReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)); WorkManager.getInstance(c).cancelUniqueWork("look") }

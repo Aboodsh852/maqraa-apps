@@ -81,14 +81,14 @@ val PurpleFill get() = Brush.verticalGradient(listOf(Color(0xFF6A5CC2), Color(0x
 val HeroFill get() = if (Shade.night) Brush.linearGradient(listOf(Color(0xFF2A2159), Color(0xFF221B4A), Color(0xFF213A2E)), Offset(900f, 0f), Offset(0f, 900f)) else Brush.linearGradient(listOf(Color.White, Color(0xFFF4F0FE), Color(0xFFE8F5E1)), Offset(900f, 0f), Offset(0f, 900f))
 val Plex = FontFamily(Font(R.font.plex_regular), Font(R.font.plex_medium, FontWeight.Medium), Font(R.font.plex_semibold, FontWeight.SemiBold), Font(R.font.plex_bold, FontWeight.Bold))
 val Hafs = FontFamily(Font(R.font.kfgqpc_hafs))
-private fun st(size: Int, line: Int, w: FontWeight = FontWeight.Normal) = TextStyle(fontFamily = Plex, fontSize = size.sp, lineHeight = line.sp, fontWeight = w, textDirection = TextDirection.Rtl)
+private fun st(z: Float, size: Int, line: Int, w: FontWeight = FontWeight.Normal) = TextStyle(fontFamily = Plex, fontSize = (size * z).sp, lineHeight = (line * z).sp, fontWeight = w, textDirection = TextDirection.Rtl)
 
 @Composable
 fun MaqraaTheme(content: @Composable () -> Unit) {
-    val base = if (Shade.night) darkColorScheme() else lightColorScheme()
+    val base = if (Shade.night) darkColorScheme() else lightColorScheme(); val z = if (Ease.on) 1.15f else 1f
     MaterialTheme(
         colorScheme = base.copy(primary = Solid, onPrimary = Color.White, primaryContainer = Tint2, onPrimaryContainer = Purple, secondary = Leafy, onSecondary = Color.White, secondaryContainer = Wash, onSecondaryContainer = Purple, tertiary = Green, background = Ground, onBackground = Purple, surface = Ground, onSurface = Purple, surfaceVariant = Tint, onSurfaceVariant = Purple, surfaceContainer = Paper, surfaceContainerLow = Paper, surfaceContainerHigh = Paper, surfaceContainerHighest = Tint, outline = two(0xFFB8B0E3, 0xFF6A5DB5), outlineVariant = Hair, error = Purple, onError = Color.White, inverseSurface = Solid, inverseOnSurface = Color.White),
-        typography = Typography(displaySmall = st(30, 43, FontWeight.Bold), headlineMedium = st(25, 37, FontWeight.Bold), headlineSmall = st(22, 33, FontWeight.Bold), titleLarge = st(19, 29, FontWeight.Bold), titleMedium = st(16, 25, FontWeight.SemiBold), titleSmall = st(14, 22, FontWeight.SemiBold), bodyLarge = st(16, 27), bodyMedium = st(15, 25), bodySmall = st(13, 21), labelLarge = st(15, 22, FontWeight.SemiBold), labelMedium = st(13, 19, FontWeight.SemiBold), labelSmall = st(12, 17, FontWeight.SemiBold)),
+        typography = Typography(displaySmall = st(z, 30, 43, FontWeight.Bold), headlineMedium = st(z, 25, 37, FontWeight.Bold), headlineSmall = st(z, 22, 33, FontWeight.Bold), titleLarge = st(z, 19, 29, FontWeight.Bold), titleMedium = st(z, 16, 25, FontWeight.SemiBold), titleSmall = st(z, 14, 22, FontWeight.SemiBold), bodyLarge = st(z, 16, 27), bodyMedium = st(z, 15, 25), bodySmall = st(z, 13, 21), labelLarge = st(z, 15, 22, FontWeight.SemiBold), labelMedium = st(z, 13, 19, FontWeight.SemiBold), labelSmall = st(z, 12, 17, FontWeight.SemiBold)),
         shapes = Shapes(small = RoundedCornerShape(14.dp), medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(26.dp), extraLarge = RoundedCornerShape(32.dp)), content = content)
 }
 val T @Composable get() = MaterialTheme.typography

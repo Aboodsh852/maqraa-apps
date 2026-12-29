@@ -17,7 +17,9 @@ jobs:
       - uses: actions/cache@v4
         with: { path: ~/.m2/repository/org/robolectric, key: robolectric-4.16-sdk35 }
       - working-directory: android
+        env: { PUSH: "${{ secrets.PUSH_PROPERTIES }}" } # the four Firebase values, one «name=value» a line: with them push is instant, without them the phone looks every quarter of an hour
         run: |
+          [ -z "$PUSH" ] || printf '%s\n' "$PUSH" > push.properties
           mkdir -p ../out; chmod +x gradlew; set -o pipefail
           ./gradlew assembleDebug testDebugUnitTest --continue --console=plain "-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8" 2>&1 | tee ../out/android.txt | tail -60 && code=0 || code=$?
           # a download that failed on the way is not a fault of the app: once more
