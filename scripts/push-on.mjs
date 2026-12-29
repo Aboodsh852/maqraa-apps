@@ -1,0 +1,30 @@
+// Turns instant push on, from the three files Firebase gives. Run by the owner, on his own computer:
+//   node scripts/push-on.mjs [folder of the files] [folder of the server]
+// It prints no key and copies none into this folder: the server's key goes to Cloudflare, the apps' public values to GitHub.
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+const from = process.argv[2] ?? join(homedir(), 'Downloads'), server = process.argv[3] ?? join(homedir(), 'Desktop', 'maqraa-platform');
+const APP = 'org.alerteqaa.maqraa', REPO = 'Aboodsh852/maqraa-apps';
+const files = readdirSync(from).filter((f) => /\.(json|plist)$/.test(f)).map((f) => join(from, f)).filter((f) => statSync(f).size < 200_000).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+const read = (f) => { try { return readFileSync(f, 'utf8'); } catch { return ''; } }, json = (f) => { try { return JSON.parse(read(f)); } catch { return null; } };
+const stop = (t) => { console.error(t); process.exit(1); };
+
+const android = files.filter((f) => f.endsWith('.json')).map(json).find((j) => j?.client?.some((c) => c.client_info?.android_client_info?.package_name === APP));
+if (!android) stop('google-services.json of the maqraa was not found in ' + from);
+const project = android.project_info.project_id;
+const account = files.filter((f) => f.endsWith('.json')).find((f) => { const j = json(f); return j?.type === 'service_account' && j.project_id === project; });
+if (!account) stop('the service account file of ' + project + ' was not found in ' + from);
+const plist = files.filter((f) => f.endsWith('.plist')).map(read).find((t) => t.includes(APP) && t.includes(project));
+
+const run = (what, cmd, input, cwd) => { const r = spawnSync(cmd, { input, cwd, shell: true, encoding: 'utf8' }); console.log((r.status === 0 ? 'done    ' : 'FAILED  ') + what); if (r.status !== 0) { console.error((r.stderr || r.stdout || '').slice(-400)); process.exitCode = 1; } };
+const c = android.client.find((c) => c.client_info.android_client_info?.package_name === APP);
+const values = [`app=${c.client_info.mobilesdk_app_id}`, `key=${c.api_key[0].current_key}`, `project=${project}`, `sender=${android.project_info.project_number}`].join('\n');
+run('Android values to GitHub', `gh secret set PUSH_PROPERTIES --repo ${REPO}`, values);
+if (plist) run('iPhone file to GitHub', `gh secret set GOOGLE_SERVICE_INFO --repo ${REPO}`, plist); else console.log('skipped iPhone: GoogleService-Info.plist was not found');
+const key = JSON.stringify(json(account));
+run('server key, try-out site', 'npx wrangler secret put FCM_ACCOUNT --env demo', key, server);
+run('server key, the maqraa', 'npx wrangler secret put FCM_ACCOUNT --env=""', key, server);
+console.log('Now delete the service account file from your computer: ' + account);

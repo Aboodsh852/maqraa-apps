@@ -226,7 +226,7 @@ private struct Head_: View {
         HStack(spacing: 10) {
             if root { face } else { Round("back", "رجوع") { s.stepBack() } }
             Group { if href == "/app" { hello } else { Txt(titleOf(href), .headline, lines: 1).minimumScaleFactor(0.7) } }.frame(maxWidth: .infinity, alignment: .leading)
-            if root { Round("grid", "كلّ الأدوات") { s.go("/app/more") }; bell }
+            if root { Round("list", "كلّ الأدوات") { s.go("/app/more") }; bell }
         }.padding(.horizontal, 16).padding(.vertical, 7)
     }
     private var face: some View {

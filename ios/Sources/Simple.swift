@@ -58,7 +58,7 @@ struct MoreScreen: View {
     }
 }
 /// The last line of a first page: what is not needed every day is one touch away.
-struct MoreLine: View { var body: some View { Card(pad: 12) { Line("كلّ الأدوات", "كلّ ما في المقرأة، مرتّبًا", "grid", true, act: { Store.shared.go("/app/more") }) { Icon("next", 17) } } } }
+struct MoreLine: View { var body: some View { Card(pad: 12) { Line("كلّ الأدوات", "كلّ ما في المقرأة، مرتّبًا", "list", true, act: { Store.shared.go("/app/more") }) { Icon("next", 17) } } } }
 
 /// What reaches the phone, when, and whether anything on the phone stands in its way.
 struct AlertsScreen: View {

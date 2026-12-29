@@ -38,7 +38,7 @@ fun doorsOf(me: Me, home: J?): List<Pair<String, List<Door>>> = when {
         doorsOf(me, d).forEach { (t, l) -> one { Card { Txt(t, T.titleLarge); Rows(l) { x -> val n = if (x.h == "/app/questions") d?.get("asks")?.i ?: 0 else 0; Line(x.t, x.s, x.i, act = { Nav.go(x.h) }) { if (n > 0) Pill(ar(n), Solid, androidx.compose.ui.graphics.Color.White) else Icon("next", 17.dp) } } } } }
         one { Card { Txt("التطبيق", T.titleLarge); Line("إعدادات الإشعارات", "ما يصلك، ومتى", "bell", act = { Nav.go("/app/alerts") }); Sep(); Line("حسابي", "المظهر وكلمة المرور وأجهزتك", "me", act = { Nav.go("/app/me") }) } } } }
 /** The last line of a first page: what is not needed every day is one touch away. */
-@Composable fun MoreLine() = Card(12.dp, { Nav.go("/app/more") }) { Line("كلّ الأدوات", "كلّ ما في المقرأة، مرتّبًا", "grid", true) { Icon("next", 17.dp) } }
+@Composable fun MoreLine() = Card(12.dp, { Nav.go("/app/more") }) { Line("كلّ الأدوات", "كلّ ما في المقرأة، مرتّبًا", "list", true) { Icon("next", 17.dp) } }
 
 /** Turns each time the page comes back to the front: what was allowed in the phone's settings shows at once. */
 @Composable private fun rememberReturn(): Int { val c = LocalContext.current; var n by remember { mutableIntStateOf(0) }; DisposableEffect(c) { val l = (c as? ComponentActivity)?.lifecycle; val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) n++ }; l?.addObserver(o); onDispose { l?.removeObserver(o) } }; return n }

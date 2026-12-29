@@ -116,6 +116,7 @@ private struct NextCard: View {
     @ViewBuilder private var midst: some View {
         if live { Pill("الآن", Leafy, .white, icon: "live"); Txt(g("شيخك ينتظرك", "معلّمتك تنتظرك"), .medium, center: true) }
         else if at == 0 { Txt("يُحدَّد موعدك قريبًا", .medium, center: true) }
+        else if at - now < MIN / 2 { Txt("حان موعدك", .headline, Green, center: true) }
         else { Txt("بعد", .small); number(left.0); if !left.1.isEmpty { Txt(left.1, .small) } }
     }
     private func number(_ t: String) -> some View { Text(t).font(.custom("IBMPlexSansArabic-Bold", size: 40, relativeTo: .largeTitle)).foregroundStyle(Green).lineLimit(1).minimumScaleFactor(0.6) }

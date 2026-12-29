@@ -54,6 +54,8 @@ class CaptureTest {
     /** A sheet lives in a window of its own: drawn over the page, as the eye sees it. */
     private fun over(b: Bitmap) { val d = org.robolectric.shadows.ShadowDialog.getLatestDialog() ?: return; if (!d.isShowing) return; val v = d.window!!.decorView; val c = Canvas(b); c.drawColor(0x66171239); v.draw(c) }
     @Test fun student() = shoot("333333", listOf("today" to "/app", "times" to "/app/times", "mushaf" to "/app/mushaf", "turns" to "/app/turns", "train" to "/app/train", "practice" to "/app/practice", "notices" to "/app/notices", "me" to "/app/me", "session" to "/app/session", "recite" to "/app/recite", "khatma" to "/app/khatma", "path" to "/app/path", "more" to "/app/more", "alerts" to "/app/alerts"))
+    /** Notices allowed on this phone: the settings themselves, not the door before them. */
+    @Test fun alerts() { org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS); shoot("333333", listOf("alerts-on" to "/app/alerts")) }
     /** «الوضع الميسّر»: larger words, only what the day needs. */
     @Test fun ease() { shoot("333333", listOf("ease" to "/app", "ease-more" to "/app/more")) { Ease.on = true }; Ease.on = false }
     @Test fun night() = shoot("333333", listOf("today" to "/app", "mushaf" to "/app/mushaf", "khatma" to "/app/khatma"), true)
