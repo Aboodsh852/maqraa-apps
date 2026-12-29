@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
 
 /** The same addresses as the site, so a notice opens the very screen it speaks of. The apps' own are /app/deck, session, recite, khatma and path. */
 object Nav {
-    val stack = mutableStateListOf("/app"); val here get() = stack.last(); var page by mutableIntStateOf(0); var link by mutableStateOf(""); var straight = ""; var span: Span? = null; /** A word looked for: the mushaf marks its line. */ var spot by mutableStateOf<Triple<Int, Int, Int>?>(null); var step = ""; var text by mutableStateOf(""); var deeper = true; var asked by mutableStateOf(false)
+    val stack = mutableStateListOf("/app"); val here get() = stack.last(); var page by mutableIntStateOf(0); var link by mutableStateOf(""); var straight = ""; /** What was last looked for in the Quran, there again on the way back. */ var sought = ""; var span: Span? = null; /** A word looked for: the mushaf marks its line. */ var spot by mutableStateOf<Triple<Int, Int, Int>?>(null); var step = ""; var text by mutableStateOf(""); var deeper = true; var asked by mutableStateOf(false)
     val TABS = mapOf("student" to listOf(Tab("/app", "day", "اليوم"), Tab("/app/times", "calendar", "مواعيدي"), Tab("/app/mushaf", "mushaf", "المصحف"), Tab("/app/turns", "voice", "تلاواتي")),
         "supervisor" to listOf(Tab("/app", "day", "يومي"), Tab("/app/calendar", "calendar", "التقويم"), Tab("/app/students", "people", "طلابي"), Tab("/app/plan", "spark", "الأوراد")),
         "admin" to listOf(Tab("/app", "grid", "نظرة"), Tab("/app/requests", "inbox", "الطلبات"), Tab("/app/calendar", "calendar", "المواعيد"), Tab("/app/people", "people", "الناس")))

@@ -18,7 +18,7 @@ for n in range(1, 605):
         for t in l.get("t", []):
             if len(t) < 3: continue
             r = t[1].split(":")
-            if len(r) == 3: ayat.setdefault((int(r[0]), int(r[1])), []).append(forms(t[2]))
+            if len(r) == 3: ayat.setdefault((int(r[0]), int(r[1])), []).append(forms(re.sub(" (?=ة)", "", t[2].replace("\u200f", "").strip()))) # 5:52 is printed with a gap inside a word
 keys = sorted(ayat); assert len(keys) == 6236, len(keys)
 text = "\n".join(" ".join(ayat[k]) for k in keys)
 root = pathlib.Path(__file__).parent.parent
