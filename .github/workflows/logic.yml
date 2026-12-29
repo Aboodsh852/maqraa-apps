@@ -1,0 +1,35 @@
+# What the iPhone app thinks with, compiled alone on Linux in a minute and asked the questions of shared/cases.json, as the Android test brain() is.
+# The answers come back on the branch «results-logic».
+name: logic
+on:
+  push: { branches: [main, 'ci/**'], paths: ['ios/Sources/Brain.swift', 'ios/Sources/Domain.swift', 'ios/Sources/Tables.swift', 'shared/**', '.github/workflows/logic.yml'] }
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: "logic-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  logic:
+    runs-on: ubuntu-latest
+    container: swift:5.10
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          mkdir -p out build; set -o pipefail
+          cp ios/Sources/{Brain,Domain,Tables}.swift build/; cp shared/check.swift build/main.swift
+          { swift --version && swiftc -O -swift-version 5 build/*.swift -o build/check && build/check shared/cases.json; } 2>&1 | tee out/logic.txt
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: { name: logic, path: out }
+  results:
+    needs: [logic]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out }
+      - env: { TOKEN: "${{ github.token }}" }
+        run: |
+          cd out && git init -q -b results-logic && git config user.name ci && git config user.email ci@users.noreply.github.com && git add -A
+          git commit -qm "${{ github.sha }} logic:${{ needs.logic.result }}"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" results-logic

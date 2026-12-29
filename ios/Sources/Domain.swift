@@ -83,7 +83,7 @@ func markLabel(_ c: String) -> String { MARKS.first { $0.code == c }?.label ?? "
 func markAbout(_ c: String) -> String { MARKS.first { $0.code == c }?.about ?? "" }
 
 // ───── Words and numbers ─────
-func ar(_ x: Any) -> String { String("\(x)".map { c in c.isASCII && c.isNumber ? Character(UnicodeScalar(0x660 + UInt32(c.wholeNumberValue!))!) : c }) }
+func ar(_ x: Any) -> String { let t = x is Double ? "\(x)".replacingOccurrences(of: ".", with: "٫") : "\(x)"; return String(t.map { c in c.isASCII && c.isNumber ? Character(UnicodeScalar(0x660 + UInt32(c.wholeNumberValue!))!) : c }) }
 func count(_ n: Int, _ one: String, _ two: String, _ few: String, _ many: String) -> String { n == 1 ? one : n == 2 ? two : (3...10).contains(n % 100) ? "\(ar(n)) \(few)" : "\(ar(n)) \(many)" }
 func spanText(_ x: Span) -> String {
     let a = SURAHS[x.from.s - 1]

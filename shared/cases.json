@@ -35,6 +35,7 @@
   ["supervisor","متى لقاء أنس",{"kind":"when","who":"u2"}],
   ["supervisor","ألغِ لقاء بلال اليوم",{"kind":"cancel","who":"u3","day":0}],
   ["supervisor","انقل لقاء يوسف إلى الأربعاء الساعة ٧ وربع",{"kind":"move","who":"u1","day":1,"minute":1155}],
+  ["supervisor","انقل لقاء يوسف إلى الأربعاء الساعة ٧ إلا ربعًا مساءً",{"kind":"move","who":"u1","day":1,"minute":1125,"sure":true}],
   ["supervisor","تعذّر عليّ بقية اليوم",{"kind":"rest","day":0}],
   ["supervisor","إجازة من الخميس إلى السبت",{"kind":"leave","day":2,"last":4}],
   ["supervisor","ورد يوسف سورة الملك من ١ إلى ١٠",{"kind":"portion","who":"u1","span":"67:1-67:10"}],
