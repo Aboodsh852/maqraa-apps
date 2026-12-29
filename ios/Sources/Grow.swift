@@ -134,7 +134,7 @@ struct VoiceScreen: View {
     private var mine: Take? { let s = x; return t.list.first { $0.span == s } }
     private var moving: Bool { t.on || !t.playing.isEmpty }
     var body: some View {
-        Page { page; desk; if !t.list.isEmpty { shelf } }
+        Page { desk; page; if !t.list.isEmpty { shelf } }
             .onAppear { t.load() }.onDisappear { t.end(x); t.hush() }
             .ask($asking).sheet(isPresented: $pick) { PickPassage(v: x) { own = $0 } }
     }
@@ -274,7 +274,7 @@ struct Msg: Identifiable { let id, name, why, text: String }
 @MainActor private func msgFor(_ h: J) -> Msg? {
     let n: String = h["student"]["name"].s, call: String = "يا " + callName(n), id: String = h["id"].s, open: Int = h["openMarks"].i
     if h["missed"].i > 0 {
-        return Msg(id: id, name: n, why: "غاب عن لقائه", text: g("افتقدتك \(call) في لقائنا الماضي. أرجو أن تكون بخير. إن لم يناسبك الموعد فاختر غيره من «مواعيدي».", "افتقدتكِ \(call) في لقائنا الماضي. أرجو أن تكوني بخير. إن لم يناسبكِ الموعد فاختاري غيره من «مواعيدي»."))
+        return Msg(id: id, name: n, why: "غاب عن لقائه", text: g("افتقدتك \(call) في لقائنا. أرجو أن تكون بخير. إن لم يناسبك الموعد فاختر غيره من «مواعيدي».", "افتقدتكِ \(call) في لقائنا. أرجو أن تكوني بخير. إن لم يناسبكِ الموعد فاختاري غيره من «مواعيدي»."))
     }
     if h["rating"].i == 4 {
         return Msg(id: id, name: n, why: "تلاوته ممتازة", text: g("بارك الله فيك \(call)، تلاوتك الأخيرة ممتازة. زادك الله حفظًا وإتقانًا.", "بارك الله فيكِ \(call)، تلاوتكِ الأخيرة ممتازة. زادكِ الله حفظًا وإتقانًا."))
