@@ -31,6 +31,7 @@ private struct TodayBody: View {
     @ViewBuilder private func full(_ h: J) -> some View {
         if l.count > 1 { Side { ForEach(l.map { Item($0) }) { x in Chip(kind(x.j["kind"].s).label, x.id == h["id"].s, icon: kind(x.j["kind"].s).icon) { chosen = x.id } } } }
         NextCard(h: h, move: { book = Booking(h: h, at: h["next"].i) }, owed: { book = Booking(h: h, at: nil) }, back: { unexcuse(h) })
+        ReadyLine(d: d)
         StartCard(d: d)
         if !Ease.shared.on { DayPath(d: d, p: progress) }
         WirdCard(h: h) { read = true }

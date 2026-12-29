@@ -42,6 +42,7 @@ private struct SheikhDay: View {
         if d["hours"].i == 0 { Card(pad: 14) { Line("حدّد أوقاتك", "فيحجز طلابك البديل بأنفسهم", "clock", act: { Store.shared.go("/app/hours") }) } }
         StartCard(d: d)
         letters
+        ReadyLine(d: d)
         MoreLine()
     }
     @ViewBuilder private var letters: some View {
@@ -338,30 +339,6 @@ struct SheikhCalendar: View {
 }
 
 // ───── The students ─────
-struct StudentsScreen: View {
-    @State private var find = ""
-    var body: some View { Page(Store.shared.home) { Load(Store.shared.home) { d in list(d["halaqat"].list.filter { !$0["student"].no }.sorted { $0["student"]["name"].s < $1["student"]["name"].s }) } } }
-    private func list(_ all: [J]) -> some View {
-        let k = Quran.plain(find.trimmingCharacters(in: .whitespaces)), l = k.isEmpty ? all : all.filter { Quran.plain($0["student"]["name"].s).contains(k) }
-        return Col {
-            if all.count > 8 { Field("ابحث بالاسم", $find) }
-            if l.isEmpty && !k.isEmpty { Card { Nothing("people", "لا أحد بهذا الاسم") } }
-            else if l.isEmpty { Card { Nothing("people", g("لا طلاب بعد", "لا طالبات بعد"), "يظهرون هنا حين تضعهم الإدارة معك.") } }
-            ForEach(l.map { Item($0) }) { StudentRow(h: $0.j) }
-        }
-    }
-}
-private struct StudentRow: View {
-    let h: J
-    private var about: String {
-        let next: String = h["next"].yes ? whenText(h["next"].i) : "بلا موعد", wird: String = h["portion"].span.map(spanText) ?? "بلا وِرد", p = h["practised"].i
-        return next + "\n" + wird + (p > 0 ? "، تدرّب \(ar(p)) من ٧" : "")
-    }
-    var body: some View {
-        let n = h["student"]["name"].s, id = h["student"]["id"].s
-        Card(pad: 12) { Line(n, about, ava: n, f: iAmF, act: { Store.shared.go("/app/students/\(id)") }) { Rate(h["rating"].i) } }
-    }
-}
 struct StudentScreen: View {
     let id: String
     @State private var which = ""

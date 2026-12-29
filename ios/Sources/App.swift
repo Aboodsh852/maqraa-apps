@@ -53,6 +53,7 @@ final class Doors: NSObject, UIWindowSceneDelegate {
     var step = ""
     var text = ""
     var asked = false
+    var spot: Ref3?
 }
 extension Store {
     /// The passage the trainer, the self-test or the follower is asked for.
@@ -61,6 +62,8 @@ extension Store {
     var step: String { get { Errand.shared.step } set { Errand.shared.step = newValue } }
     /// Words left for a screen: «+names» to add, «reports», or «?a sentence» for the helper.
     var text: String { get { Errand.shared.text } set { Errand.shared.text = newValue } }
+    /// A word looked for: the mushaf marks its line.
+    var spot: Ref3? { get { Errand.shared.spot } set { Errand.shared.spot = newValue } }
     /// «اطلب»: the helper is open.
     var asked: Bool { get { Errand.shared.asked } set { Errand.shared.asked = newValue } }
 
@@ -82,7 +85,7 @@ extension Store {
     func visit(_ raw: String) { link = ""; let h = whole(raw); if h != here { go(h) } }
     /// Signing out by one's own hand also forgets what this phone kept for him alone.
     func goodbye() async {
-        await signOut(); Takes.shared.forget()
+        await signOut(); Takes.shared.forget(); Flags.shared.clear(); UserDefaults.standard.removeObject(forKey: "pact"); UserDefaults.standard.removeObject(forKey: "found")
         Khatmas.shared.save(nil); Daily.set("day", nil, "", "", ""); Dates.on = false; Dates.drop(); Outside.clear()
     }
 }
@@ -122,7 +125,7 @@ struct Root: View {
 
 // ───── Four doors, each keeping its own way; the page's name above, the floating bar below ─────
 /// Screens with work of their own at the foot: the bar steps aside.
-private func standsAlone(_ h: String) -> Bool { h == "/app/session" || h == "/app/recite" || h == "/app/deck" }
+private func standsAlone(_ h: String) -> Bool { h == "/app/session" || h == "/app/recite" || h == "/app/deck" || h == "/app/season" }
 private struct LiveDoor: Identifiable { let id: String }
 private struct Shell: View {
     @Environment(\.scenePhase) private var phase
@@ -341,7 +344,7 @@ private struct SwipeBack: UIViewControllerRepresentable {
 }
 
 private let TITLES: [String: String] = ["/app": "المقرأة", "/app/times": "مواعيدي", "/app/mushaf": "المصحف", "/app/turns": "تلاواتي", "/app/train": "تدريب اليوم", "/app/review": "مراجعة اليوم", "/app/practice": "مدرّب الحفظ", "/app/words": "كلماتي", "/app/quiz": "اختبر نفسك", "/app/notebook": "دفتري", "/app/session": "جلسة اليوم", "/app/recite": "المُسمِّع", "/app/khatma": "ختمة التلاوة", "/app/path": "مسيرتي", "/app/deck": "ما ينتظر قرارك",
-    "/app/plan": "الأوراد", "/app/hours": "أوقاتي وإجازاتي", "/app/isnad": "الختمات والإجازات", "/app/log": "سجلّ اللقاءات", "/app/lessons": "الفوائد", "/app/announce": "الرسائل", "/app/requests": "الطلبات", "/app/people": "الناس", "/app/report": "نبض المقرأة", "/app/automation": "العمل التلقائي", "/app/notices": "الإشعارات", "/app/me": "حسابي", "/app/more": "كلّ الأدوات", "/app/mirror": "مرآة التلاوة", "/app/voice": "سجّل واسمع نفسك", "/app/letters": "رسائل جاهزة", "/app/alerts": "إعدادات الإشعارات"]
+    "/app/plan": "الأوراد", "/app/hours": "أوقاتي وإجازاتي", "/app/isnad": "الختمات والإجازات", "/app/log": "سجلّ اللقاءات", "/app/lessons": "الفوائد", "/app/announce": "الرسائل", "/app/requests": "الطلبات", "/app/people": "الناس", "/app/report": "نبض المقرأة", "/app/automation": "العمل التلقائي", "/app/notices": "الإشعارات", "/app/me": "حسابي", "/app/more": "كلّ الأدوات", "/app/mirror": "مرآة التلاوة", "/app/voice": "سجّل واسمع نفسك", "/app/letters": "رسائل جاهزة", "/app/alerts": "إعدادات الإشعارات", "/app/find": "ابحث في القرآن", "/app/ready": "هل هاتفي جاهز؟", "/app/season": "حصاد الشهر", "/app/board": "لوحة اليوم"]
 @MainActor private func titleOf(_ h: String) -> String {
     if let t = TITLES[h] { return t }
     switch h { case "/app/calendar": return Store.shared.me?.admin == true ? "المواعيد" : "التقويم"; case "/app/students": return g("طلابي", "طالباتي"); case "/app/questions": return g("أسئلة طلابك", "أسئلة طالباتك"); default: break }
@@ -356,6 +359,7 @@ struct Screen: View {
     private var me: Me? { Store.shared.me }
     var body: some View {
         if href == "/app/notices" { NoticesScreen() } else if href == "/app/me" { MeScreen() } else if href == "/app/more" { MoreScreen() } else if href == "/app/alerts" { AlertsScreen() } else if href.hasPrefix("/app/cert/") { CertScreen(id: id) } else if href.hasPrefix("/app/ijazah/") { IjazahScreen(id: id) }
+        else if href == "/app/find" { FindScreen() } else if href == "/app/ready" && me?.admin == false { ReadyScreen() } else if href == "/app/season" && me?.admin == false { SeasonScreen() }
         else if href == "/app/live" { Nearest() } else if href == "/app/khatma" && me?.admin == false { KhatmaScreen() } else if href == "/app/deck" && me?.student == false { DeckScreen() } else if href == "/app/letters" && me?.student == false { LettersScreen() }
         else { switch me?.role { case "student": student; case "supervisor": sheikh; case "admin": admin; default: EmptyView() } }
     }
@@ -376,7 +380,7 @@ struct Screen: View {
     }
     @ViewBuilder private var file: some View { if href.hasSuffix("/mushaf") { MushafScreen(student: id) } else if href.hasSuffix("/month") { MonthScreen(path: "/supervisor/students/\(id)/month") } else if href.hasPrefix("/app/students/") { StudentScreen(id: id) } else { SheikhToday() } }
     @ViewBuilder private var admin: some View {
-        switch href { case "/app/requests": RequestsScreen(); case "/app/calendar": AdminCalendar(); case "/app/people": PeopleScreen(); case "/app/report": ReportScreen(); case "/app/announce": AnnounceScreen(); case "/app/automation": AutomationScreen(); case "/app": AdminToday(); default: person }
+        switch href { case "/app/requests": RequestsScreen(); case "/app/calendar": AdminCalendar(); case "/app/people": PeopleScreen(); case "/app/report": ReportScreen(); case "/app/announce": AnnounceScreen(); case "/app/automation": AutomationScreen(); case "/app/board": BoardScreen(); case "/app/mushaf": MushafScreen(); case "/app": AdminToday(); default: person }
     }
     @ViewBuilder private var person: some View { if href.hasSuffix("/month") { MonthScreen(path: "/admin/people/\(id)/month") } else if href.hasPrefix("/app/people/") { PersonScreen(id: id) } else { AdminToday() } }
 }

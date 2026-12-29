@@ -536,6 +536,8 @@ private struct PathBody: View {
         VStack(alignment: .leading, spacing: 15) {
             flame
             facts
+            PactCard(week: d["week"].list)
+            SeasonLine()
             if !days.isEmpty { Card { Head("ستّة أشهر", "كلّ مربّعٍ يوم، والأخضر الداكن يوم لقاء", "map", true); YearDots(days: Set(days), met: met, today: today) } }
             PathStations(l: stationsOf(turns: turns, days: days, run: run, came: came))
             if let h = d["halaqat"].list.first(where: { !$0["goal"].no }) { Card { GoalView(h["goal"]) } }
@@ -553,7 +555,7 @@ private struct PathBody: View {
                 Icon("flame", 44, Tones.pale, weight: 1.7).frame(width: 84, height: 84).background(Color.white.opacity(0.14), in: Circle())
                 VStack(alignment: .leading, spacing: 1) {
                     Txt("أيّامٌ متواصلة", .small)
-                    CountUp(run, .display, .white)
+                    if run == 0 { Txt("ابدأ اليوم", .headlineM, .white) } else { CountUp(run, .display, .white) }
                     Txt(line, .caption)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }

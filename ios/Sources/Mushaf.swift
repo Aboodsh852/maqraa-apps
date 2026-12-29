@@ -215,15 +215,16 @@ struct Leaf: View {
         return HStack(spacing: 0) {
             Capsule().fill(inside ? Green : .clear).frame(width: 3).frame(width: side, alignment: .leading)
             HStack(spacing: r.full ? 0 : size * 0.16) { ForEach(Array(r.words.enumerated()), id: \.offset) { i, w in if r.full && i > 0 { Spacer(minLength: 0) }; word(w, size, mine) } }.frame(maxWidth: .infinity)
-            margin(mine, here).frame(width: full == nil ? 24 : 17)
+            margin(mine, here, flagged(r)).frame(width: full == nil ? 24 : 17)
         }.fixedSize(horizontal: false, vertical: true)
     }
     @ViewBuilder private func word(_ w: Word, _ size: CGFloat, _ mine: [J]) -> some View {
         let one = Glyph(w, size).modifier(Beneath(noted: mine.contains { $0.on(w) }, chosen: w.same(chosen)))
         if let tap, !w.end { one.contentShape(Rectangle()).onTapGesture { buzz(); tap(w) } } else { one }
     }
-    @ViewBuilder private func margin(_ mine: [J], _ here: Bool) -> some View {
-        if here { Icon("next", 20, Green, weight: 3.2) } else if !mine.isEmpty { let many = mine.count > 1; Button { onNotes?(mine) } label: { ZStack { Circle().fill(mine.allSatisfy { $0["done"].yes } ? Leafy : Solid); if many { Txt(ar(mine.count), .tiny, .white) } }.frame(width: many ? 20 : 11, height: many ? 20 : 11).frame(width: 24, height: 34).contentShape(Rectangle()) }.buttonStyle(.plain).disabled(onNotes == nil).accessibilityLabel("ملاحظة في هذا السطر") }
+    private func flagged(_ r: QRow) -> Bool { Flags.shared.list.contains { k in r.words.contains { $0.s == k.s && $0.a == k.a && $0.w == k.w && !$0.end } } }
+    @ViewBuilder private func margin(_ mine: [J], _ here: Bool, _ flag: Bool) -> some View {
+        if here { Icon("next", 20, Green, weight: 3.2) } else if flag { Icon("bookmark", 16, Green, weight: 2.6) } else if !mine.isEmpty { let many = mine.count > 1; Button { onNotes?(mine) } label: { ZStack { Circle().fill(mine.allSatisfy { $0["done"].yes } ? Leafy : Solid); if many { Txt(ar(mine.count), .tiny, .white) } }.frame(width: many ? 20 : 11, height: many ? 20 : 11).frame(width: 24, height: 34).contentShape(Rectangle()) }.buttonStyle(.plain).disabled(onNotes == nil).accessibilityLabel("ملاحظة في هذا السطر") }
     }
 }
 
@@ -290,6 +291,7 @@ private struct WordCare: View {
         SheetBox(placeOf(w), sub) {
             Glyph(w, 52).frame(maxWidth: .infinity)
             HStack { Listen(verse, "w\(w.s):\(w.a)", "اسمع آيتها"); TwinLink(verse) }
+            FlagRow(w: w)
             if place != nil { if places.count > 1 { which }; if student { asking } else { sending } }
         }.sheet(isPresented: $lesson) { LessonSheet(to: [(id, "له")], span: verse) }
     }
@@ -351,28 +353,6 @@ private struct TwinSheet: View {
     private func part(_ r: Ref, _ w: [Word], _ c: Color) -> some View { VStack(alignment: .leading, spacing: 4) { Txt(SURAHS[r.s - 1], .caption, c); if w.isEmpty { Txt("بلا زيادة") } else { Glyphs(Array(w.prefix(9)), 23) } }.frame(maxWidth: .infinity, alignment: .leading) }
 }
 
-/// The whole mushaf as six hundred and four small squares: green where it was heard well.
-struct MapGrid: View {
-    let turns: [J], wird: Span?, open: (Int) -> Void
-    init(_ turns: [J], _ wird: Span?, open: @escaping (Int) -> Void) { self.turns = turns; self.wird = wird; self.open = open }
-    private var read: [Int: Int] { var m: [Int: Int] = [:]; for t in turns.reversed() { if let s = t["span"].span { for p in s.pages { m[p] = t["rating"].i > 0 ? t["rating"].i : m[p] ?? 3 } } }; return m }
-    /// His portion, what was heard well, what was heard and not yet well, and what is still to come.
-    private func tone(_ p: Int, _ m: [Int: Int], _ w: ClosedRange<Int>?) -> Color {
-        if let w, w.contains(p) { return Solid }
-        guard let r = m[p] else { return Tint }
-        return r >= 3 ? Green : Green.opacity(0.42)
-    }
-    var body: some View {
-        let m = read, w = wird?.pages
-        VStack(alignment: .leading, spacing: 10) {
-            Txt("\(pagesText(m.count)) قُرئت مع الشيخ من ٦٠٤", .small)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 20), spacing: 3) {
-                ForEach(1...604, id: \.self) { p in RoundedRectangle(cornerRadius: 3).fill(tone(p, m, w)).aspectRatio(0.8, contentMode: .fit).onTapGesture { buzz(); open(p) }.accessibilityLabel("صفحة \(ar(p))") }
-            }
-        }
-    }
-}
-
 // ───── The mushaf screen: the reader's own ─────
 struct MushafScreen: View {
     let student: String
@@ -407,20 +387,22 @@ private struct MushafBook: View {
             .overlay(alignment: .bottom) { if let k = khatma, n > 0 { KhatmaStrip(k: k, n: n) { turn($0) }.padding(.horizontal, 16).padding(.bottom, foot - 26) } }
             .task { if n == 0 { let last = keep ? UserDefaults.standard.integer(forKey: "page") : 0; n = last > 0 ? last : wird.map { pageOf($0.from) } ?? 1 }; jump(); if let url { await Store.shared.load(url) } }
             .onChange(of: Store.shared.page) { jump() }
-            .onChange(of: n) { _, v in if keep && v > 0 { UserDefaults.standard.set(v, forKey: "page") }; Task { if v > 0 && v < 604 { _ = try? await Quran.page(v + 1) } } }
+            .onChange(of: n) { _, v in if let x = Store.shared.spot, pageOf(Ref(x.s, x.a)) != v { Store.shared.spot = nil }; if keep && v > 0 { UserDefaults.standard.set(v, forKey: "page") }; Task { if v > 0 && v < 604 { _ = try? await Quran.page(v + 1) } } }
             .modifier(Attending(n: n, at: khatma?.at ?? 0, follow: $follow, spot: $spot) { turn($0) })
             .sheet(item: $up) { sheet($0) }
             .sheet(item: $word) { w in care(w) }
             .fullScreenCover(isPresented: $full) { FullMushaf(page: max(1, n), span: wird, notes: book?["marks"].list ?? [], point: follow ? spot : nil, touch: true, turn: { p in n = p }) { w in care(w) } }
     }
+    /// A word looked for, or a mark of his own: its line is shown in the margin until he moves on.
+    private func sought(_ p: Int) -> Ref3? { guard let x = Store.shared.spot, pageOf(Ref(x.s, x.a)) == p else { return nil }; return x }
     private func care(_ w: Word) -> some View { WordCare(w: w, student: mine, places: places) }
     private func jump() { let p = Store.shared.page; if p > 0 { n = p; Store.shared.page = 0 } }
     private func turn(_ p: Int) { withAnimation { n = min(604, max(1, p)) } }
     private var bar: some View {
         HStack(spacing: 8) {
             Button { up = .place } label: { place(max(1, n)) }.buttonStyle(.plain)
-            Round("expand", "ملء الشاشة") { full = true }
-            if url != nil { Round("map", "الخريطة") { up = .map } }; Round("save", "احفظ المصحف على جهازك") { up = .save }
+            Round("search", "ابحث في القرآن") { Store.shared.go("/app/find") }; Round("expand", "ملء الشاشة") { full = true }
+            if url != nil { Round("map", "الخريطة") { up = .map } }
         }.padding(.horizontal, 14)
     }
     private func place(_ p: Int) -> some View {
@@ -451,12 +433,12 @@ private struct MushafBook: View {
     }
     private func leaf(_ p: Int) -> some View {
         let inside: Span? = wird?.pages.contains(p) == true ? wird : nil, notes: (([J]) -> Void)? = url == nil ? nil : { l in shown = l; up = .notes }
-        return Card(pad: 12) { Leaf(p, notes: book?["marks"].list ?? [], span: inside, point: follow && p == n ? spot : nil, onNotes: notes, chosen: word, tap: { w in word = w }) }
+        return Card(pad: 12) { Leaf(p, notes: book?["marks"].list ?? [], span: inside, point: follow && p == n ? spot : sought(p), onNotes: notes, chosen: word, tap: { w in word = w }) }
             .padding(10).padding(.bottom, foot - 14 + (khatma == nil ? 0 : 58)).frame(maxWidth: 720).frame(maxWidth: .infinity)
     }
     @ViewBuilder private func sheet(_ u: Up) -> some View {
         switch u {
-        case .place: PlaceSheetQ(now: max(1, n)) { n = $0; up = nil }
+        case .place: PlaceSheetQ(now: max(1, n), save: { up = nil; Task { try? await Task.sleep(for: .milliseconds(450)); up = .save } }) { n = $0; up = nil }
         case .map: SheetBox(mine ? "خريطتك في المصحف" : "خريطته في المصحف", "المس صفحةً لتفتحها") { MapGrid(book?["turns"].list ?? [], wird) { n = $0; up = nil } }
         case .save: SaveSheet(juz: juzOf(max(1, n)))
         case .notes: SheetBox("ملاحظات اللقاء", "على ما قُرئ في هذا السطر") { Rows(shown) { k in HStack(spacing: 14) { WordAt(k["s"].i, k["a"].i, k["w"].i, 36); VStack(alignment: .leading) { Txt(markLabel(k["kind"].s), .medium); Txt((k["at"].no ? "" : day(k["at"].i)) + (k["done"].yes ? " · أُتقنت" : ""), .caption) } }.padding(.vertical, 6) } }
@@ -511,13 +493,15 @@ private struct KhatmaStrip: View {
     private var dusk: Color { Color(.sRGB, red: 0.353, green: 0.302, blue: 0.651) }
 }
 private struct PlaceSheetQ: View {
-    let now: Int, go: (Int) -> Void
-    @State private var juz = false
+    let now: Int, save: () -> Void, go: (Int) -> Void
+    @State private var way = 0
+    @Environment(\.dismiss) private var dismiss
     @State private var find = ""
     var body: some View {
         SheetBox("إلى أين؟") {
-            Seg([(false, "السور"), (true, "الأجزاء")], juz) { juz = $0 }
-            if juz { Tiles((1...30).map { ($0, ar($0)) }, 5, on: { $0 == juzOf(now) }) { go(JUZ_PAGE[$0 - 1]) } }
+            Seg([(0, "السور"), (1, "الأجزاء"), (2, "علاماتي")], way) { way = $0 }
+            HStack(spacing: 9) { Btn("ابحث في الآيات", .soft, icon: "search", small: true) { dismiss(); Store.shared.go("/app/find") }; Btn("احفظه بلا نت", .soft, icon: "save", small: true, act: save) }
+            if way == 2 { FlagList { f in Store.shared.spot = Ref3(f.s, f.a, f.w); go(pageOf(f.ref)) } } else if way == 1 { Tiles((1...30).map { ($0, ar($0)) }, 5, on: { $0 == juzOf(now) }) { go(JUZ_PAGE[$0 - 1]) } }
             else { Field("ابحث عن سورة", $find); let k = Quran.plain(find.trimmingCharacters(in: .whitespaces)); LazyVStack(spacing: 0) { ForEach(SURAHS.indices.filter { k.isEmpty || Quran.plain(SURAHS[$0]).contains(k) }, id: \.self) { i in Line(SURAHS[i], "صفحة \(ar(SURAH_PAGE[i]))", act: { go(SURAH_PAGE[i]) }) { Pill(ar(i + 1)) }; Sep() } } }
         }
     }

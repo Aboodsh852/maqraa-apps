@@ -23,6 +23,7 @@ enum Studio {
                 s.become(try await Api.post("/auth/login", ["code": code, "key": k])["user"])
             } catch { s.tell(say(error), true); return }
         }
+        if e["MQ_GO"] == "/app/find" { s.text = "ألم يروا إلى الطير" }
         if let h = e["MQ_GO"], h != "/app" { s.go(h) }
         if let q = e["MQ_ASK"] { try? await Task.sleep(for: .seconds(1)); s.text = "?" + q; s.asked = true } // the sentence itself, as if it had been said
         #endif

@@ -22,21 +22,23 @@ struct Hall: Identifiable { let id: String; let doors: [Doorway] }
         learn.append(Doorway("/app/train", "swap", "تدريب اليوم", "كلماتك وما حان وقت مراجعته"))
         learn.append(Doorway("/app/quiz", "spark", "اختبر نفسك", "خمسة مواضع من محفوظك"))
         learn.append(Doorway("/app/khatma", "mushaf", "ختمة التلاوة", "تقسم المصحف على أيّامك"))
-        let far: [Doorway] = [Doorway("/app/path", "path", "مسيرتي", "أيّامك وصفحاتك وحضورك"), Doorway("/app/mirror", "eye", "مرآة التلاوة", "ما يتكرّر من الملاحظات، وهل يقلّ"), Doorway("/app/month", "table", "تقرير الشهر", "صفحةٌ ترسلها لأهلك")]
+        let far: [Doorway] = [Doorway("/app/path", "path", "مسيرتي", "أيّامك وصفحاتك وحضورك"), Doorway("/app/mirror", "eye", "مرآة التلاوة", "ما يتكرّر من الملاحظات، وهل يقلّ"), Doorway("/app/season", "spark", "حصاد الشهر", "ما جمعته في ثلاثين يومًا"), Doorway("/app/month", "table", "تقرير الشهر", "صفحةٌ ترسلها لأهلك")]
+        let help: [Doorway] = [Doorway("/app/find", "search", "ابحث في القرآن", "بكلمةٍ من آية، بلا إنترنت"), Doorway("/app/ready", "phones", "هل هاتفي جاهز؟", "الشبكة والمايك والسمّاعة")]
         let ask: [Doorway] = [Doorway("/app/notebook", "bookmark", "دفتري وأسئلتي", g("اسأل شيخك، واكتب فوائدك", "اسألي معلّمتك، واكتبي فوائدك"))]
-        return [Hall(id: "احفظ وراجع", doors: learn), Hall(id: "تابع تقدّمك", doors: far), Hall(id: g("شيخك", "معلّمتك"), doors: ask)]
+        return [Hall(id: "احفظ وراجع", doors: learn), Hall(id: "تابع تقدّمك", doors: far), Hall(id: "المصحف واللقاء", doors: help), Hall(id: g("شيخك", "معلّمتك"), doors: ask)]
     }
     if me.sheikh {
         let meets: [Doorway] = [Doorway("/app/hours", "clock", "أوقاتي وإجازاتي", "متى تستقبل، ومتى تغيب"), Doorway("/app/log", "table", "سجلّ اللقاءات", "ما مضى منها وما قُرئ فيها")]
         var pupils: [Doorway] = [Doorway("/app/questions", "talk", "الأسئلة", "ما كتبوه لك، وجوابك عنه"), Doorway("/app/letters", "send", "رسائل جاهزة", "كلمةٌ مكتوبة لمن غاب أو أتقن"), Doorway("/app/announce", "horn", "رسالةٌ لهم", "تصل هواتفهم دفعةً واحدة"), Doorway("/app/lessons", "bookmark", "الفوائد", "ما تكتبه لهم ليرجعوا إليه")]
         let pairs: [J] = home?["halaqat"].list ?? []
         if pairs.contains(where: { $0["kind"].s == "ijazah" }) { pupils.append(Doorway("/app/isnad", "star", "الختمات والإجازات", "ما أتمّوه عليك")) }
-        let own: [Doorway] = [Doorway("/app/mushaf", "mushaf", "المصحف", "اقرأ واستمع"), Doorway("/app/khatma", "day", "ختمة التلاوة", "تقسم المصحف على أيّامك")]
+        let own: [Doorway] = [Doorway("/app/season", "spark", "حصاد الشهر", "ما نفع الله به على يديك"), Doorway("/app/mushaf", "mushaf", "المصحف", "اقرأ واستمع"), Doorway("/app/find", "search", "ابحث في القرآن", "بكلمةٍ من آية، بلا إنترنت"), Doorway("/app/ready", "phones", "هل هاتفي جاهز؟", "الشبكة والمايك والسمّاعة"), Doorway("/app/khatma", "day", "ختمة التلاوة", "تقسم المصحف على أيّامك")]
         return [Hall(id: "لقاءاتك", doors: meets), Hall(id: g("طلابك", "طالباتك"), doors: pupils), Hall(id: "لك", doors: own)]
     }
     let daily: [Doorway] = [Doorway("/app/deck", "bolt", "ما ينتظر قرارك", "بطاقةً بطاقة، والمقترح جاهز"), Doorway("/app/letters", "send", "رسائل جاهزة", "تذكير اليوم، ومن يغيب، ومن يُشكر"), Doorway("/app/announce", "horn", "الرسائل", "إلى الطلاب أو المشايخ أو الجميع")]
-    let place: [Doorway] = [Doorway("/app/report", "chart", "نبض المقرأة", "الحضور والمقاعد وتقارير الشهر"), Doorway("/app/automation", "swap", "العمل التلقائي", "ما ترسله المقرأة وحدها، ومتى")]
-    return [Hall(id: "كلّ يوم", doors: daily), Hall(id: "المقرأة", doors: place)]
+    let book: [Doorway] = [Doorway("/app/mushaf", "mushaf", "المصحف", "اقرأ واستمع"), Doorway("/app/find", "search", "ابحث في القرآن", "بكلمةٍ من آية، بلا إنترنت")]
+    let place: [Doorway] = [Doorway("/app/board", "table", "لوحة اليوم", "كلّ شيخٍ وساعاته أمامك"), Doorway("/app/report", "chart", "نبض المقرأة", "الحضور والمقاعد وتقارير الشهر"), Doorway("/app/automation", "swap", "العمل التلقائي", "ما ترسله المقرأة وحدها، ومتى")]
+    return [Hall(id: "كلّ يوم", doors: daily), Hall(id: "المقرأة", doors: place), Hall(id: "المصحف", doors: book)]
 }
 struct MoreScreen: View {
     private var s: Store { Store.shared }
@@ -45,10 +47,31 @@ struct MoreScreen: View {
     private var hint: String { s.me?.student == true ? "مثل: متى لقائي؟ أو: افتح سورة الكهف" : "مثل: انقل لقاء أنس إلى الغد" }
     var body: some View {
         Page(s.home) {
-            Card(pad: 14) { Line("اطلب بكلامك", hint, "voice", true, act: { s.asked = true }) { Icon("next", 17) } }
-            ForEach(halls) { hall($0) }
-            Card { Txt("التطبيق", .title); Line("إعدادات الإشعارات", "ما يصلك، ومتى", "bell", act: { s.go("/app/alerts") }); Sep(); Line("حسابي", "المظهر وكلمة المرور وأجهزتك", "me", act: { s.go("/app/me") }) }
+            Field("ابحث عن أداةٍ أو اسمٍ أو آية", $find)
+            if key.isEmpty { all } else { some_ }
         }
+    }
+    @State private var find = ""
+    private var key: String { Quran.plain(find.trimmingCharacters(in: .whitespaces)) }
+    private var who: [J] {
+        if s.me?.student == true { return [] }
+        var seen = Set<String>(), out: [J] = []
+        for h in home?["halaqat"].list ?? [] where !h["student"].no && Quran.plain(h["student"]["name"].s).contains(key) { if out.count < 6 && seen.insert(h["student"]["id"].s).inserted { out.append(h) } }
+        return out
+    }
+    private var tools: [Doorway] { halls.flatMap { $0.doors }.filter { Quran.plain($0.title + " " + $0.sub).contains(key) } }
+    private func person(_ h: J) -> some View { Line(h["student"]["name"].s, timesText(h["times"].times), ava: h["student"]["name"].s, act: { s.go((s.me?.sheikh == true ? "/app/students/" : "/app/people/") + h["student"]["id"].s) }) }
+    private var some_: some View {
+        Card(pad: 12) {
+            ForEach(Array(who.enumerated()), id: \.offset) { person($0.element) }
+            ForEach(tools) { door($0) }
+            Line("ابحث عنها في القرآن", "«" + find.trimmingCharacters(in: .whitespaces) + "»", "search", true, act: { s.text = find.trimmingCharacters(in: .whitespaces); s.go("/app/find") }) { Icon("next", 17) }
+        }
+    }
+    @ViewBuilder private var all: some View {
+        Card(pad: 14) { Line("اطلب بكلامك", hint, "voice", true, act: { s.asked = true }) { Icon("next", 17) } }
+        ForEach(halls) { hall($0) }
+        Card { Txt("التطبيق", .title); Line("إعدادات الإشعارات", "ما يصلك، ومتى", "bell", act: { s.go("/app/alerts") }); Sep(); Line("حسابي", "المظهر وكلمة المرور وأجهزتك", "me", act: { s.go("/app/me") }) }
     }
     private func hall(_ h: Hall) -> some View {
         Card { Txt(h.id, .title); VStack(spacing: 0) { ForEach(Array(h.doors.enumerated()), id: \.offset) { x in if x.offset > 0 { Sep() }; door(x.element) } } }

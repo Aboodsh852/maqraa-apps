@@ -546,7 +546,7 @@ struct Facts: View {
 private struct FactCell: View {
     let x: Fact
     private var words: some View {
-        VStack(spacing: 3) { Icon(x.icon, 20, x.green ? Green : Purple); Txt(x.n, .title, lines: 1).minimumScaleFactor(0.6); Txt(x.t, .tiny, center: true, lines: 1).minimumScaleFactor(0.7) }
+        VStack(spacing: 3) { Icon(x.icon, 20, x.green ? Green : Purple); Txt(x.n == "٠" ? "—" : x.n, .title, lines: 1).minimumScaleFactor(0.6); Txt(x.t, .tiny, center: true, lines: 1).minimumScaleFactor(0.7) }
             .padding(.vertical, 4).padding(.horizontal, 3).frame(maxWidth: .infinity).contentShape(Rectangle())
     }
     var body: some View { if let act = x.act { Button { buzz(); act() } label: { words }.buttonStyle(Press()) } else { words } }

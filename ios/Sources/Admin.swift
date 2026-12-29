@@ -69,6 +69,7 @@ private struct AdminDay: View {
             Head(l.isEmpty ? "لا لقاءات اليوم" : meetingsText(l.count), "كلّ طالبٍ مع شيخه", "day")
             if !l.isEmpty { Agenda(shown, sub: { $0.h["supervisor"].yes ? $0.h["supervisor"].s : "بلا شيخ" }, pick: { Store.shared.go("/app/people/\($0.h["student"]["id"].s)") }) }
             if shown.count < l.count { Btn("اليوم كلّه، \(meetingsText(l.count))", .soft, small: true) { whole = true } }
+            if l.count > 1 { Btn("اعرضه لوحةً لكلّ شيخ", .soft, icon: "table", small: true) { Store.shared.go("/app/board") } }
         }
     }
 }
