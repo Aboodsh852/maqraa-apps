@@ -225,9 +225,16 @@ private struct RequestCard: View {
     let r: J, busy: Bool
     let change: () -> Void, accept: () -> Void, decline: () -> Void
     private var wish: String {
-        let p = r["prefs"], days = p["days"].i, part = PARTS.first { $0.0 == p["part"].s }?.1 ?? ""
-        var t = "يريد \(kind(r["kind"].s).label). يناسبه \(part)، \(count(p["week"].i, "مرّةً", "مرّتين", "مرّات", "مرّةً")) في الأسبوع"
-        if days != 127 { t += "، " + (0..<7).filter { (days >> $0) & 1 == 1 }.map { DAYS[$0] }.joined(separator: "، ") }
+        let p = r["prefs"], days: Int = p["days"].i, key: String = p["part"].s
+        let part: String = PARTS.first { $0.0 == key }?.1 ?? ""
+        let often: String = count(p["week"].i, "مرّةً", "مرّتين", "مرّات", "مرّةً")
+        var t: String = "يريد " + kind(r["kind"].s).label + ". يناسبه " + part
+        t += "، " + often + " في الأسبوع"
+        if days != 127 {
+            var names: [String] = []
+            for d in 0..<7 where (days >> d) & 1 == 1 { names.append(DAYS[d]) }
+            t += "، " + names.joined(separator: "، ")
+        }
         return t + "."
     }
     var body: some View {
