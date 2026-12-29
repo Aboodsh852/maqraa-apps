@@ -14,10 +14,15 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with: { path: ~/.m2/repository/org/robolectric, key: robolectric-4.16-sdk35 }
       - working-directory: android
         run: |
           mkdir -p ../out; chmod +x gradlew; set -o pipefail
-          ./gradlew assembleDebug testDebugUnitTest --continue --console=plain "-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8" 2>&1 | tee ../out/android.txt | tail -60
+          ./gradlew assembleDebug testDebugUnitTest --continue --console=plain "-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8" 2>&1 | tee ../out/android.txt | tail -60 && code=0 || code=$?
+          # a download that failed on the way is not a fault of the app: once more
+          if [ $code != 0 ] && grep -rqs "Failed to fetch maven artifact" ../out/android.txt app/build/test-results; then ./gradlew testDebugUnitTest --continue --console=plain "-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8" 2>&1 | tee ../out/android.txt | tail -60 && code=0 || code=$?; fi
+          exit $code
       - if: ${{ !cancelled() }}
         run: |
           cp android/app/build/outputs/apk/debug/*.apk out/ || true
