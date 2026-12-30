@@ -448,7 +448,7 @@ struct HomeFrame<P: View>: View {
         return page(p).padding(.top, head).padding(.bottom, foot).frame(width: p.columns ? p.col * 2 + 44 : p.col, alignment: .topLeading)
             .frame(width: p.W).frame(minHeight: max(0, p.H - p.S), alignment: .top)
             .background { SheetBack(d: p.D) }
-            .overlay(alignment: .top) { if !say.go.isEmpty { button(p).alignmentGuide(.top) { (d: ViewDimensions) -> CGFloat in d[VerticalAlignment.center] } } }
+            .overlay(alignment: .top) { ZStack { if !say.go.isEmpty { button(p) } }.alignmentGuide(.top) { (d: ViewDimensions) -> CGFloat in d.height / 2 } } // outside the «if», which does not hand its guide on: the button's middle stands on the seam
             .modifier(Arrive(after: 0.09, rise: 28, time: 0.52))
     }
     private func button(_ p: SkyPlan) -> some View {
