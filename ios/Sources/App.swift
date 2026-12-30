@@ -157,7 +157,7 @@ private struct Shell: View {
     }
     /// By day the clock above is written in white over a sky, and the phone's way over every page that has risen to it.
     private var overSky: Bool {
-        if scheme != .light || s.live != nil || phase == .background { return false }
+        if !s.ready || scheme != .light || s.live != nil || phase == .background { return false }
         if atHome { return Sight.shared.light }
         if s.here == "/app/challenge" { return Sight.shared.elsewhere }
         return !skyless(s.here) && Sight.shared.skies[s.here] != false // every inner page begins with its sky
