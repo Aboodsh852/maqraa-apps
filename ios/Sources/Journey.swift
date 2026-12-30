@@ -117,86 +117,6 @@ struct Step: Identifiable {
     return out
 }
 
-struct DayPath: View {
-    let d: J, p: J?
-    var body: some View {
-        let l: [Step] = stepsOf(d, p)
-        if !l.isEmpty { DayPathCard(l: l, run: d["run"].i) }
-    }
-}
-private struct DayPathCard: View {
-    let l: [Step], run: Int
-    private var n: Int { l.filter { $0.done }.count }
-    private var at: Int { l.firstIndex { !$0.done } ?? -1 }
-    private var left: Int {
-        var m = 0
-        for x in l where !x.done { m += x.minutes }
-        return max(1, m)
-    }
-    private func open(_ key: String) { Store.shared.step = key; Store.shared.go("/app/session") }
-    var body: some View {
-        Card {
-            top
-            HStack(alignment: .top, spacing: 0) { ForEach(Array(l.enumerated()), id: \.offset) { x in cell(x.offset, x.element) } }.padding(.top, 5)
-            if at >= 0 { go(l[at]) }
-        }
-    }
-    private var top: some View {
-        let all: Bool = at < 0
-        let sub: String = all ? "تقبّل الله منك، وغدًا نكمل" : "نحو " + minutes(left) + "، خطوةً خطوة"
-        return HStack(spacing: 14) {
-            Ring(Double(n) / Double(max(1, l.count)), 62, 7) { inside(all) }
-            VStack(alignment: .leading, spacing: 1) { Txt(all ? "أتممت يومك" : "يومك مع القرآن", .title); Txt(sub, .caption) }.frame(maxWidth: .infinity, alignment: .leading)
-            if run > 1 { flame }
-        }
-    }
-    @ViewBuilder private func inside(_ all: Bool) -> some View {
-        if all { Icon("check", 24, Green, weight: 2.8) } else { Txt(ar(n) + "/" + ar(l.count), .small) }
-    }
-    private var flame: some View {
-        Button { buzz(); Store.shared.go("/app/path") } label: {
-            HStack(spacing: 5) { Icon("flame", 17, Green, weight: 2); Txt(ar(run), .small, Green) }
-                .padding(.horizontal, 11).padding(.vertical, 6).background(Wash, in: Capsule())
-        }.buttonStyle(.plain).accessibilityLabel("مسيرتي")
-    }
-    private func cell(_ i: Int, _ s: Step) -> some View {
-        var before: Color = .clear
-        var after: Color = .clear
-        if i > 0 { before = l[i - 1].done ? Leafy : Tint2 }
-        if i < l.count - 1 { after = s.done ? Leafy : Tint2 }
-        let link = StepLink(before: before, after: after)
-        return Button { buzz(); open(s.key) } label: {
-            VStack(spacing: 5) {
-                StepDot(s: s, here: i == at).frame(maxWidth: .infinity).background { link }
-                Txt(s.t, .tiny, center: true, lines: 1).minimumScaleFactor(0.75)
-            }.frame(maxWidth: .infinity).contentShape(Rectangle())
-        }.buttonStyle(.plain)
-    }
-    private func go(_ x: Step) -> some View {
-        let name: String = n == 0 ? g("ابدأ جلسة اليوم", "ابدئي جلسة اليوم") : g("أكمل: ", "أكملي: ") + x.t
-        return Btn(name, .go, icon: "play") { open(x.key) }
-    }
-}
-private struct StepLink: View {
-    let before: Color, after: Color
-    var body: some View { HStack(spacing: 0) { Rectangle().fill(before); Rectangle().fill(after) }.frame(height: 3) }
-}
-private struct StepDot: View {
-    let s: Step, here: Bool
-    private var fill: AnyShapeStyle {
-        if s.done { return AnyShapeStyle(GreenFill) }
-        return here ? AnyShapeStyle(PurpleFill) : AnyShapeStyle(Tint)
-    }
-    var body: some View {
-        let lit: Bool = s.done || here
-        ZStack {
-            Circle().fill(Paper)
-            Circle().fill(fill).padding(2)
-            Icon(s.done ? "check" : s.icon, 22, lit ? .white : Purple, weight: s.done ? 2.8 : 1.9)
-        }.frame(width: 50, height: 50)
-    }
-}
-
 // ───── One thing after another, with nothing to choose: the phone knows what comes next ─────
 struct SessionScreen: View {
     var body: some View {
@@ -365,22 +285,6 @@ private struct SessionDone: View {
         save(k.to(page + 1, amman(nowMs())))
     }
 }
-struct KhatmaCard: View {
-    var body: some View { if let k = Khatmas.shared.now { TapCard(act: { Store.shared.go("/app/khatma") }) { row(k) } } }
-    private func about(_ k: Khatma) -> String {
-        if k.done { return "ختمتَ القرآن، تقبّل الله منك" }
-        let due: Int = k.due(amman(nowMs()))
-        if due == 0 { return "قرأت نصيب اليوم، تقبّل الله" }
-        return "اليوم " + pagesText(due) + "، من صفحة " + ar(k.at)
-    }
-    private func row(_ k: Khatma) -> some View {
-        HStack(spacing: 14) {
-            Ring(Double(k.read) / 604, 60, 7, Purple) { Txt(ar(k.read * 100 / 604) + "٪", .tiny) }
-            VStack(alignment: .leading, spacing: 1) { Txt("ختمة التلاوة", .medium); Txt(about(k), .caption) }.frame(maxWidth: .infinity, alignment: .leading)
-            Icon("next", 17)
-        }
-    }
-}
 struct KhatmaScreen: View {
     var body: some View {
         Page { if let k = Khatmas.shared.now { if k.done { KhatmaEnd(k: k) } else { KhatmaGoing(k: k) } } else { KhatmaPlan() } }
@@ -536,6 +440,7 @@ private struct PathBody: View {
         VStack(alignment: .leading, spacing: 15) {
             flame
             facts
+            Card { Head("هذا الأسبوع", "أيّامك التي عملت فيها", "check", true); WeekDots(d["week"].list) }
             PactCard(week: d["week"].list)
             SeasonLine()
             if !days.isEmpty { Card { Head("ستّة أشهر", "كلّ مربّعٍ يوم، والأخضر الداكن يوم لقاء", "map", true); YearDots(days: Set(days), met: met, today: today) } }

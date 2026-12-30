@@ -98,17 +98,6 @@ struct ReadyScreen: View {
         step = 2; if !l.prefix(3).contains(where: { $0.state != 2 }) { Readiness.keep() }
     }
 }
-/// Beside the first meetings, until the phone has been tried once.
-struct ReadyLine: View {
-    let d: J
-    private var near: Bool {
-        let now = Store.shared.tick, l: [Int] = d["halaqat"].list.map { $0["next"].i }.filter { $0 > now }
-        guard let next = l.min() else { return false }
-        return next - now <= DAY && !Readiness.fine(now) && UserDefaults.standard.bool(forKey: "started") // among the first steps until they are done
-    }
-    var body: some View { if near { Card(pad: 12) { Line("هل هاتفك جاهزٌ للقاء؟", g("جرّب الشبكة والمايك والسمّاعة في نصف دقيقة", "جرّبي الشبكة والمايك والسمّاعة في نصف دقيقة"), "phones", true, act: { Store.shared.go("/app/ready") }) { Icon("next", 17) } } } }
-}
-
 // ───── «لوحة اليوم»: every sheikh a line, every meeting a block in its hour, and now a line across them ─────
 /// Meetings at one hour stand under each other.
 func lanes(_ l: [Meet]) -> [[Meet]] {
@@ -212,7 +201,10 @@ struct StudentsScreen: View {
     @State private var find = ""
     @State private var only = ""
     private var now: Int { Store.shared.tick }
-    var body: some View { Page(Store.shared.home) { Load(Store.shared.home) { d in list(sorted(d["halaqat"].list.filter { !$0["student"].no })) } } }
+    var body: some View {
+        Page(Store.shared.home) { Load(Store.shared.home) { d in list(sorted(d["halaqat"].list.filter { !$0["student"].no })) } }
+            .onChange(of: Store.shared.text, initial: true) { _, t in if t == "=need" { only = "need"; find = ""; Store.shared.text = "" } } // «كلّهم» of the first page
+    }
     private func when(_ h: J) -> Int { let n = h["next"].i; return n > 0 ? n : Int.max }
     private func sorted(_ l: [J]) -> [J] { l.sorted { when($0) < when($1) } }
     private func fits(_ h: J, _ w: String) -> Bool {

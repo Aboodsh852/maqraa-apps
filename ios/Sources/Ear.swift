@@ -290,7 +290,7 @@ struct Dictate: View {
     }
     /// «افتح عليّ»: the next word is shown, and remembered.
     func open() { if ended { return }; track.open(); still = nowMs(); stuck = false; turn += 1; if track.over { end() } }
-    func end() { Ear.shared.stop(); if ended { return }; ended = true; if track.share >= 0.8 { finished() } }
+    func end() { Ear.shared.stop(); if ended { return }; ended = true; if track.done > 0 { UserDefaults.standard.set(true, forKey: "recited") }; if track.share >= 0.8 { finished() } }
     func watch() async {
         while Ear.shared.on && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(700)); let s = nowMs() - still > 7000; if s != stuck { stuck = s } }
         if stuck { stuck = false }
@@ -366,6 +366,7 @@ private struct TasmeeHearing: View {
     private var top: some View {
         HStack(spacing: 9) {
             VStack(alignment: .leading, spacing: 0) { Txt(spanText(d.x), .title); Txt(Ear.shared.on ? "أسمعك… اقرأ على مهلك" : "اضغط الميكروفون واقرأ من حفظك", .caption) }.frame(maxWidth: .infinity, alignment: .leading)
+            Round("tiles", g("تحدَّ حفظك", "تحدَّي حفظكِ")) { Ear.shared.stop(); Store.shared.span = d.x; Store.shared.go("/app/challenge") }
             Btn("غيّره", .soft, icon: "edit", wide: false, small: true) { Ear.shared.stop(); change() }
         }
     }
@@ -460,6 +461,7 @@ private struct TasmeeResult: View {
         VStack(spacing: 9) {
             Btn("سمّعها مرّةً أخرى", p >= 97 ? .soft : .go, icon: "refresh", act: again)
             if !l.isEmpty && !sent { Btn("تعود إليّ في مراجعة الغد", .soft, icon: "swap", on: !w.busy) { send(l) } }
+            Btn(g("تحدَّ حفظك فيها", "تحدَّي حفظكِ فيها"), .soft, icon: "tiles") { Store.shared.span = d.x; Store.shared.go("/app/challenge") }
             Btn("عُد إلى يومك", .line) { Store.shared.stepBack() }
         }
     }

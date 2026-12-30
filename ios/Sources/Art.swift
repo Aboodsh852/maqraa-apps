@@ -68,11 +68,11 @@ private func whole(_ d: Drawing, _ c: GraphicsContext, _ s: CGSize) {
     g.scaleBy(x: k, y: k); g.translateBy(x: -d.box.minX, y: -d.box.minY)
     curves(d, g, hand: 0, nod: 0, dip: 0)
 }
-/// One of the landing's drawings. It keeps its proportions inside the frame it is given.
+/// One of the landing's drawings. It keeps its proportions inside the frame it is given. `bare`: without the round ground it stands on.
 struct Art: View {
-    let name: String
-    init(_ name: String) { self.name = name }
-    var body: some View { if let d = Arts.of(name) { Drawn(d: d) } }
+    let name: String, bare: Bool
+    init(_ name: String, bare: Bool = false) { self.name = name; self.bare = bare }
+    var body: some View { if let d = Arts.of(name) { Drawn(d: bare ? Drawing(box: d.box, l: Array(d.l.dropFirst())) : d) } }
 }
 private struct Drawn: View {
     let d: Drawing
@@ -90,9 +90,13 @@ enum Voice {
     case story
     /// Quiet pulses between two who have not met yet.
     case rest
+    /// The meeting is open: the sheikh's voice alone, going to the student again and again.
+    case call
     /// Their real voices, each 0...1, as they are now.
     case real(reader: () -> Double, host: () -> Double)
 }
+/// Whose rug stands empty, because no one has been chosen for it yet.
+enum Rug { case both, noSheikh, noStudent }
 /// A voice's swells: pairs of seconds and strength, one after another.
 private let HEAD: [Double] = [0.2, 0.5, 0.34, 0.85, 0.18, 0.55, 0.3, 0.7, 0.36, 0.9, 0.62, 1, 0.2, 0.5, 0.34, 0.8, 0.6, 0.95]
 private let CUT: [Double] = HEAD + [0.16, 0.55]
@@ -142,11 +146,11 @@ private struct Tone {
         return Color(.sRGB, red: x, green: y, blue: z)
     }
 }
-private enum Talk { case story, rest, real }
+private enum Talk { case story, rest, call, real }
 /// All that one picture of them needs.
 private struct Beat {
     let t: Double, talk: Talk, phase: String, x: Double, open: Double
-    let night: Bool, calm: Bool, host: Bool, guest: Bool
+    let night: Bool, calm: Bool, host: Bool, guest: Bool, sky: Bool
     let sheikh: Drawing?, student: Drawing?, trail: Trail
 }
 
@@ -156,21 +160,25 @@ private func paint(_ c: GraphicsContext, _ s: CGSize, _ m: Beat) {
     var g = c
     let k: CGFloat = s.width / 1100
     g.translateBy(x: 0, y: ABOVE); g.scaleBy(x: k, y: k); g.translateBy(x: 0, y: -44)
-    let near: Double = m.night ? 0.10 : 1, far: Double = m.night ? 0.06 : 0.7
-    let glow = Gradient(colors: [Color.white.opacity(near), Color.white.opacity(far), Color.white.opacity(0)])
-    g.fill(Path(ellipseIn: CGRect(x: 150, y: 40, width: 800, height: 800)), with: .radialGradient(glow, center: CGPoint(x: 550, y: 440), startRadius: 0, endRadius: 400))
-    rug(g, CGPoint(x: 270, y: 664), CGSize(width: 232, height: 76), [0x86C66D, 0x5FAA43, 0x4B8F33, 0xD9EFCF, 0x2F6A1C])
-    rug(g, CGPoint(x: 838, y: 676), CGSize(width: 222, height: 72), [0x7466CF, 0x4A3E97, 0x372C7A, 0xC9BDF2, 0x241A5C])
+    if !m.sky { glow(g, m.night) } // the sky has a light of its own
+    let shade: Color = m.sky ? hex(0x2E226E).opacity(0.13) : hex(0x4A3E97).opacity(0.1)
+    rug(g, CGPoint(x: 270, y: 664), CGSize(width: 232, height: 76), [0x86C66D, 0x5FAA43, 0x4B8F33, 0xD9EFCF, 0x2F6A1C], shade)
+    rug(g, CGPoint(x: 838, y: 676), CGSize(width: 222, height: 72), [0x7466CF, 0x4A3E97, 0x372C7A, 0xC9BDF2, 0x241A5C], shade)
     seated(g, m)
     arch(g, s.width, m)
 }
-/// `c` its middle, `r` its two radii; the colours of its top, its foot, its side, its stitches and the shade on it.
-private func rug(_ g: GraphicsContext, _ c: CGPoint, _ r: CGSize, _ l: [UInt32]) {
+private func glow(_ g: GraphicsContext, _ night: Bool) {
+    let near: Double = night ? 0.10 : 1, far: Double = night ? 0.06 : 0.7
+    let light = Gradient(colors: [Color.white.opacity(near), Color.white.opacity(far), Color.white.opacity(0)])
+    g.fill(Path(ellipseIn: CGRect(x: 150, y: 40, width: 800, height: 800)), with: .radialGradient(light, center: CGPoint(x: 550, y: 440), startRadius: 0, endRadius: 400))
+}
+/// `c` its middle, `r` its two radii; the colours of its top, its foot, its side, its stitches and the shade on it; `below`: its shadow.
+private func rug(_ g: GraphicsContext, _ c: CGPoint, _ r: CGSize, _ l: [UInt32], _ below: Color) {
     let x: CGFloat = c.x, y: CGFloat = c.y, w: CGFloat = r.width, h: CGFloat = r.height
     let under = CGRect(x: x - w * 0.96, y: y + 52 - h, width: w * 1.92, height: h * 2)
     let top = CGRect(x: x - w, y: y - h, width: w * 2, height: h * 2)
     let shade = CGRect(x: x - w * 0.7, y: y + 8 - h * 0.4, width: w * 1.4, height: h * 0.8)
-    g.fill(Path(ellipseIn: under), with: .color(hex(0x4A3E97).opacity(0.1)))
+    g.fill(Path(ellipseIn: under), with: .color(below))
     g.fill(side(x, y, w, h), with: .color(hex(l[2])))
     let light = Gradient(colors: [hex(l[0]), hex(l[1])])
     g.fill(Path(ellipseIn: top), with: .linearGradient(light, startPoint: CGPoint(x: top.minX, y: top.minY), endPoint: CGPoint(x: top.maxX, y: top.maxY)))
@@ -192,7 +200,7 @@ private func side(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> Pat
 private func seated(_ g: GraphicsContext, _ m: Beat) {
     let real: Bool = m.talk == .real
     let reads: Bool = m.phase == "read" || m.phase == "again" || (real && m.trail.reader(0) > 0.06)
-    let says: Bool = m.phase == "fix" || m.phase == "done" || (real && m.trail.host(0) > 0.06)
+    let says: Bool = m.phase == "fix" || m.phase == "done" || m.talk == .call || (real && m.trail.host(0) > 0.06)
     let sway: Double = m.calm ? 0 : sin(m.t * 1.65) * 1.7
     let hand: Double = says ? sin(m.t * 5) * 2.5 : 17
     var nod: Double = sway * 0.4
@@ -222,7 +230,10 @@ private func figure(_ d: Drawing, _ c: GraphicsContext, _ at: CGPoint, _ k: CGFl
 private func arch(_ g: GraphicsContext, _ width: CGFloat, _ m: Beat) {
     let n: Int = width < 460 ? 53 : 75
     let from: Double = 28 * Double.pi / 180, span: Double = Double.pi - 2 * from
-    let quiet = Tone(m.night ? 0x4A3F85 : 0xD3C9F4), asks = Tone(m.night ? 0xB9AEF6 : 0x4A3E97), answers = Tone(m.night ? 0x86CE68 : 0x5FAA43)
+    let quiet: Tone, asks: Tone, answers: Tone
+    if m.sky { quiet = Tone(0xFFFFFF); asks = Tone(0xFFFFFF); answers = Tone(m.night ? 0x97D77B : 0x86CE68) }
+    else { quiet = Tone(m.night ? 0x4A3F85 : 0xD3C9F4); asks = Tone(m.night ? 0xB9AEF6 : 0x4A3E97); answers = Tone(m.night ? 0x86CE68 : 0x5FAA43) }
+    let faint: Double = m.sky ? (m.night ? 0.26 : 0.55) : 1, least: Double = m.sky ? 0.06 : 0.015
     let pen = StrokeStyle(lineWidth: 7.4, lineCap: .round)
     for i in 0..<n {
         let u: Double = (Double(i) + 0.5) / Double(n)
@@ -233,7 +244,8 @@ private func arch(_ g: GraphicsContext, _ width: CGFloat, _ m: Beat) {
         let x: Double = cos(a), y: Double = sin(a), low: Double = 384 - long, high: Double = 384 + long
         var p = Path()
         p.move(to: CGPoint(x: 550 + x * low, y: 462 + y * low)); p.addLine(to: CGPoint(x: 550 + x * high, y: 462 + y * high))
-        let ink: Color = quiet.to(v.back ? answers : asks, h < 0.015 ? 0 : min(1, h * 2.4))
+        let lit: Double = h < least ? 0 : min(1, h * 2.4)
+        let ink: Color = quiet.to(v.back ? answers : asks, lit).opacity(max(faint, lit))
         g.stroke(p, with: .color(ink), style: pen)
     }
 }
@@ -242,6 +254,7 @@ private func strength(_ i: Int, _ u: Double, _ m: Beat) -> (h: Double, back: Boo
     switch m.talk {
     case .story: return told(i, u, m.phase, m.x)
     case .rest: return waiting(u, m.t)
+    case .call: return calling(u, m.t)
     case .real: return heard(u, m)
     }
 }
@@ -277,6 +290,11 @@ private func waiting(_ u: Double, _ t: Double) -> (h: Double, back: Bool) {
     let breath: Double = sin(u * 21 + t * 1.4)
     return (max(bell(d, 46) * 0.62, 0.035 + 0.03 * breath), back)
 }
+private func calling(_ u: Double, _ t: Double) -> (h: Double, back: Bool) {
+    let back: Double = 1 - u, go: Double = (t * 0.42).truncatingRemainder(dividingBy: 1)
+    let d: Double = go * 1.6 - 0.3 - back, c: Double = cos(back * 28 - t * 6)
+    return (max(bell(d, 30) * (0.72 + 0.28 * c), 0.035), true)
+}
 private func heard(_ u: Double, _ m: Beat) -> (h: Double, back: Bool) {
     let back: Double = 1 - u
     let c: Double = cos(u * 34 - m.t * 7), e: Double = cos(back * 28 - m.t * 6)
@@ -294,9 +312,11 @@ private struct Stage<C: View>: View {
     @Environment(\.accessibilityReduceMotion) private var calm
     @State private var trail = Trail()
     @State private var away = false
-    let f: Bool, voice: Voice, host: Bool, guest: Bool, born: Date, middle: C
-    init(f: Bool, voice: Voice, host: Bool, guest: Bool, born: Date, @ViewBuilder middle: () -> C) { self.f = f; self.voice = voice; self.host = host; self.guest = guest; self.born = born; self.middle = middle() }
-    private var talk: Talk { switch voice { case .story: return .story; case .rest: return .rest; case .real: return .real } }
+    let f: Bool, voice: Voice, host: Bool, guest: Bool, born: Date, sky: Bool, rugs: Rug, stop: Bool, middle: C
+    init(f: Bool, voice: Voice, host: Bool, guest: Bool, born: Date, sky: Bool = false, rugs: Rug = .both, stop: Bool = false, @ViewBuilder middle: () -> C) {
+        self.f = f; self.voice = voice; self.host = host; self.guest = guest; self.born = born; self.sky = sky; self.rugs = rugs; self.stop = stop; self.middle = middle()
+    }
+    private var talk: Talk { switch voice { case .story: return .story; case .rest: return .rest; case .call: return .call; case .real: return .real } }
     /// With less motion asked for, the story is one still picture; real voices are always seen.
     private var still: Bool { calm && talk != .real }
     private func beat(_ d: Date, _ a: Drawing?, _ b: Drawing?) -> Beat {
@@ -304,11 +324,11 @@ private struct Stage<C: View>: View {
         if case .real(let reader, let other) = voice { trail.put(reader(), other(), t) }
         let p: (String, Double) = talk == .story ? phaseAt(t) : ("", t)
         let left: Double = calm ? 0 : 1 - min(1, t / 1.1)
-        return Beat(t: t, talk: talk, phase: p.0, x: p.1, open: 1 - left * left, night: scheme == .dark, calm: calm, host: host, guest: guest, sheikh: a, student: b, trail: trail)
+        return Beat(t: t, talk: talk, phase: p.0, x: p.1, open: 1 - left * left, night: scheme == .dark, calm: calm, host: host, guest: guest, sky: sky, sheikh: a, student: b, trail: trail)
     }
     private var drawing: some View {
-        let a: Drawing? = Arts.of(f ? "teacher" : "sheikh"), b: Drawing? = Arts.of(f ? "woman" : "man")
-        return TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still || away)) { time in
+        let a: Drawing? = rugs == .noSheikh ? nil : Arts.of(f ? "teacher" : "sheikh"), b: Drawing? = rugs == .noStudent ? nil : Arts.of(f ? "woman" : "man")
+        return TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still || away || stop)) { time in
             let m: Beat = beat(time.date, a, b)
             Canvas { c, s in paint(c, s, m) }
         }
@@ -328,13 +348,49 @@ private struct Stage<C: View>: View {
 }
 /// The student and the sheikh on their rugs, and the voice as one arc between them.
 /// `f`: women. `host`, `guest`: who is really here; who is not here yet is faint. What the meeting is comes in the middle.
+/// `sky`: they sit in the sky of a home screen, which lights them itself. `stop`: no one sees them now.
 struct Seats<C: View>: View {
     @State private var born = Date()
-    let f: Bool, voice: Voice, host: Bool, guest: Bool, middle: C
-    init(f: Bool, _ voice: Voice, host: Bool = true, guest: Bool = true, @ViewBuilder middle: () -> C) { self.f = f; self.voice = voice; self.host = host; self.guest = guest; self.middle = middle() }
-    var body: some View { Stage(f: f, voice: voice, host: host, guest: guest, born: born) { middle } }
+    let f: Bool, voice: Voice, host: Bool, guest: Bool, sky: Bool, rugs: Rug, stop: Bool, middle: C
+    init(f: Bool, _ voice: Voice, host: Bool = true, guest: Bool = true, sky: Bool = false, rugs: Rug = .both, stop: Bool = false, @ViewBuilder middle: () -> C) {
+        self.f = f; self.voice = voice; self.host = host; self.guest = guest; self.sky = sky; self.rugs = rugs; self.stop = stop; self.middle = middle()
+    }
+    var body: some View { Stage(f: f, voice: voice, host: host, guest: guest, born: born, sky: sky, rugs: rugs, stop: stop) { middle } }
 }
-extension Seats where C == EmptyView { init(f: Bool, _ voice: Voice, host: Bool = true, guest: Bool = true) { self.init(f: f, voice, host: host, guest: guest) { EmptyView() } } }
+extension Seats where C == EmptyView {
+    init(f: Bool, _ voice: Voice, host: Bool = true, guest: Bool = true, sky: Bool = false, rugs: Rug = .both, stop: Bool = false) { self.init(f: f, voice, host: host, guest: guest, sky: sky, rugs: rugs, stop: stop) { EmptyView() } }
+}
+/// The arc alone, lit whole: born once from its middle outward, then still. It is drawn in the scene's own place and measures.
+struct WholeArc: View {
+    @Environment(\.accessibilityReduceMotion) private var calm
+    @State private var born = Date()
+    @State private var over = false
+    let night: Bool
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: over || calm)) { time in
+            let x: Double = over || calm ? 1 : min(1, max(0, time.date.timeIntervalSince(born)) / 0.9)
+            Canvas { c, s in wholeArc(c, s, 1 - (1 - x) * (1 - x), night) }
+        }
+        .padding(.top, -ABOVE).aspectRatio(1100.0 / 740.0, contentMode: .fit).environment(\.layoutDirection, .leftToRight).allowsHitTesting(false).accessibilityHidden(true)
+        .task { try? await Task.sleep(for: .seconds(1.1)); over = true }
+    }
+}
+private func wholeArc(_ c: GraphicsContext, _ s: CGSize, _ open: Double, _ night: Bool) {
+    var g = c
+    let k: CGFloat = s.width / 1100, n: Int = s.width < 460 ? 53 : 75
+    g.translateBy(x: 0, y: ABOVE); g.scaleBy(x: k, y: k); g.translateBy(x: 0, y: -44)
+    let from: Double = 28 * Double.pi / 180, span: Double = Double.pi - 2 * from
+    let white = Tone(0xFFFFFF), green = Tone(night ? 0x97D77B : 0x86CE68), pen = StrokeStyle(lineWidth: 7.4, lineCap: .round)
+    for i in 0..<n {
+        let u: Double = (Double(i) + 0.5) / Double(n)
+        if abs(u - 0.5) * 2 > open { continue }
+        let h: Double = (0.22 + 0.14 * cos(u * 40)) * pow(sin(Double.pi * u), 0.55), long: Double = 3.4 + 44 * h
+        let a: Double = -(from + u * span), x: Double = cos(a), y: Double = sin(a), low: Double = 384 - long, high: Double = 384 + long
+        var p = Path()
+        p.move(to: CGPoint(x: 550 + x * low, y: 462 + y * low)); p.addLine(to: CGPoint(x: 550 + x * high, y: 462 + y * high))
+        g.stroke(p, with: .color(white.to(green, min(1, h * 2.4))), style: pen)
+    }
+}
 
 private let SAYS: [String: (String, String)] = [
     "read": ("تقرأ من مكانك", "تقرئين من بيتك"),

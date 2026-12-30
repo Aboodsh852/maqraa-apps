@@ -75,6 +75,7 @@ let EXTRA: [String: String] = [
     "speed": "M4.5 16.5 C3.8 15.2 3.5 14 3.5 12.6 C3.5 7.9 7.3 4.6 12 4.6 C16.7 4.6 20.5 7.9 20.5 12.6 C20.5 14 20.2 15.2 19.5 16.5 M12 13 L15.6 9",
     "sleep": "M5.5 6 L12.5 6 L5.5 14 L12.5 14 M15 12 L19.5 12 L15 17.5 L19.5 17.5",
     "undo": "M8.5 5 L4.5 9 L8.5 13 M4.8 9 L14.5 9 C17.5 9 19.5 11.2 19.5 14 C19.5 16.8 17.5 19 14.5 19 L9 19",
+    "tiles": "M13.6 4 L18.6 4 C19.7 4 20.6 4.9 20.6 6 L20.6 8.6 C20.6 9.7 19.7 10.6 18.6 10.6 L13.6 10.6 C12.5 10.6 11.6 9.7 11.6 8.6 L11.6 6 C11.6 4.9 12.5 4 13.6 4 Z M5.4 4 L6.8 4 C7.9 4 8.8 4.9 8.8 6 L8.8 8.6 C8.8 9.7 7.9 10.6 6.8 10.6 L5.4 10.6 C4.3 10.6 3.4 9.7 3.4 8.6 L3.4 6 C3.4 4.9 4.3 4 5.4 4 Z M8.6 13.6 L15.4 13.6 C16.5 13.6 17.4 14.5 17.4 15.6 L17.4 18.2 C17.4 19.3 16.5 20.2 15.4 20.2 L8.6 20.2 C7.5 20.2 6.6 19.3 6.6 18.2 L6.6 15.6 C6.6 14.5 7.5 13.6 8.6 13.6 Z",
     "path": "M6 19.5 C4.6 19.5 3.5 18.4 3.5 17 C3.5 15.6 4.6 14.5 6 14.5 L17.5 14.5 C19.2 14.5 20.5 13.2 20.5 11.5 C20.5 9.8 19.2 8.5 17.5 8.5 L7 8.5 M9.5 6 L7 8.5 L9.5 11",
 ]
 @MainActor private var drawn: [String: Path] = [:]
@@ -783,13 +784,14 @@ struct TimeField: View {
 // ───── Sheets, pages, waiting ─────
 struct SheetBox<C: View>: View {
     @Environment(\.dismiss) private var dismiss
-    let title: String, sub: String, content: C
-    init(_ title: String, _ sub: String = "", @ViewBuilder content: () -> C) { self.title = title; self.sub = sub; self.content = content() }
+    let title: String, sub: String, tall: Bool, content: C
+    /// `tall`: it opens to its whole height at once.
+    init(_ title: String, _ sub: String = "", tall: Bool = false, @ViewBuilder content: () -> C) { self.title = title; self.sub = sub; self.tall = tall; self.content = content() }
     private var top: some View { HStack(alignment: .top) { VStack(alignment: .leading, spacing: 2) { Txt(title, .headline); if !sub.isEmpty { Txt(sub) } }.frame(maxWidth: .infinity, alignment: .leading); Round("close", "إغلاق", fill: Tint, size: 38) { dismiss() } } }
     var body: some View {
         ScrollView { VStack(alignment: .leading, spacing: 13) { top; content }.padding(.horizontal, 19).padding(.top, 26).padding(.bottom, 26).foregroundStyle(Purple).environment(\.gap, 13) }
             .scrollDismissesKeyboard(.interactively).background(Paper).overlay(alignment: .bottom) { ToastView() }.environment(\.layoutDirection, .rightToLeft)
-            .presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationCornerRadius(34).preferredColorScheme(Shade.shared.scheme)
+            .presentationDetents(tall ? [.large] : [.medium, .large]).presentationDragIndicator(.visible).presentationCornerRadius(34).preferredColorScheme(Shade.shared.scheme)
     }
 }
 /// While we wait: the shape of what is coming, with light passing over it. Or what went wrong, and a way to ask again.

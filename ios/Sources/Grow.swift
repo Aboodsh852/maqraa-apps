@@ -222,44 +222,42 @@ private struct PickPassage: View {
 }
 
 // ───── The first steps: they tick themselves, then go ─────
-struct StartCard: View {
-    private struct First: Identifiable { let id, sub, icon: String; let done: Bool; let href: String }
-    let d: J
-    @State private var over = UserDefaults.standard.bool(forKey: "started")
-    @State private var bell = false
-    private var me: Me? { Store.shared.me }
-    private var steps: [First] {
-        let b = First(id: "فعّل الإشعارات", sub: "ليصلك تذكير لقائك", icon: "bell", done: bell, href: "/app/alerts"), phone = First(id: g("جرّب هاتفك قبل اللقاء", "جرّبي هاتفك قبل اللقاء"), sub: "الشبكة والمايك والسمّاعة", icon: "phones", done: Readiness.at > 0, href: "/app/ready"), pairs: [J] = d["halaqat"].list
-        if me?.student == true {
-            let went: Bool = d["run"].i > 0 || d["week"].list.contains { $0["on"].yes }
-            return [b, phone, First(id: "سجّل تلاوتك واسمعها", sub: "وقارنها بصوت القارئ", icon: "mic", done: !Takes.shared.list.isEmpty, href: "/app/voice"), First(id: "أتمّ خطوةً من يومك", sub: "تبدأ بها أيّامك المتواصلة", icon: "flame", done: went, href: "/app/session")]
-        }
-        if me?.sheikh == true {
-            let auto: Bool = !pairs.isEmpty && !pairs.contains { !$0["auto"].yes }
-            return [First(id: "حدّد أوقاتك", sub: "فتُقترح منها مواعيد الطلاب", icon: "clock", done: d["hours"].i > 0, href: "/app/hours"), b, phone, First(id: "دع الأوراد توضع وحدها", sub: "بعد كلّ لقاء، بقدر كلّ طالب", icon: "spark", done: auto, href: "/app/plan")]
-        }
-        let c = d["counts"], waits: Int = c["requests"].i + c["unplaced"].i
-        return [First(id: "أضف مشايخك", sub: "ثم يحدّد كلٌّ أوقاته", icon: "people", done: c["supervisors"].i > 0, href: "/app/people"), b, First(id: "انظر ما ينتظر قرارك", sub: "بطاقةً بطاقة، والمقترح جاهز", icon: "bolt", done: waits == 0, href: "/app/deck")]
+/// `t`: its word on the thread; `full`: what the button says.
+struct FirstStep: Identifiable { let id: String, t: String, full: String, sub: String, icon: String; let done: Bool; let href: String }
+@MainActor func firstSteps(_ me: Me, _ d: J?, bell: Bool) -> [FirstStep] {
+    let ring = FirstStep(id: "bell", t: "الإشعارات", full: g("فعّل الإشعارات", "فعّلي الإشعارات"), sub: "ليصلك تذكير لقائك", icon: "bell", done: bell, href: "/app/alerts")
+    let phone = FirstStep(id: "phone", t: "هاتفك جاهز", full: g("جرّب هاتفك", "جرّبي هاتفك"), sub: "الشبكة والمايك والسمّاعة", icon: "phones", done: Readiness.at > 0, href: "/app/ready")
+    if me.student {
+        let keep = UserDefaults.standard
+        let book = FirstStep(id: "book", t: "فتح المصحف", full: g("افتح المصحف", "افتحي المصحف"), sub: "ويفتح لك بعدها حيث وقفت", icon: "mushaf", done: keep.integer(forKey: "page") > 0, href: "/app/mushaf")
+        let said: FirstStep = Ear.shared.able
+            ? FirstStep(id: "said", t: g("سمّع آية", "سمّعي آية"), full: g("سمّع آية", "سمّعي آية"), sub: "يستمع هاتفك ويتابعك كلمةً كلمة", icon: "mic", done: keep.bool(forKey: "recited"), href: "/app/recite")
+            : FirstStep(id: "said", t: g("سجّل آية", "سجّلي آية"), full: g("سجّل آية", "سجّلي آية"), sub: "وقارنها بصوت القارئ", icon: "mic", done: !Takes.shared.list.isEmpty, href: "/app/voice")
+        return [ring, book, phone, said]
     }
+    if me.sheikh {
+        let pairs: [J] = d?["halaqat"].list ?? [], auto: Bool = !pairs.isEmpty && !pairs.contains { !$0["auto"].yes }
+        let hours = FirstStep(id: "hours", t: "أوقاتك", full: g("حدّد أوقاتك", "حدّدي أوقاتك"), sub: "فتُقترح منها المواعيد، ويحجز طلابك البديل بأنفسهم", icon: "clock", done: (d?["hours"].i ?? 0) > 0, href: "/app/hours")
+        let plan = FirstStep(id: "plan", t: "الأوراد", full: g("دع الأوراد توضع وحدها", "دعي الأوراد توضع وحدها"), sub: "بعد كلّ لقاء، بقدر كلّ طالب", icon: "spark", done: auto, href: "/app/plan")
+        return [hours, ring, phone, plan]
+    }
+    let c: J = d?["counts"] ?? J(nil), waits: Int = c["requests"].i + c["unplaced"].i
+    let staff = FirstStep(id: "staff", t: "المشايخ", full: g("أضف مشايخك", "أضيفي مشايخك"), sub: "ثم يحدّد كلٌّ أوقاته", icon: "people", done: c["supervisors"].i > 0, href: "/app/people")
+    let deck = FirstStep(id: "deck", t: "القرارات", full: g("انظر ما ينتظر قرارك", "انظري ما ينتظر قرارك"), sub: "بطاقةً بطاقة، والمقترح جاهز", icon: "bolt", done: waits == 0, href: "/app/deck")
+    return [staff, ring, deck]
+}
+struct FirstSheet: View {
+    let l: [FirstStep], hide: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    private func leave(_ h: String) { dismiss(); Task { try? await Task.sleep(for: .milliseconds(400)); Store.shared.go(h) } }
     var body: some View {
-        if over { BellAsk() } else { card(steps) }
-    }
-    private func close() { over = true; UserDefaults.standard.set(true, forKey: "started") }
-    private func card(_ l: [First]) -> some View {
-        let n: Int = l.filter { $0.done }.count
-        return Card {
-            HStack(spacing: 13) {
-                Ring(Double(n) / Double(l.count), 54, 6) { Txt(ar(n) + "/" + ar(l.count), .tiny) }
-                VStack(alignment: .leading, spacing: 1) { Txt("خطواتك الأولى", .title); Txt("تُعلَّم وحدها كلّما أتممت واحدة", .caption) }.frame(maxWidth: .infinity, alignment: .leading)
-                Round("close", "أخفِها", fill: Tint, size: 38, act: close)
-            }
-            VStack(spacing: 0) { ForEach(l) { row($0) } }
+        SheetBox("خطواتك الأولى", "تُعلَّم وحدها كلّما أتممت واحدة") {
+            VStack(spacing: 0) { ForEach(Array(l.enumerated()), id: \.element.id) { i, x in if i > 0 { Sep() }; row(x) } }
+            LinkBtn("أخفِها", "", Purple) { hide(); dismiss() }
         }
-        .task { Takes.shared.load(); bell = await Notify.allowed() }
-        .onChange(of: n, initial: true) { _, v in if v == l.count { close() } }
     }
-    private func row(_ x: First) -> some View {
-        Line(x.id, x.sub, x.icon, !x.done, act: x.done ? nil : { Store.shared.go(x.href) }) { if x.done { Tick(true) } else { Icon("next", 17) } }
+    private func row(_ x: FirstStep) -> some View {
+        Line(x.full, x.sub, x.icon, !x.done, act: x.done ? nil : { leave(x.href) }) { if x.done { Tick(true) } else { Icon("next", 17) } }
     }
 }
 
@@ -389,9 +387,4 @@ private struct AdminLetters: View {
             let done = out; await MainActor.run { if done.isEmpty { Store.shared.tell("تعذّر تجهيزها. أعد المحاولة.", true) } else { post = Post(l: done) } }
         }
     }
-}
-/// On the first page: how many words wait to be sent.
-struct LettersLine: View {
-    let title: String, sub: String
-    var body: some View { Card(pad: 12) { Line(title, sub, "send", true, act: { Store.shared.go("/app/letters") }) { Icon("next", 17) } } }
 }

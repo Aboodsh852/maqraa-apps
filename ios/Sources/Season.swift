@@ -213,6 +213,11 @@ private struct SeasonPaper: View {
 struct SeasonLine: View { var body: some View { Card(pad: 12) { Line("حصاد الشهر", "ما جمعته في ثلاثين يومًا، صفحةً صفحة", "spark", true, act: { Store.shared.go("/app/season") }) { Icon("next", 17) } } } }
 
 // ───── «عهد الأسبوع»: how many days he promises himself. It is kept even when one day slips ─────
+/// How many days of this week he worked, and how many he promised; no promise is nothing. The week begins on Sunday.
+func pactOf(_ week: [J]) -> (n: Int, days: Int) {
+    let today: Int = week.last?["day"].i ?? 0, from: Int = today - ((today + 4) % 7 + 7) % 7
+    return (week.filter { $0["on"].yes && $0["day"].i >= from }.count, UserDefaults.standard.integer(forKey: "pact"))
+}
 struct PactCard: View {
     let week: [J]
     @State private var days = UserDefaults.standard.integer(forKey: "pact")
@@ -220,7 +225,7 @@ struct PactCard: View {
     /// Its week begins on Sunday, as the calendar's does.
     private var today: Int { week.last?["day"].i ?? 0 }
     private var dow: Int { ((today + 4) % 7 + 7) % 7 }
-    private var n: Int { let from: Int = today - dow; return week.filter { $0["on"].yes && $0["day"].i >= from }.count }
+    private var n: Int { pactOf(week).n }
     private var can: Int { 6 - dow + (week.last?["on"].yes == true ? 0 : 1) }
     private var left: String { if days - n > can { return "خذ ممّا بقي من الأسبوع ما استطعت، والأحد أسبوعٌ جديد" }; return "بقي " + count(days - n, "يومٌ واحد", "يومان", "أيّام", "يومًا") + "، وإن فاتك يومٌ فبعده آخر" }
     var body: some View { Card { if days == 0 || edit { choose } else { kept } } }

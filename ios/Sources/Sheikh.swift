@@ -5,109 +5,6 @@ private struct Col<C: View>: View { @ViewBuilder var content: () -> C; var body:
 @MainActor private var iAmF: Bool { Store.shared.me?.f == true }
 @MainActor private func homeAgain() { Store.shared.refresh(Store.shared.home) }
 
-// ───── The sheikh's day ─────
-struct SheikhToday: View {
-    private let waiting = "/supervisor/waiting", plans = "/supervisor/plans", asks = "/supervisor/questions"
-    var body: some View {
-        Page(Store.shared.home, waiting, plans, asks) { Load(Store.shared.home) { d in SheikhDay(d: d) } }
-            .task { await Store.shared.load(plans); await Store.shared.load(asks) }
-            .task { while !Task.isCancelled { await Store.shared.load(waiting); try? await Task.sleep(for: .seconds(20)) } }
-    }
-}
-private struct SheikhDay: View {
-    let d: J
-    @State private var open: Meet?
-    @State private var off = false
-    private var now: Int { Store.shared.tick }
-    private var start: Int { midnight(now) }
-    private var pairs: [J] { d["halaqat"].list }
-    private var today: [Meet] { agenda(pairs, start, start + DAY, now, d["met"].list, d["excuses"].list) }
-    private var later: [Meet] { agenda(pairs, start + DAY, start + 15 * DAY, now, [], d["excuses"].list).filter { $0.state == "next" } }
-    private var here: Set<String> { Set((Store.shared.data["/supervisor/waiting"]?["next"].list ?? []).filter { $0["here"].yes }.map { $0["halaqa"].s }) }
-    var body: some View {
-        Col { if pairs.isEmpty { empty; BellAsk() } else { full } }
-            .sheet(item: $open) { MeetSheet(x: $0, saved: homeAgain) }
-            .sheet(isPresented: $off) { DayOffSheet(rest: today.filter { $0.state == "next" || $0.state == "late" }) }
-    }
-    private var empty: some View {
-        Card {
-            Nothing("people", g("لم يُسنَد إليك طالبٌ بعد", "لم تُسنَد إليك طالبةٌ بعد"), "يظهر هنا بموعده حين تضعه الإدارة معك.")
-            if d["hours"].i == 0 { Btn(g("حدّد أوقاتك", "حدّدي أوقاتك"), icon: "clock") { Store.shared.go("/app/hours") } }
-        }
-    }
-    @ViewBuilder private var full: some View {
-        if let x = upNext(today) ?? later.first { NextMeeting(x: x, now: now, waits: here.contains(x.h["id"].s)) { open = x } }
-        banner
-        line
-        if d["hours"].i == 0 { Card(pad: 14) { Line("حدّد أوقاتك", "فيحجز طلابك البديل بأنفسهم", "clock", act: { Store.shared.go("/app/hours") }) } }
-        StartCard(d: d)
-        letters
-        ReadyLine(d: d)
-        MoreLine()
-    }
-    @ViewBuilder private var letters: some View {
-        let n: Int = sheikhMsgs(d).count
-        if n > 0 { LettersLine(title: count(n, "رسالةٌ جاهزة", "رسالتان جاهزتان", "رسائل جاهزة", "رسالةً جاهزة"), sub: "لمن غاب أو أتقن. تراها ثم ترسلها") }
-    }
-    /// What waits for his decision, the answers already chosen.
-    private var banner: some View {
-        let l: [Decision] = sheikhDecisions(d, Store.shared.data["/supervisor/plans"], Store.shared.data["/supervisor/questions"], now)
-        let kinds: [(String, String)] = [("pl", "أوراد"), ("qu", "أسئلة"), ("sw", "مواعيد"), ("ra", "تقدير"), ("mi", "غياب")]
-        var names: [String] = []
-        for k in kinds where l.contains(where: { $0.key.hasPrefix(k.0) }) { names.append(k.1) }
-        return DeckBanner(l.count, names.joined(separator: "، ") + ". تنتهي في دقيقة")
-    }
-    private func sub(_ x: Meet) -> String {
-        if here.contains(x.h["id"].s) { return "ينتظر عند الباب" }
-        if x.state == "sorry" && !x.reason.isEmpty { return x.reason }
-        return x.h["portion"].span.map(spanText) ?? "بلا وِرد"
-    }
-    private var line: some View {
-        let l = today, none = l.isEmpty, n = now
-        let left: Int = l.filter { $0.open }.count
-        var about: String = "انتهت كلّها، تقبّل الله منك"
-        if none { about = "وهذه أقربها" } else if left > 0 { about = "بقي " + meetingsText(left) }
-        let many = l.filter { $0.state == "next" || $0.state == "late" }.count > 1
-        return Card {
-            Head(none ? "لا لقاءات اليوم" : "يومك", about, "day")
-            Agenda(none ? Array(later.prefix(4)) : l, sub: { sub($0) }, name: { none ? $0.who + "، " + day($0.at, n) : $0.who }, f: iAmF, pick: { open = $0 })
-            if many { LinkBtn("تعذّر عليّ بقيّة اليوم", "bell-off") { off = true } }
-        }
-    }
-}
-/// The next one to come: the two of them on their rugs, and between them his name and what he will read.
-private struct NextMeeting: View {
-    let x: Meet, now: Int, waits: Bool
-    let details: () -> Void
-    private var live: Bool { x.state == "live" }
-    private var top: String {
-        if live { return "لقاؤك الجاري" }
-        if x.state == "late" { return "حان لقاؤه" }
-        let left: Int = (x.at - now + MIN / 2) / MIN
-        return left < 60 ? "بعد " + minutes(max(1, left)) : "التالي"
-    }
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
-        VStack(spacing: 0) {
-            Seats(f: iAmF, .rest) { midst }.padding(.horizontal, 6)
-            VStack(spacing: 9) { words }.padding(.horizontal, 20)
-        }
-        .padding(.bottom, 18).frame(maxWidth: .infinity).foregroundStyle(Purple)
-        .background { shape.fill(HeroFill) }.overlay { shape.strokeBorder(Hair, lineWidth: 1).allowsHitTesting(false) }.soft(34, a: 0.2)
-    }
-    @ViewBuilder private var midst: some View {
-        Txt(top, .tiny, Green, center: true)
-        Txt(callName(x.who), .headlineM, center: true, lines: 1).minimumScaleFactor(0.6)
-        if let s = x.h["portion"].span { Txt(spanText(s), .tiny, center: true, lines: 2) }
-    }
-    @ViewBuilder private var words: some View {
-        if waits { Pill("عند الباب الآن، ينتظرك", Leafy, .white, icon: "live") }
-        Txt(whenText(x.at, now) + "، " + minutes(x.h["duration"].i), .title, center: true)
-        Btn(live ? "عُد إلى اللقاء" : g("ابدأ اللقاء", "ابدئي اللقاء"), .go, icon: "live") { Store.shared.go("/app/live/" + x.h["id"].s) }
-        LinkBtn("خطّته وتفاصيله", "list", Purple, act: details)
-    }
-}
-
 /// The half hour shared out before it begins: one bar, then its parts. `spent`: the minute they are in, while they meet.
 struct PlanView: View {
     let l: [Part], spent: Int
@@ -144,7 +41,7 @@ func planFor(_ h: J) -> [Part] {
     return planOf(kind: h["kind"].s, minutes: h["duration"].i, portion: x, review: h["review"].span, open: h["openMarks"].i, first: h["lastAt"].no && x == nil)
 }
 
-private struct DayOffSheet: View {
+struct DayOffSheet: View {
     let rest: [Meet]
     @State private var why = ""
     @State private var w = Work()
@@ -322,14 +219,23 @@ private struct FreeTime: Identifiable { let id: Int }
 struct SheikhCalendar: View {
     @State private var open: Meet?
     @State private var extra: FreeTime?
+    @State private var off = false
     private let hoursUrl = "/supervisor/hours"
+    /// What remains of today.
+    private var rest: [Meet] {
+        guard let d = Store.shared.data[Store.shared.home] else { return [] }
+        let now: Int = Store.shared.tick, from: Int = midnight(now)
+        return agenda(d["halaqat"].list, from, from + DAY, now, d["met"].list, d["excuses"].list).filter { $0.state == "next" || $0.state == "late" }
+    }
     private func saved() { Store.shared.refresh(Store.shared.home, hoursUrl) }
     var body: some View {
         Page(Store.shared.home, hoursUrl) {
             if Zone.abroad { Warn("الأوقات بتوقيت عمّان.", "clock") }
             Load(Store.shared.home) { d in Load(hoursUrl) { h in week(d, h) } }
+            if rest.count > 1 { Btn("تعذّر عليّ بقيّة اليوم", .soft, icon: "bell-off") { off = true } }
             Btn("أوقاتي وإجازاتي", .soft, icon: "clock") { Store.shared.go("/app/hours") }
         }
+        .sheet(isPresented: $off) { DayOffSheet(rest: rest) }
         .sheet(item: $open) { MeetSheet(x: $0, saved: saved) }
         .sheet(item: $extra) { ExtraSheet(pairs: Store.shared.data[Store.shared.home]?["halaqat"].list ?? [], at: $0.id, saved: saved) }
     }

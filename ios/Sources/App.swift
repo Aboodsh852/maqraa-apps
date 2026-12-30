@@ -86,6 +86,7 @@ extension Store {
     /// Signing out by one's own hand also forgets what this phone kept for him alone.
     func goodbye() async {
         await signOut(); Takes.shared.forget(); Flags.shared.clear(); UserDefaults.standard.removeObject(forKey: "pact"); UserDefaults.standard.removeObject(forKey: "found")
+        UserDefaults.standard.removeObject(forKey: "recited"); Handy.forget()
         Khatmas.shared.save(nil); Daily.set("day", nil, "", "", ""); Dates.on = false; Dates.drop(); Outside.clear()
     }
 }
@@ -125,21 +126,31 @@ struct Root: View {
 
 // ───── Four doors, each keeping its own way; the page's name above, the floating bar below ─────
 /// Screens with work of their own at the foot: the bar steps aside.
-private func standsAlone(_ h: String) -> Bool { h == "/app/session" || h == "/app/recite" || h == "/app/deck" || h == "/app/season" }
+private func standsAlone(_ h: String) -> Bool { h == "/app/session" || h == "/app/recite" || h == "/app/deck" || h == "/app/season" || h == "/app/challenge" }
+/// Screens that draw their own head, sky and ground.
+private func bare(_ h: String) -> Bool { h == "/app" || h == "/app/challenge" }
 private struct LiveDoor: Identifiable { let id: String }
 private struct Shell: View {
     @Environment(\.scenePhase) private var phase
+    @Environment(\.colorScheme) private var scheme
     private var s: Store { Store.shared }
     private var tabs: [Tab] { TABS[s.me?.role ?? ""] ?? [] }
     /// Each home page that arrives is a new one, whoever asked for it.
     private var stamp: ObjectIdentifier? { guard let v = s.data[s.home]?.v else { return nil }; return ObjectIdentifier(v as AnyObject) }
     var body: some View {
-        ZStack { doors; Footing(tabs: tabs, near: near) }
+        ZStack { doors; Footing(tabs: tabs, near: hushed ? nil : near) }
+            .onChange(of: overSky, initial: true) { _, on in ClockInk.shared.set(on ? .lightContent : nil) }
+            .onDisappear { ClockInk.shared.set(nil) }
             .task(id: "\(s.me?.code ?? "")\(phase == .active)") { await watch() }
             .onChange(of: stamp, initial: true) { keep() }
             .fullScreenCover(item: Binding<LiveDoor?>(get: { s.live.map { LiveDoor(id: $0) } }, set: { s.live = $0?.id })) { x in room(x.id) }
             .sheet(isPresented: Binding<Bool>(get: { s.asked }, set: { s.asked = $0 })) { HelperSheet() }
     }
+    private var atHome: Bool { s.tab == "/app" && (s.paths["/app"] ?? []).isEmpty }
+    /// At home the sky's own button leads to the meeting: while it is in sight the bar's middle stays «اطلب», so that one thing is green.
+    private var hushed: Bool { atHome && Sight.shared.button && (near.map { $0["id"].s == Sight.shared.meet } ?? true) }
+    /// By day the clock above is written in white over the sky, and the phone's way everywhere else.
+    private var overSky: Bool { scheme == .light && s.live == nil && (atHome ? Sight.shared.light : Sight.shared.elsewhere) }
     private var doors: some View {
         TabView(selection: Binding<String>(get: { s.tab }, set: { s.tab = $0 })) {
             ForEach(tabs) { t in door(t).toolbar(.hidden, for: .tabBar).tag(t.href) }
@@ -185,6 +196,14 @@ private struct Dress: ViewModifier {
     private var playing: Bool { Recite.shared.mini && href != "/app/recite" }
     private var foot: CGFloat { standsAlone(href) ? 28 : playing ? 176 : 106 }
     func body(content: Content) -> some View {
+        if bare(href) { alone(content) } else { dressed(content) }
+    }
+    private func alone(_ content: Content) -> some View {
+        content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { if root { SwipeBack().frame(width: 0, height: 0) } }.background { SheetFoot.ignoresSafeArea() }
+            .toolbar(.hidden, for: .navigationBar).toolbar(.hidden, for: .tabBar)
+    }
+    private func dressed(_ content: Content) -> some View {
         content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .safeAreaInset(edge: .top, spacing: 0) { VStack(spacing: 0) { Head_(href: href, root: root); OfflineLine() }.background { HeadAir() } }
             .safeAreaInset(edge: .bottom, spacing: 0) { if standsAlone(href) && playing { Color.clear.frame(height: 74) } } // the player floats there
@@ -219,7 +238,7 @@ private struct OfflineLine: View {
             .padding(.horizontal, 14).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading).background(Tint2, in: Capsule()).padding(.horizontal, 14).padding(.vertical, 3)
     }
 }
-/// The top of a page: at home a greeting, elsewhere its name.
+/// The top of a page: its name. The home has a sky of its own instead.
 private struct Head_: View {
     let href: String, root: Bool
     private var s: Store { Store.shared }
@@ -228,23 +247,12 @@ private struct Head_: View {
     var body: some View {
         HStack(spacing: 10) {
             if root { face } else { Round("back", "رجوع") { s.stepBack() } }
-            Group { if href == "/app" { hello } else { Txt(titleOf(href), .headline, lines: 1).minimumScaleFactor(0.7) } }.frame(maxWidth: .infinity, alignment: .leading)
+            Txt(titleOf(href), .headline, lines: 1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
             if root { Round("list", "كلّ الأدوات") { s.go("/app/more") }; bell }
         }.padding(.horizontal, 16).padding(.vertical, 7)
     }
     private var face: some View {
         Button { buzz(); s.go("/app/me") } label: { Ava(name, s.me?.f ?? false, 48).overlay { Circle().strokeBorder(Paper, lineWidth: 2) } }.buttonStyle(.plain).accessibilityLabel("حسابي")
-    }
-    private var today: String {
-        let t = s.tick, d = DAYS[weekDay(t)]
-        if s.me?.admin == true { return "\(d) \(dayMonth(t))، \(hijri(t))" }
-        return "السلام عليكم، \(d) \(hijri(t))"
-    }
-    private var hello: some View { VStack(alignment: .leading, spacing: 0) { Txt(today, .caption, lines: 1).minimumScaleFactor(0.8); who.minimumScaleFactor(0.7) } }
-    @ViewBuilder private var who: some View {
-        if s.me?.admin == true { HStack(spacing: 6) { Txt("المقرأة", .headline, lines: 1); Penned("اليوم", .headline) } }
-        else if name.hasPrefix("ال") { Txt(name, .headline, lines: 1) }
-        else { HStack(spacing: 6) { Txt("يا", .headline, lines: 1); Penned(callName(name), .headline) } }
     }
     private var bell: some View { Round("bell", "الإشعارات") { s.go("/app/notices") }.overlay(alignment: .topLeading) { if unread > 0 { count_.allowsHitTesting(false) } } }
     private var count_: some View {
@@ -262,7 +270,7 @@ private struct Footing: View {
         GeometryReader { g in
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                if here != "/app/recite" { MiniPlayer() }
+                if here != "/app/recite" && here != "/app/challenge" { MiniPlayer() }
                 if !alone { Dock(tabs: tabs, near: near).transition(.move(edge: .bottom).combined(with: .opacity)) }
             }
             .padding(.bottom, g.safeAreaInsets.bottom > 0 ? -6 : 8).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -272,7 +280,7 @@ private struct Footing: View {
     /// The page grows faint before it goes under the bar.
     private var fade: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 0); LinearGradient(colors: [Ground.opacity(0), Ground.opacity(0.94)], startPoint: .top, endPoint: .bottom).frame(height: 92); Ground.opacity(0.94).frame(height: 40)
+            Spacer(minLength: 0); LinearGradient(stops: [.init(color: SheetFoot.opacity(0), location: 0), .init(color: SheetFoot, location: 0.6)], startPoint: .top, endPoint: .bottom).frame(height: 100)
         }.ignoresSafeArea(edges: .bottom).allowsHitTesting(false)
     }
 }
@@ -281,6 +289,8 @@ private struct Dock: View {
     let tabs: [Tab], near: J?
     private var s: Store { Store.shared }
     private var live: Bool { near?["liveAt"].yes == true }
+    /// By night the page of the home is deeper than the cards of the others, and the bar with it.
+    private var home: Bool { s.here == "/app" }
     private let dusk = Color(.sRGB, red: 0.17, green: 0.13, blue: 0.38)
     var body: some View {
         ZStack(alignment: .top) { bar.padding(.top, 13); centre }
@@ -289,7 +299,7 @@ private struct Dock: View {
     private var bar: some View {
         HStack(spacing: 0) { ForEach(Array(tabs.enumerated()), id: \.element.id) { i, t in if i == 2 { Color.clear.frame(width: 74, height: 1) }; door(t) } }
             .padding(.horizontal, 9).frame(height: 70)
-            .background { Capsule().fill(Paper).shadow(color: dusk.opacity(0.26), radius: 11, y: 11) }.overlay { Capsule().strokeBorder(Hair, lineWidth: 1).allowsHitTesting(false) }
+            .background { Capsule().fill(home ? SheetPaper : Paper).shadow(color: dusk.opacity(0.26), radius: 11, y: 11) }.overlay { Capsule().strokeBorder(Hair, lineWidth: 1).allowsHitTesting(false) }
     }
     private func door(_ t: Tab) -> some View {
         let on = s.tab == t.href, n = waiting(t.href)
@@ -344,7 +354,7 @@ private struct SwipeBack: UIViewControllerRepresentable {
 }
 
 private let TITLES: [String: String] = ["/app": "المقرأة", "/app/times": "مواعيدي", "/app/mushaf": "المصحف", "/app/turns": "تلاواتي", "/app/train": "تدريب اليوم", "/app/review": "مراجعة اليوم", "/app/practice": "مدرّب الحفظ", "/app/words": "كلماتي", "/app/quiz": "اختبر نفسك", "/app/notebook": "دفتري", "/app/session": "جلسة اليوم", "/app/recite": "المُسمِّع", "/app/khatma": "ختمة التلاوة", "/app/path": "مسيرتي", "/app/deck": "ما ينتظر قرارك",
-    "/app/plan": "الأوراد", "/app/hours": "أوقاتي وإجازاتي", "/app/isnad": "الختمات والإجازات", "/app/log": "سجلّ اللقاءات", "/app/lessons": "الفوائد", "/app/announce": "الرسائل", "/app/requests": "الطلبات", "/app/people": "الناس", "/app/report": "نبض المقرأة", "/app/automation": "العمل التلقائي", "/app/notices": "الإشعارات", "/app/me": "حسابي", "/app/more": "كلّ الأدوات", "/app/mirror": "مرآة التلاوة", "/app/voice": "سجّل واسمع نفسك", "/app/letters": "رسائل جاهزة", "/app/alerts": "إعدادات الإشعارات", "/app/find": "ابحث في القرآن", "/app/ready": "هل هاتفي جاهز؟", "/app/season": "حصاد الشهر", "/app/board": "لوحة اليوم"]
+    "/app/plan": "الأوراد", "/app/hours": "أوقاتي وإجازاتي", "/app/isnad": "الختمات والإجازات", "/app/log": "سجلّ اللقاءات", "/app/lessons": "الفوائد", "/app/announce": "الرسائل", "/app/requests": "الطلبات", "/app/people": "الناس", "/app/report": "نبض المقرأة", "/app/automation": "العمل التلقائي", "/app/notices": "الإشعارات", "/app/me": "حسابي", "/app/more": "كلّ الأدوات", "/app/mirror": "مرآة التلاوة", "/app/voice": "سجّل واسمع نفسك", "/app/letters": "رسائل جاهزة", "/app/alerts": "إعدادات الإشعارات", "/app/find": "ابحث في القرآن", "/app/ready": "هل هاتفي جاهز؟", "/app/season": "حصاد الشهر", "/app/board": "لوحة اليوم", "/app/challenge": "تحدّي الحفظ"]
 @MainActor private func titleOf(_ h: String) -> String {
     if let t = TITLES[h] { return t }
     switch h { case "/app/calendar": return Store.shared.me?.admin == true ? "المواعيد" : "التقويم"; case "/app/students": return g("طلابي", "طالباتي"); case "/app/questions": return g("أسئلة طلابك", "أسئلة طالباتك"); default: break }
@@ -358,11 +368,12 @@ struct Screen: View {
     private var id: String { let p = href.split(separator: "/"); return p.count > 2 ? String(p[2]) : "" }
     private var me: Me? { Store.shared.me }
     var body: some View {
-        if href == "/app/notices" { NoticesScreen() } else if href == "/app/me" { MeScreen() } else if href == "/app/more" { MoreScreen() } else if href == "/app/alerts" { AlertsScreen() } else if href.hasPrefix("/app/cert/") { CertScreen(id: id) } else if href.hasPrefix("/app/ijazah/") { IjazahScreen(id: id) }
+        if bare(href) { own } else if href == "/app/notices" { NoticesScreen() } else if href == "/app/me" { MeScreen() } else if href == "/app/more" { MoreScreen() } else if href == "/app/alerts" { AlertsScreen() } else if href.hasPrefix("/app/cert/") { CertScreen(id: id) } else if href.hasPrefix("/app/ijazah/") { IjazahScreen(id: id) }
         else if href == "/app/find" { FindScreen() } else if href == "/app/ready" && me?.admin == false { ReadyScreen() } else if href == "/app/season" && me?.admin == false { SeasonScreen() }
         else if href == "/app/live" { Nearest() } else if href == "/app/khatma" && me?.admin == false { KhatmaScreen() } else if href == "/app/deck" && me?.student == false { DeckScreen() } else if href == "/app/letters" && me?.student == false { LettersScreen() }
         else { switch me?.role { case "student": student; case "supervisor": sheikh; case "admin": admin; default: EmptyView() } }
     }
+    @ViewBuilder private var own: some View { if href == "/app" { HomeScreen() } else if me?.admin == false { ChallengeScreen() } else { Astray() } }
     @ViewBuilder private var student: some View {
         switch href { case "/app/times": TimesScreen(); case "/app/mushaf": MushafScreen(); case "/app/turns": TurnsScreen(); case "/app/train": TrainScreen(); case "/app/review": ReviewScreen(); default: study }
     }
@@ -370,19 +381,21 @@ struct Screen: View {
         switch href { case "/app/practice": PracticeScreen(); case "/app/words": WordsScreen(); case "/app/quiz": QuizScreen(); case "/app/notebook": NotebookScreen(); case "/app/month": MonthScreen(path: "/student/month"); default: road }
     }
     @ViewBuilder private var road: some View {
-        switch href { case "/app/session": SessionScreen(); case "/app/recite": TasmeeScreen(); case "/app/path": PathScreen(); case "/app/mirror": MirrorScreen(); case "/app/voice": VoiceScreen(); default: StudentToday() }
+        switch href { case "/app/session": SessionScreen(); case "/app/recite": TasmeeScreen(); case "/app/path": PathScreen(); case "/app/mirror": MirrorScreen(); case "/app/voice": VoiceScreen(); default: Astray() }
     }
     @ViewBuilder private var sheikh: some View {
         switch href { case "/app/calendar": SheikhCalendar(); case "/app/students": StudentsScreen(); case "/app/plan": PlanScreen(); case "/app/hours": HoursScreen(); case "/app/isnad": IsnadScreen(); case "/app/questions": QuestionsScreen(); default: more }
     }
     @ViewBuilder private var more: some View {
-        switch href { case "/app/log": LogScreen(); case "/app/lessons": LessonsScreen(); case "/app/announce": AnnounceScreen(); case "/app/mushaf": MushafScreen(); case "/app": SheikhToday(); default: file }
+        switch href { case "/app/log": LogScreen(); case "/app/lessons": LessonsScreen(); case "/app/announce": AnnounceScreen(); case "/app/mushaf": MushafScreen(); default: file }
     }
-    @ViewBuilder private var file: some View { if href.hasSuffix("/mushaf") { MushafScreen(student: id) } else if href.hasSuffix("/month") { MonthScreen(path: "/supervisor/students/\(id)/month") } else if href.hasPrefix("/app/students/") { StudentScreen(id: id) } else { SheikhToday() } }
+    @ViewBuilder private var file: some View { if href.hasSuffix("/mushaf") { MushafScreen(student: id) } else if href.hasSuffix("/month") { MonthScreen(path: "/supervisor/students/\(id)/month") } else if href.hasPrefix("/app/students/") { StudentScreen(id: id) } else { Astray() } }
     @ViewBuilder private var admin: some View {
-        switch href { case "/app/requests": RequestsScreen(); case "/app/calendar": AdminCalendar(); case "/app/people": PeopleScreen(); case "/app/report": ReportScreen(); case "/app/announce": AnnounceScreen(); case "/app/automation": AutomationScreen(); case "/app/board": BoardScreen(); case "/app/mushaf": MushafScreen(); case "/app": AdminToday(); default: person }
+        switch href { case "/app/requests": RequestsScreen(); case "/app/calendar": AdminCalendar(); case "/app/people": PeopleScreen(); case "/app/report": ReportScreen(); case "/app/announce": AnnounceScreen(); case "/app/automation": AutomationScreen(); case "/app/board": BoardScreen(); case "/app/mushaf": MushafScreen(); default: person }
     }
-    @ViewBuilder private var person: some View { if href.hasSuffix("/month") { MonthScreen(path: "/admin/people/\(id)/month") } else if href.hasPrefix("/app/people/") { PersonScreen(id: id) } else { AdminToday() } }
+    @ViewBuilder private var person: some View { if href.hasSuffix("/month") { MonthScreen(path: "/admin/people/\(id)/month") } else if href.hasPrefix("/app/people/") { PersonScreen(id: id) } else { Astray() } }
 }
+/// An address that is not of his screens.
+private struct Astray: View { var body: some View { Page { Card { Nothing("search", "لم نجد هذه الصفحة", "لعلّها لحسابٍ آخر، أو أُزيلت."); Btn("إلى صفحتي الأولى", .soft) { let s = Store.shared; s.paths[s.tab] = []; s.tab = "/app"; s.paths["/app"] = [] } } } } }
 /// Someone asked for «the meeting» without saying which: the page steps back and the nearest opens in its place.
 private struct Nearest: View { var body: some View { Color.clear.task { try? await Task.sleep(for: .milliseconds(450)); let s = Store.shared; if s.here == "/app/live" { s.stepBack(); s.visit("/app/live") } } } }

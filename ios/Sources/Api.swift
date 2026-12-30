@@ -75,6 +75,7 @@ struct Me { let name, role, gender, code: String; let child: Bool; var f: Bool {
     var page = 0
     var straight = ""
     @ObservationIgnored private var toastId = 0
+    @ObservationIgnored private var came: [String: Int] = [:]
     private static let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "kept")
     private func worth(_ u: String) -> Bool { u.range(of: "^/(student|supervisor|admin)/(home|progress|notebook|lessons|turns)$|^/notices$", options: .regularExpression) != nil }
     private func file(_ u: String) -> URL { Self.dir.appending(path: u.replacingOccurrences(of: "/", with: "_")) }
@@ -85,18 +86,24 @@ struct Me { let name, role, gender, code: String; let child: Bool; var f: Bool {
         do { let r = try await Api.get("/me"); offline = false; door = r["door"].orNil; if r["user"].no { if me != nil { forget() } } else { become(r["user"]) } } catch { offline = true }
         ready = true
     }
-    func forget() { me = nil; data = [:]; errors = [:]; paths = [:]; tab = ""; live = nil; Keychain.set("me", nil); Keychain.set("cookie", nil); try? FileManager.default.removeItem(at: Self.dir); Notify.clear() }
+    func forget() { me = nil; data = [:]; came = [:]; errors = [:]; paths = [:]; tab = ""; live = nil; Keychain.set("me", nil); Keychain.set("cookie", nil); try? FileManager.default.removeItem(at: Self.dir); Notify.clear() }
     func signOut() async { Recite.shared.stop(); await Push.off(); _ = try? await Api.post("/auth/logout"); forget() }
     func tell(_ t: String, _ w: Bool = false) { toast = t; warn = w; toastId += 1; let id = toastId; UINotificationFeedbackGenerator().notificationOccurred(w ? .warning : .success); Task { try? await Task.sleep(for: .seconds(w ? 5 : 3.4)); if id == toastId { toast = "" } } }
     func fail(_ e: Error) { if e is CancellationError { return }; if let a = e as? ApiError, a.status == 401, a.code == "sign_in" { forget() }; tell(say(e), true) }
     func kept(_ u: String) -> J? { if let d = data[u] { return d }; guard worth(u), let d = try? Data(contentsOf: file(u)), let o = try? JSONSerialization.jsonObject(with: d) else { return nil }; return J(o) }
     func load(_ u: String) async {
-        do { let d = try await Api.get(u); data[u] = d; errors[u] = nil; offline = false; if worth(u), let raw = try? JSONSerialization.data(withJSONObject: d.v ?? [:]) { try? FileManager.default.createDirectory(at: Self.dir, withIntermediateDirectories: true); try? raw.write(to: file(u), options: .completeFileProtectionUntilFirstUserAuthentication) } }
+        do { let d = try await Api.get(u); came[u] = nowMs(); data[u] = d; errors[u] = nil; offline = false; if worth(u), let raw = try? JSONSerialization.data(withJSONObject: d.v ?? [:]) { try? FileManager.default.createDirectory(at: Self.dir, withIntermediateDirectories: true); try? raw.write(to: file(u), options: .completeFileProtectionUntilFirstUserAuthentication) } }
         catch let e as ApiError { errors[u] = e; if e.status == 401 { forget() }; if e.status == 0 { offline = true } } catch {}
+    }
+    /// When this address last answered, so that an old answer is never taken for a new one; 0 when it never did.
+    func answered(_ u: String) -> Int {
+        if let t = came[u] { return t }
+        guard worth(u), let a = try? FileManager.default.attributesOfItem(atPath: file(u).path), let d = a[.modificationDate] as? Date else { return 0 }
+        return Int(d.timeIntervalSince1970 * 1000)
     }
     func refresh(_ u: String...) { Task { for x in u { await load(x) } } }
     /// The same addresses as the site, so a notice opens the very screen it speaks of.
-    func go(_ raw: String) { let h = String(raw.prefix { $0 != "?" }); if h.hasPrefix("/app/live/") { live = String(h.dropFirst(10)); return }; if TABS[me?.role ?? ""]?.contains(where: { $0.href == h }) == true { tab = h; paths[h] = [] } else { paths[tab, default: []].append(h) } }
+    func go(_ raw: String) { let h = String(raw.prefix { $0 != "?" }); if h.hasPrefix("/app/live/") { live = String(h.dropFirst(10)); return }; if TABS[me?.role ?? ""]?.contains(where: { $0.href == h }) == true { tab = h; paths[h] = [] } else if paths[tab]?.last != h { paths[tab, default: []].append(h) } } // two quick touches open it once
     func open(_ u: URL) { let p = u.path(), f = u.fragment() ?? ""; if ["/app/activate", "/app/follow", "/app/verify", "/app/join"].contains(p) { link = "\(p)#\(f)" } else if p.hasPrefix("/app"), me != nil { link = ""; go(p) } }
 }
 @MainActor func g(_ m: String, _ f: String) -> String { Store.shared.me?.gender == "f" ? f : m }

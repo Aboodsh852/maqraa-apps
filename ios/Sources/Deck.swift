@@ -174,28 +174,6 @@ func inviteLetter(_ x: J) -> Letter { Letter(name: x["name"].s, f: x["gender"].s
     return x
 }
 
-// ───── The door to it, on the first page ─────
-struct DeckBanner: View {
-    let n: Int, sub: String
-    init(_ n: Int, _ sub: String) { self.n = n; self.sub = sub }
-    var body: some View { if n > 0 { TapCard(pad: 15, act: { Store.shared.go("/app/deck") }) { row } } }
-    private var row: some View {
-        HStack(spacing: 14) {
-            two
-            VStack(alignment: .leading, spacing: 1) { Txt(count(n, "قرارٌ جاهز", "قراران جاهزان", "قرارات جاهزة", "قرارًا جاهزًا"), .title); Txt(sub, .caption) }.frame(maxWidth: .infinity, alignment: .leading)
-            Icon("next", 18, Green, weight: 2.4).frame(width: 40, height: 40).background(Wash, in: Circle())
-        }
-    }
-    /// Two cards, one behind the other: their places are the same whichever way the page reads.
-    private var two: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Tint2).frame(width: 42, height: 50).rotationEffect(.degrees(-9)).offset(x: 9)
-            Txt(ar(n), .headline, .white, lines: 1).minimumScaleFactor(0.6).frame(width: 44, height: 52).background(GreenFill, in: shape).soft(14, a: 0.3, blur: 9, y: 4).offset(y: 6)
-        }.frame(width: 58, height: 58, alignment: .topLeading).environment(\.layoutDirection, .leftToRight)
-    }
-}
-
 // ───── The cards on the table ─────
 /// What is left of them, and what became of those that are gone.
 @MainActor @Observable private final class DeckPile {

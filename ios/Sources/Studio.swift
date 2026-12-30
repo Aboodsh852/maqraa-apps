@@ -11,6 +11,17 @@ enum Studio {
         return false
         #endif
     }()
+    /// What a picture asks of a screen: the hour of the sky, how far down the page, which question. Nothing outside the pictures.
+    static func look(_ k: String) -> String {
+        #if DEBUG
+        return asked[k] ?? ""
+        #else
+        return ""
+        #endif
+    }
+    #if DEBUG
+    private static let asked: [String: String] = ProcessInfo.processInfo.environment.filter { $0.key.hasPrefix("MQ_") }
+    #endif
     @MainActor static func pose() async {
         #if DEBUG
         let e = ProcessInfo.processInfo.environment, s = Store.shared

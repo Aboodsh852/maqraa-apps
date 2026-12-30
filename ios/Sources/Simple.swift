@@ -20,6 +20,7 @@ struct Hall: Identifiable { let id: String; let doors: [Doorway] }
         learn.append(Doorway("/app/voice", "voice", "سجّل واسمع نفسك", "قارن تلاوتك بصوت القارئ"))
         learn.append(Doorway("/app/practice", "phones", "مدرّب الحفظ", "آيةً آية، بالتكرار والستر"))
         learn.append(Doorway("/app/train", "swap", "تدريب اليوم", "كلماتك وما حان وقت مراجعته"))
+        learn.append(Doorway("/app/challenge", "tiles", "تحدّي الحفظ", g("رتّب الآية، وأكملها، واعرف ما يليها", "رتّبي الآية، وأكمليها، واعرفي ما يليها")))
         learn.append(Doorway("/app/quiz", "spark", "اختبر نفسك", "خمسة مواضع من محفوظك"))
         learn.append(Doorway("/app/khatma", "mushaf", "ختمة التلاوة", "تقسم المصحف على أيّامك"))
         let far: [Doorway] = [Doorway("/app/path", "path", "مسيرتي", "أيّامك وصفحاتك وحضورك"), Doorway("/app/mirror", "eye", "مرآة التلاوة", "ما يتكرّر من الملاحظات، وهل يقلّ"), Doorway("/app/season", "spark", "حصاد الشهر", "ما جمعته في ثلاثين يومًا"), Doorway("/app/month", "table", "تقرير الشهر", "صفحةٌ ترسلها لأهلك")]
@@ -32,7 +33,7 @@ struct Hall: Identifiable { let id: String; let doors: [Doorway] }
         var pupils: [Doorway] = [Doorway("/app/questions", "talk", "الأسئلة", "ما كتبوه لك، وجوابك عنه"), Doorway("/app/letters", "send", "رسائل جاهزة", "كلمةٌ مكتوبة لمن غاب أو أتقن"), Doorway("/app/announce", "horn", "رسالةٌ لهم", "تصل هواتفهم دفعةً واحدة"), Doorway("/app/lessons", "bookmark", "الفوائد", "ما تكتبه لهم ليرجعوا إليه")]
         let pairs: [J] = home?["halaqat"].list ?? []
         if pairs.contains(where: { $0["kind"].s == "ijazah" }) { pupils.append(Doorway("/app/isnad", "star", "الختمات والإجازات", "ما أتمّوه عليك")) }
-        let own: [Doorway] = [Doorway("/app/season", "spark", "حصاد الشهر", "ما نفع الله به على يديك"), Doorway("/app/mushaf", "mushaf", "المصحف", "اقرأ واستمع"), Doorway("/app/find", "search", "ابحث في القرآن", "بكلمةٍ من آية، بلا إنترنت"), Doorway("/app/ready", "phones", "هل هاتفي جاهز؟", "الشبكة والمايك والسمّاعة"), Doorway("/app/khatma", "day", "ختمة التلاوة", "تقسم المصحف على أيّامك")]
+        let own: [Doorway] = [Doorway("/app/season", "spark", "حصاد الشهر", "ما نفع الله به على يديك"), Doorway("/app/mushaf", "mushaf", "المصحف", "اقرأ واستمع"), Doorway("/app/find", "search", "ابحث في القرآن", "بكلمةٍ من آية، بلا إنترنت"), Doorway("/app/ready", "phones", "هل هاتفي جاهز؟", "الشبكة والمايك والسمّاعة"), Doorway("/app/khatma", "day", "ختمة التلاوة", "تقسم المصحف على أيّامك"), Doorway("/app/challenge", "tiles", "تحدّي الحفظ", g("رتّب الآية، وأكملها، واعرف ما يليها", "رتّبي الآية، وأكمليها، واعرفي ما يليها"))]
         return [Hall(id: "لقاءاتك", doors: meets), Hall(id: g("طلابك", "طالباتك"), doors: pupils), Hall(id: "لك", doors: own)]
     }
     let daily: [Doorway] = [Doorway("/app/deck", "bolt", "ما ينتظر قرارك", "بطاقةً بطاقة، والمقترح جاهز"), Doorway("/app/letters", "send", "رسائل جاهزة", "تذكير اليوم، ومن يغيب، ومن يُشكر"), Doorway("/app/announce", "horn", "الرسائل", "إلى الطلاب أو المشايخ أو الجميع")]
@@ -52,6 +53,7 @@ struct MoreScreen: View {
         }
     }
     @State private var find = ""
+    @State private var choosing = false
     private var key: String { Quran.plain(find.trimmingCharacters(in: .whitespaces)) }
     private var who: [J] {
         if s.me?.student == true { return [] }
@@ -69,7 +71,10 @@ struct MoreScreen: View {
         }
     }
     @ViewBuilder private var all: some View {
-        Card(pad: 14) { Line("اطلب بكلامك", hint, "voice", true, act: { s.asked = true }) { Icon("next", 17) } }
+        Card(pad: 14) {
+            Line(g("غيّر اختصاراتك", "غيّري اختصاراتك"), "أربعٌ تبقى قريبةً منك في الصفحة الأولى", "edit", act: { choosing = true }); Sep()
+            Line("اطلب بكلامك", hint, "voice", true, act: { s.asked = true }) { Icon("next", 17) }
+        }.sheet(isPresented: $choosing) { if let me = s.me { HandySheet(me: me) } }
         ForEach(halls) { hall($0) }
         Card { Txt("التطبيق", .title); Line("إعدادات الإشعارات", "ما يصلك، ومتى", "bell", act: { s.go("/app/alerts") }); Sep(); Line("حسابي", "المظهر وكلمة المرور وأجهزتك", "me", act: { s.go("/app/me") }) }
     }
@@ -81,9 +86,6 @@ struct MoreScreen: View {
         return Line(x.title, x.sub, x.icon, act: { s.go(x.id) }) { if n > 0 { Pill(ar(n), Solid, .white) } else { Icon("next", 17) } }
     }
 }
-/// The last line of a first page: what is not needed every day is one touch away.
-struct MoreLine: View { var body: some View { Card(pad: 12) { Line("كلّ الأدوات", "كلّ ما في المقرأة، مرتّبًا", "list", true, act: { Store.shared.go("/app/more") }) { Icon("next", 17) } } } }
-
 /// What reaches the phone, when, and whether anything on the phone stands in its way.
 struct AlertsScreen: View {
     @Environment(\.scenePhase) private var phase

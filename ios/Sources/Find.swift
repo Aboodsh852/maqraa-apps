@@ -8,6 +8,8 @@ enum Seeker {
         guard let u = Bundle.main.url(forResource: "words", withExtension: "txt"), let t = try? String(contentsOf: u, encoding: .utf8) else { return [] }
         return t.split(separator: "\n").map { line in line.split(separator: " ").map { $0.split(separator: "|") } }
     }()
+    /// How many words a verse has.
+    static func size(_ r: Ref) -> Int { let i: Int = r.index; return book.indices.contains(i) ? book[i].count : 0 }
     /// What is typed, folded as the words of the file were.
     static func fold(_ s: String) -> String {
         var b = ""
