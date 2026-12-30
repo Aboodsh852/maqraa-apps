@@ -51,7 +51,12 @@ enum Seeker {
         if n == 0 || parts.joined().count < 2 { return [] }
         let bare: String = text.replacingOccurrences(of: "(?<=[\\u0621-\\u065F])[أئؤ]", with: "", options: .regularExpression)
         var other: [String] = printed(bare).split(separator: " ").map(String.init); if other.count != n { other = parts }
-        let q: [Asked] = (0..<n).map { i in Asked(x: parts[i], alts: parts[i] == other[i] ? [parts[i]] : [parts[i], other[i]], bone: bone(parts[i]), first: i == 0, last: i == n - 1) }
+        var q: [Asked] = [] // one step at a time: as one expression the compiler gives up on it
+        for i in 0..<n {
+            let mine: String = parts[i], bared: String = other[i]
+            let alts: [String] = mine == bared ? [mine] : [mine, bared]
+            q.append(Asked(x: mine, alts: alts, bone: bone(mine), first: i == 0, last: i == n - 1))
+        }
         var out: [Found] = [], near: [Found] = []
         for (v, w) in book.enumerated() where w.count >= n {
             for at in 0...(w.count - n) {
