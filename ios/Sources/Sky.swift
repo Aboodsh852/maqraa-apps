@@ -70,6 +70,18 @@ enum SkyHour: String {
         }
         return out
     }
+    /// The same light in its upper part alone, cut there and not squeezed: what a low sky shows, for white words stand on all of it. `part`: how much of it, from the top.
+    func upper(_ part: CGFloat) -> [Gradient.Stop] {
+        let at: [CGFloat] = [0, 0.36, 0.47, 0.64, 0.77, 0.88, 1], l: [UInt32] = inks, end: CGFloat = min(1, max(0.1, part))
+        var out: [Gradient.Stop] = [Gradient.Stop(color: rgbOf(l[0]), location: 0)]
+        for i in 1..<7 {
+            if at[i] < end { out.append(Gradient.Stop(color: rgbOf(l[i]), location: at[i] / end)); continue }
+            let t: CGFloat = (end - at[i - 1]) / (at[i] - at[i - 1])
+            out.append(Gradient.Stop(color: inkBetween(l[i - 1], l[i], Double(t)), location: 1))
+            break
+        }
+        return out
+    }
     /// The bright disc, from its top down.
     var disc: [Gradient.Stop] {
         let a: Double, b: Double
@@ -79,6 +91,13 @@ enum SkyHour: String {
     var halos: [Double] { self == .night ? [0.045, 0.035, 0.03] : [0.08, 0.06, 0.05] }
 }
 
+private func inkBetween(_ a: UInt32, _ b: UInt32, _ t: Double) -> Color {
+    func part(_ at: UInt32) -> Double {
+        let x: Double = Double((a >> at) & 255), y: Double = Double((b >> at) & 255)
+        return (x + (y - x) * t) / 255
+    }
+    return Color(.sRGB, red: part(16), green: part(8), blue: part(0), opacity: 1)
+}
 /// One curve is at once the sky's edge and the page's shoulders.
 struct Seam: Shape {
     let d: CGFloat
@@ -697,6 +716,7 @@ private struct SkyBar: View {
 struct SeamBtn: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @State private var once = Once()
     let text: String, icon: String, live: Bool, still: Bool, wide: Bool, act: () -> Void
     /// `wide`: as wide as its place, at the end of a work.
     init(_ text: String, _ icon: String, live: Bool = false, still: Bool = false, wide: Bool = false, act: @escaping () -> Void) { self.text = text; self.icon = icon; self.live = live; self.still = still; self.wide = wide; self.act = act }
@@ -709,7 +729,7 @@ struct SeamBtn: View {
     }
     private var glow: Color { night ? rgbOf(0x7ECB62, 0.28) : rgbOf(0x5FAA43, 0.45) }
     var body: some View {
-        Button { buzz(); act() } label: {
+        Button { if once() { buzz(); act() } } label: {
             HStack(spacing: 10) { if !icon.isEmpty { Icon(icon, 22, ink, weight: 2.1) }; Words(text, 19, .bold, ink, center: true) }
                 .padding(.horizontal, 30).padding(.vertical, 11).frame(minWidth: 252, maxWidth: wide ? .infinity : nil, minHeight: 58)
                 .background { ground }.contentShape(Capsule())

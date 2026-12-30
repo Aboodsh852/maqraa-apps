@@ -43,18 +43,18 @@ func inviteLetter(_ x: J) -> Letter { Letter(name: x["name"].s, f: x["gender"].s
 }
 @MainActor private func swapDecision(_ h: J, _ f: Bool) -> Decision {
     let s: J = h["swap"], id: String = s["id"].s
-    var x = Decision("sw" + id, "swap", h["student"]["name"].s, f, "يطلب موعدًا آخر", timesText(s["times"].times))
+    var x = Decision("sw" + id, "swap", h["student"]["name"].s, f, fem(f, "يطلب موعدًا آخر", "تطلب موعدًا آخر"), timesText(s["times"].times))
     var t: String = "بدل: " + timesText(h["times"].times)
     if s["note"].yes { t += "\n«" + s["note"].s + "»" }
     x.body = t
-    x.yes = "اعتمده"
+    x.yes = fem(f, "اعتمده", "اعتمديه")
     x.act = { _ in try await Api.post("/supervisor/swaps/\(id)", ["ok": true]) }
     x.no = "لا يناسبني"
     x.deny = { try await Api.post("/supervisor/swaps/\(id)", ["ok": false]) }
     return x
 }
 @MainActor private func rateDecision(_ m: Meet, _ turn: String, _ f: Bool, _ now: Int) -> Decision {
-    var x = Decision("ra" + turn, "star", m.h["student"]["name"].s, f, "بلا تقدير", "كيف كانت قراءته؟")
+    var x = Decision("ra" + turn, "star", m.h["student"]["name"].s, f, "بلا تقدير", fem(f, "كيف كانت قراءته؟", "كيف كانت قراءتها؟"))
     x.body = "لقاء " + whenText(m.at, now)
     for (n, label) in RATES { x.choices.append(Decision.Choice(t: label, job: { try await Api.post("/supervisor/turns/\(turn)", ["rating": n]) })) }
     return x
@@ -66,10 +66,12 @@ func inviteLetter(_ x: J) -> Letter { Letter(name: x["name"].s, f: x["gender"].s
     let why: String = s["why"].s
     if why == "unread" && next == s["now"].span && rev == was { return nil }
     let k: Kind = kind(s["kind"].s), halaqa: String = s["halaqa"].s
-    let sorts: [String: String] = ["new": "أوّل وِردٍ له", "again": "قدّرتَ له «يعيد»، فيعيد وِرده", "forward": "قرأ وِرده، وهذا ما يليه بقدره"]
-    var x = Decision("pl" + halaqa, "mushaf", s["name"].s, f, sorts[why] ?? "وِرده القادم", spanText(next))
+    let his: [String: String] = ["new": "أوّل وِردٍ له", "again": "قدّرتَ له «يعيد»، فيعيد وِرده", "forward": "قرأ وِرده، وهذا ما يليه بقدره"]
+    let hers: [String: String] = ["new": "أوّل وِردٍ لها", "again": "قدّرتِ لها «تعيد»، فتعيد وِردها", "forward": "قرأت وِردها، وهذا ما يليه بقدرها"]
+    let sorts: [String: String] = f ? hers : his
+    var x = Decision("pl" + halaqa, "mushaf", s["name"].s, f, sorts[why] ?? fem(f, "وِرده القادم", "وِردها القادم"), spanText(next))
     if k.review, let rev { x.body = "ومراجعة: " + spanText(rev) } else if let r = RATING[s["last"]["rating"].i] { x.body = "آخر تقدير: " + r }
-    x.yes = "اعتمده"
+    x.yes = fem(f, "اعتمده", "اعتمديه")
     let one: [String: Any?] = ["halaqa": halaqa, "from": next.from, "to": next.to, "review": k.review ? rev : nil]
     x.act = { _ in try await Api.post("/supervisor/plans", ["list": [one]]) }
     x.href = "/app/plan"
@@ -78,21 +80,21 @@ func inviteLetter(_ x: J) -> Letter { Letter(name: x["name"].s, f: x["gender"].s
 }
 @MainActor private func askDecision(_ q: J, _ f: Bool, _ now: Int) -> Decision {
     let id: String = q["id"].s
-    var sort: String = "يسألك"
+    var sort: String = fem(f, "يسألك", "تسألك")
     if q["s"].yes { sort += " عن " + SURAHS[q["s"].i - 1] + " " + ar(q["a"].i) }
     var x = Decision("qu" + id, "talk", q["student"].s, f, sort, q["body"].s)
     x.body = whenText(q["at"].i, now)
-    x.yes = "أرسل الجواب"
+    x.yes = fem(f, "أرسل الجواب", "أرسلي الجواب")
     x.act = { t in try await Api.post("/supervisor/questions/\(id)/answer", ["answer": t]) }
     x.writes = "جوابك، بقلمك أو بصوتك"
-    x.ready = ["سؤالٌ حسن، نناقشه في لقائنا القادم إن شاء الله.", "نعم، وهو الصواب.", "أعد قراءة الموضع، ثم أخبرني بما فهمت."]
+    x.ready = ["سؤالٌ حسن، نناقشه في لقائنا القادم إن شاء الله.", "نعم، وهو الصواب.", fem(f, "أعد قراءة الموضع، ثم أخبرني بما فهمت.", "أعيدي قراءة الموضع، ثم أخبريني بما فهمتِ.")]
     return x
 }
 @MainActor private func missedDecision(_ h: J, _ f: Bool) -> Decision {
     let id: String = h["id"].s
-    var x = Decision("mi" + id, "heart", h["student"]["name"].s, f, "غاب لقاءين متتاليين", "أرسل له كلمةً تعيده؟")
-    x.yes = "أرسلها"
-    x.act = { t in try await Api.post("/announcements", ["audience": "halaqa", "halaqa": id, "title": "افتقدناك", "body": t]) }
+    var x = Decision("mi" + id, "heart", h["student"]["name"].s, f, fem(f, "غاب لقاءين متتاليين", "غابت لقاءين متتاليين"), fem(f, "أرسل له كلمةً تعيده؟", "أرسلي لها كلمةً تعيدها؟"))
+    x.yes = fem(f, "أرسلها", "أرسليها")
+    x.act = { t in try await Api.post("/announcements", ["audience": "halaqa", "halaqa": id, "title": fem(f, "افتقدناك", "افتقدناكِ"), "body": t]) }
     x.writes = "كلمتك"
     let him: String = "السلام عليكم، افتقدناك في لقاءاتنا، ونسأل الله أن تكون بخير. ننتظرك في موعدك القادم."
     let her: String = "السلام عليكم، افتقدناكِ في لقاءاتنا، ونسأل الله أن تكوني بخير. ننتظركِ في موعدكِ القادم."
@@ -116,27 +118,29 @@ func inviteLetter(_ x: J) -> Letter { Letter(name: x["name"].s, f: x["gender"].s
 }
 @MainActor private func requestDecision(_ r: J, _ mail: @escaping (J) -> Void) -> Decision {
     let id: String = r["id"].s
-    let head: String = audience(r["gender"].s, r["child"].yes) + "، يريد " + kind(r["kind"].s).label
+    let f: Bool = r["gender"].s == "f"
+    let head: String = audience(r["gender"].s, r["child"].yes) + fem(f, "، يريد ", "، تريد ") + kind(r["kind"].s).label
     let note: String = r["note"].yes ? "«" + r["note"].s + "»" : ""
     let alone: Bool = r["child"].yes && !r["solo_ok"].yes
-    var title: String = alone ? "ينقصه إذن وليّ أمره باللقاء الفرديّ" : "لا شيخ خاليًا في وقته الآن"
+    let lacks: String = fem(f, "ينقصه إذن وليّ أمره باللقاء الفرديّ", "ينقصها إذن وليّ أمرها باللقاء الفرديّ")
+    var title: String = alone ? lacks : fem(f, "لا شيخ خاليًا في وقته الآن", "لا شيخة خاليةً في وقتها الآن")
     var about: String = note
     var place: [String: Any?] = [:]
     let s: J = r["suggest"]
     if !s.no {
         title = timesText(s["times"].times)
-        about = s["fit"].yes ? "يناسب وقته" : "أقرب ما وُجد له"
+        about = s["fit"].yes ? fem(f, "يناسب وقته", "يناسب وقتها") : fem(f, "أقرب ما وُجد له", "أقرب ما وُجد لها")
         about += "، مع " + s["name"].s
         about += "، " + minutes(s["duration"].i)
         if !note.isEmpty { about += "\n" + note }
         place["place"] = placeOf(s, r["kind"].s)
     }
     let body: [String: Any?] = place
-    var x = Decision("rq" + id, "inbox", r["name"].s, r["gender"].s == "f", head, title)
+    var x = Decision("rq" + id, "inbox", r["name"].s, f, head, title)
     x.body = about
-    x.yes = s.no ? "اقبله، ويُوضع لاحقًا" : "اقبله بهذا"
+    x.yes = s.no ? fem(f, "اقبله، ويُوضع لاحقًا", "اقبلها، وتُوضع لاحقًا") : fem(f, "اقبله بهذا", "اقبلها بهذا")
     x.act = { _ in let made = try await Api.post("/admin/requests/\(id)/accept", body); mail(made) }
-    x.no = "اعتذر عنه"
+    x.no = fem(f, "اعتذر عنه", "اعتذر عنها")
     x.deny = { try await Api.post("/admin/requests/\(id)/decline") }
     x.href = "/app/requests"
     x.safe = s["fit"].yes
@@ -145,11 +149,11 @@ func inviteLetter(_ x: J) -> Letter { Letter(name: x["name"].s, f: x["gender"].s
 @MainActor private func wantDecision(_ w: J) -> Decision? {
     let s: J = w["suggest"]
     if s.no { return nil }
-    let id: String = w["id"].s
-    let sort: String = "يريد " + kind(w["kind"].s).label + " مع شيخه الحاليّ"
-    var x = Decision("wa" + id, "plus", w["name"].s, w["gender"].s == "f", sort, timesText(s["times"].times))
+    let id: String = w["id"].s, f: Bool = w["gender"].s == "f"
+    let sort: String = fem(f, "يريد ", "تريد ") + kind(w["kind"].s).label + fem(f, " مع شيخه الحاليّ", " مع معلّمتها")
+    var x = Decision("wa" + id, "plus", w["name"].s, f, sort, timesText(s["times"].times))
     x.body = "مع " + s["name"].s
-    x.yes = "ضعه معه"
+    x.yes = fem(f, "ضعه معه", "ضعها معها")
     var place: [String: Any?] = placeOf(s, w["kind"].s)
     place["student"] = w["student"].s
     let body: [String: Any?] = place
@@ -163,10 +167,10 @@ func inviteLetter(_ x: J) -> Letter { Letter(name: x["name"].s, f: x["gender"].s
     return x
 }
 @MainActor private func unplacedDecision(_ u: J, _ m: J) -> Decision {
-    let id: String = u["id"].s
-    var x = Decision("un" + id, "people", u["name"].s, u["gender"].s == "f", "بلا شيخ", timesText(m["times"].times))
-    x.body = "عند " + m["name"].s + "، وعنده " + studentsText(m["students"].i)
-    x.yes = "ضعه عنده"
+    let id: String = u["id"].s, f: Bool = u["gender"].s == "f"
+    var x = Decision("un" + id, "people", u["name"].s, f, fem(f, "بلا شيخ", "بلا شيخة"), timesText(m["times"].times))
+    x.body = "عند " + m["name"].s + fem(f, "، وعنده ", "، وعندها ") + studentsText(m["students"].i, f)
+    x.yes = fem(f, "ضعه عنده", "ضعها عندها")
     let body: [String: Any?] = ["student": id, "supervisor": m["id"].s, "kind": "hifz", "duration": m["lesson"].i, "times": m["times"].times]
     x.act = { _ in try await Api.post("/admin/halaqat", body) }
     x.href = "/app/people/" + id
@@ -315,6 +319,8 @@ struct DeckScreen: View {
     }
     private func sent() { p.mail = []; Store.shared.stepBack() }
 }
+/// On a little phone the face and the words are smaller, so that the decision itself is seen whole.
+@MainActor private var tiny: Bool { UIScreen.main.bounds.height < 700 }
 /// The white page itself is the decision: its sky counts them, and behind its shoulders the next one's are seen.
 private struct DeckTable: View {
     @Environment(\.dynamicTypeSize) private var type
@@ -338,13 +344,13 @@ private struct DeckTable: View {
             l.append(seatOf(b))
         }
         var x: Low = Low().groups(l)
-        x.tall = 92; x.tally = ar(gone + 1) + " من " + ar(p.total)
+        x.tall = tiny ? 72 : 92; x.tally = ar(gone + 1) + " من " + ar(p.total)
         return x
     }
     var body: some View {
         GeometryReader { g in
             let x: Low = low, m: LowPlan = LowPlan.of(g.size, g.safeAreaInsets, type, x, lowNote(Store.shared.home)), top: CGFloat = max(0, m.S - m.T), high: CGFloat = max(200, g.size.height - top + m.B)
-            table(m, high).padding(.top, top)
+            table(m, high, g.safeAreaInsets.bottom > 100).padding(.top, top)
                 .frame(width: m.W, height: g.size.height, alignment: .top)
                 .background(alignment: .top) { LowBack(p: m, hour: hour, slide: slide).frame(width: m.W, height: m.H, alignment: .top).ignoresSafeArea() }
                 .overlay(alignment: .top) { above(m, x).frame(width: m.W, height: m.H, alignment: .top).ignoresSafeArea() }
@@ -358,13 +364,15 @@ private struct DeckTable: View {
         }
     }
     /// Right is right and left is left here, though the page reads from the right.
-    private func table(_ m: LowPlan, _ high: CGFloat) -> some View {
-        ZStack(alignment: .top) { ForEach(laid) { x in DeckCard(p: p, q: x.q, i: x.i, m: m, high: high) } }
+    private func table(_ m: LowPlan, _ high: CGFloat, _ typing: Bool) -> some View {
+        ZStack(alignment: .top) { ForEach(laid) { x in DeckCard(p: p, q: x.q, i: x.i, m: m, high: high, typing: typing) } }
             .frame(width: m.W, height: high, alignment: .top).environment(\.layoutDirection, .leftToRight)
     }
 }
 private struct DeckCard: View {
     let p: DeckPile, q: Decision, i: Int, m: LowPlan, high: CGFloat
+    /// The keyboard takes half the screen: only the field and its button stay over it.
+    let typing: Bool
     @GestureState private var held = false
     /// The nearer the first is to leaving, the nearer the one behind it comes, and the clearer.
     private var near: CGFloat { min(1, abs(p.x) / 700) }
@@ -390,18 +398,19 @@ private struct DeckCard: View {
     private var face: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(spacing: 18) { who; matter; DeckWords(p: p, q: q, front: i == 0) }.padding(.top, 56).padding(.bottom, 16).frame(width: m.col).frame(maxWidth: .infinity)
+                VStack(spacing: 18) { who; matter; DeckWords(p: p, q: q, front: i == 0) }.padding(.top, tiny ? 42 : 56).padding(.bottom, 22).frame(width: m.col).frame(maxWidth: .infinity)
             }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden).scrollDisabled(p.way == 1).scrollDismissesKeyboard(.interactively)
-            DeckActs(p: p, q: q, front: i == 0).frame(width: m.col).padding(.top, 6).padding(.bottom, max(12, m.B))
+                .overlay(alignment: .bottom) { LinearGradient(colors: [SheetPaper.opacity(0), SheetPaper], startPoint: .top, endPoint: .bottom).frame(height: 20).allowsHitTesting(false) } // it goes under the foot, and is not cut there
+            DeckActs(p: p, q: q, front: i == 0, typing: typing).frame(width: m.col).padding(.top, 6).padding(.bottom, max(12, m.B))
         }
         .opacity(shown).frame(width: m.W, height: high).clipShape(Seam(d: m.D))
         .background { SheetBack(d: m.D).opacity(1 - 0.55 * Double(depth)) }
-        .overlay(alignment: .top) { ZStack { SeatFace(name: q.who, f: q.f, sign: q.icon) }.opacity(shown).alignmentGuide(.top) { (d: ViewDimensions) -> CGFloat in d.height / 2 } }
+        .overlay(alignment: .top) { ZStack { SeatFace(name: q.who, f: q.f, sign: q.icon, size: tiny ? 72 : 92) }.opacity(shown).alignmentGuide(.top) { (d: ViewDimensions) -> CGFloat in d.height / 2 } }
     }
-    private var who: some View { VStack(spacing: 1) { Words(q.who, 28, .bold, center: true).accessibilityAddTraits(.isHeader); Words(q.sort, 15, .regular, center: true) }.accessibilityElement(children: .combine) }
+    private var who: some View { VStack(spacing: 1) { Words(q.who, tiny ? 22 : 28, .bold, center: true).accessibilityAddTraits(.isHeader); Words(q.sort, 15, .regular, center: true) }.accessibilityElement(children: .combine) }
     private var matter: some View {
         VStack(spacing: 6) {
-            Words(q.title, 26, .bold, center: true)
+            Words(q.title, q.title.count > 60 ? 20 : tiny ? 22 : 26, .bold, center: true)
             if !q.body.isEmpty { Words(q.body, 15.5, .regular, center: true) }
             if !q.href.isEmpty { InkLink("التفاصيل", "next") { p.touched { Store.shared.go(q.href) } } }
         }.frame(maxWidth: .infinity)
@@ -428,7 +437,10 @@ private struct DeckWords: View {
 }
 /// Always in the same place: the deed, what puts it off, and what does all that is safe at once.
 private struct DeckActs: View {
-    let p: DeckPile, q: Decision, front: Bool
+    @Environment(\.dynamicTypeSize) private var type
+    let p: DeckPile, q: Decision, front: Bool, typing: Bool
+    /// The swipe is explained for the first three alone, and where there is room for it.
+    private var told: Bool { p.hints < 3 && !typing && !(tiny && type > .xLarge) }
     /// What is said of the first card is not said of the one behind it.
     private var rest: Bool { !front || p.resting }
     private var busy: Bool { front && p.busy }
@@ -439,13 +451,15 @@ private struct DeckActs: View {
         VStack(spacing: 10) {
             if p.bulk >= 0 { VStack(spacing: 8) { Words("ننفّذ… " + ar(p.bulk) + " من " + ar(p.many), 15, .semibold); Meter(Double(p.bulk) / Double(max(1, p.many))) }.padding(.vertical, 12) }
             else {
-                if p.hints < 3 { Words("اسحب البطاقة يمينًا لتعتمد، ويسارًا لتؤجّل", 13, .regular, center: true) }
+                if told { Words(g("اسحب البطاقة يمينًا لتعتمد، ويسارًا لتؤجّل", "اسحبي البطاقة يمينًا لتعتمدي، ويسارًا لتؤجّلي"), 13, .regular, center: true) }
                 if q.choices.isEmpty && q.act != nil { SeamBtn(busy ? "لحظة…" : q.yes, "check", wide: true) { p.touched { p.yes(q) } }.disabled(!(rest && written)).opacity(rest && written ? 1 : 0.6) }
-                HStack(spacing: 10) {
-                    Btn("لاحقًا", .line, small: true, on: rest) { p.touched { p.postpone() } }
-                    if q.deny != nil { Btn(sure ? "أكّد: " + q.no : q.no, sure ? .main : .line, small: true, on: rest) { p.touched { p.no(q) } } }
+                if !typing {
+                    HStack(spacing: 10) {
+                        Btn("لاحقًا", .line, small: true, on: rest) { p.touched { p.postpone() } }
+                        if q.deny != nil { Btn(sure ? g("أكّد: ", "أكّدي: ") + q.no : q.no, sure ? .main : .line, small: true, on: rest) { p.touched { p.no(q) } } }
+                    }
                 }
-                if safe > 2 { InkLink("نفّذ المقترح كلّه، " + count(safe, "قرار", "قراران", "قرارات", "قرارًا"), "bolt", on: rest) { p.touched { p.sweep() } } }
+                if safe > 2 && !typing { InkLink(g("نفّذ", "نفّذي") + " المقترح كلّه، " + count(safe, "قرار", "قراران", "قرارات", "قرارًا"), "bolt", on: rest) { p.touched { p.sweep() } } }
             }
         }.frame(maxWidth: .infinity)
     }

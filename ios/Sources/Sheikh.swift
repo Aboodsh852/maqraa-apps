@@ -294,9 +294,9 @@ struct StudentScreen: View {
     }
     private func report(_ d: J, _ p: J) -> String {
         let m = d["meetings"].list
-        var t = "\(d["name"].s) في مقرأة الارتقاء\nحضر \(ar(m.filter { $0["present"].yes }.count)) من آخر \(ar(m.count)) لقاءات."
-        if let s = p["portion"].span { t += "\nوِرده القادم: \(spanText(s))" }
-        if let n = d["turns"].list.first?["note"].s, !n.isEmpty { t += "\nكلمة شيخه: \(n)" }
+        var t = "\(d["name"].s) في مقرأة الارتقاء\n\(g("حضر", "حضرت")) \(ar(m.filter { $0["present"].yes }.count)) من آخر \(ar(m.count)) لقاءات."
+        if let s = p["portion"].span { t += "\n" + g("وِرده القادم: ", "وِردها القادم: ") + spanText(s) }
+        if let n = d["turns"].list.first?["note"].s, !n.isEmpty { t += "\n" + g("كلمة شيخه: ", "كلمة معلّمتها: ") + n }
         return t
     }
 }
@@ -340,11 +340,13 @@ private struct StudentPlace: View {
         }
     }
     private func quiet(_ t: String, _ act: @escaping () -> Void) -> some View { Button { buzz(); act() } label: { Words(t, 14, .medium, lines: 1).fixedSize().padding(.vertical, 13).padding(.horizontal, 12).contentShape(Rectangle()) }.buttonStyle(Sunk()).padding(.vertical, -13).padding(.horizontal, -12) }
+    /// Never one that has gone by, though the page was kept since yesterday.
+    private var soon: Int { nextAt(p, Store.shared.tick) }
     private var times: some View {
         VStack(alignment: .leading, spacing: 2) {
             Heading(g("مواعيده", "مواعيدها"), g("غيّرها", "غيّريها")) { sheet = .times }
             Words(timesText(p["times"].times), 16.5, .semibold).padding(.top, 6)
-            Words(minutes(p["duration"].i) + (p["next"].yes ? "، والقادم " + whenText(p["next"].i) : ""), 14, .regular)
+            Words(minutes(p["duration"].i) + (soon > 0 ? "، والقادم " + whenText(soon) : ""), 14, .regular)
             InkLink("لقاءٌ زائد", "plus") { sheet = .extra }
         }
     }
@@ -836,7 +838,7 @@ struct LogScreen: View {
     }
     private func grouped(_ l: [J]) -> [DayOf] {
         var out: [DayOf] = []
-        for x in l { let k = day(x["at"].i); if out.last?.id == k { out[out.count - 1].list.append(Item(x)) } else { out.append(DayOf(id: k, list: [Item(x)])) } }
+        for x in l { let k = dayHead(x["at"].i); if out.last?.id == k { out[out.count - 1].list.append(Item(x)) } else { out.append(DayOf(id: k, list: [Item(x)])) } }
         return out
     }
     @ViewBuilder private func content(_ d: J) -> some View {

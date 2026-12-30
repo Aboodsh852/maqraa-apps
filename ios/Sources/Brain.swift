@@ -1184,14 +1184,14 @@ private func pulseInsights(_ report: J, _ s: [J], _ seats: Int) -> [Insight] {
     let losing: [J] = rankedBy(s.filter { $0["lost"].i > 1 }, { -$0["lost"].i })
     for x in losing.prefix(2) {
         let n: String = count(x["lost"].i, "لقاءٌ لم يُعقد", "لقاءان لم يُعقدا", "لقاءات لم تُعقد", "لقاءً لم يُعقد")
-        add(x["name"].s + ": " + n, "بلا إلغاءٍ ولا اعتذار، فاسأله", "clock", "/app/people/" + x["id"].s, 80)
+        add(x["name"].s + ": " + n, fem(x["gender"].s == "f", "بلا إلغاءٍ ولا اعتذار، فاسأله", "بلا إلغاءٍ ولا اعتذار، فاسألها"), "clock", "/app/people/" + x["id"].s, 80)
     }
     func share(_ x: J) -> Int { pct(x["came"].i, x["meetings"].i) }
     let students: [J] = report["students"].list
     let seldom: [J] = rankedBy(students.filter { $0["meetings"].i >= 3 && share($0) < 60 }, { share($0) })
     for x in seldom.prefix(3) {
         let t: String = "حضور " + x["student"].s + " " + ar(share(x)) + "٪"
-        add(t, "مع " + x["supervisor"].s + "، ولعلّ موعده لا يناسبه", "people", "/app/people/" + x["student_id"].s, 70)
+        add(t, "مع " + x["supervisor"].s + fem(x["gender"].s == "f", "، ولعلّ موعده لا يناسبه", "، ولعلّ موعدها لا يناسبها"), "people", "/app/people/" + x["student_id"].s, 70)
     }
     let quiet: [J] = students.filter { $0["meetings"].i == 0 }
     if quiet.count > 1 {
@@ -1199,7 +1199,8 @@ private func pulseInsights(_ report: J, _ s: [J], _ seats: Int) -> [Insight] {
         add(studentsText(quiet.count) + " بلا لقاءٍ في هذه المدّة", names, "bell-off", "/app/people/" + quiet[0]["student_id"].s, 60)
     }
     if let x = s.first(where: { $0["open"].i > 0 && pct($0["booked"].i, $0["open"].i) >= 85 }) {
-        let rest: String = "بقي عنده " + ar(x["free"].i) + "، فوجّه الجدد إلى غيره"
+        let f: Bool = x["gender"].s == "f"
+        let rest: String = fem(f, "بقي عنده ", "بقي عندها ") + ar(x["free"].i) + fem(f, "، فوجّه الجدد إلى غيره", "، فوجّه الجدد إلى غيرها")
         add("وقت " + x["name"].s + " يكاد يمتلئ", rest, "bolt", "/app/people/" + x["id"].s, 50)
     }
     let w: [Int] = report["weeks"].list.map { $0["n"].i }

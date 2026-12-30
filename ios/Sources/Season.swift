@@ -215,7 +215,7 @@ struct SeasonLine: View { var body: some View { Line("حصاد الشهر", "م�
 // ───── «عهد الأسبوع»: how many days he promises himself. It is kept even when one day slips ─────
 /// How many days of this week he worked, and how many he promised; no promise is nothing. The week begins on Sunday.
 func pactOf(_ week: [J]) -> (n: Int, days: Int) {
-    let today: Int = week.last?["day"].i ?? 0, from: Int = today - ((today + 4) % 7 + 7) % 7
+    let today: Int = max(week.last?["day"].i ?? 0, amman(nowMs())), from: Int = today - ((today + 4) % 7 + 7) % 7
     return (week.filter { $0["on"].yes && $0["day"].i >= from }.count, UserDefaults.standard.integer(forKey: "pact"))
 }
 /// His promise for the week and the week itself, one thing: seven seats from Sunday, and what is left.
@@ -224,10 +224,10 @@ struct PactCard: View {
     @State private var days = UserDefaults.standard.integer(forKey: "pact")
     @State private var edit = false
     /// Its week begins on Sunday, as the calendar's does.
-    private var today: Int { week.last?["day"].i ?? amman(Store.shared.tick) }
+    private var today: Int { max(week.last?["day"].i ?? 0, amman(Store.shared.tick)) } // what was kept may be yesterday's
     private var dow: Int { ((today + 4) % 7 + 7) % 7 }
     private var n: Int { pactOf(week).n }
-    private var can: Int { 6 - dow + (week.last?["on"].yes == true ? 0 : 1) }
+    private var can: Int { 6 - dow + (week.contains { $0["day"].i == today && $0["on"].yes } ? 0 : 1) }
     private var left: String {
         if n >= days { return "تقبّل الله منك، وثبّتك" }
         if days - n > can { return g("خذ ممّا بقي من الأسبوع ما استطعت، والأحد أسبوعٌ جديد", "خذي ممّا بقي من الأسبوع ما استطعتِ، والأحد أسبوعٌ جديد") }

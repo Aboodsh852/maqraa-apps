@@ -25,7 +25,7 @@ struct PlaceSheet: View {
         SheetBox(name, "اختصاصٌ، ثم شيخٌ، ثم مواعيده") {
             Seg(KINDS.map { ($0.key, $0.label) }, k) { k = $0; sheikh = ""; v = []; len = 0 }
             Load(url) { d in content(d).onAppear { best(d) } }.id(k)
-            if let later { Btn("اقبله الآن وضعه لاحقًا", .soft) { dismiss(); later() } }
+            if let later { Btn("اقبل الطلب، واختر الشيخ لاحقًا", .soft) { dismiss(); later() } }
         }
     }
     private func best(_ d: J) { if sheikh.isEmpty, let s = d["sheikhs"].list.first(where: { !$0["other"].yes }) { pick(s) } }
@@ -47,8 +47,8 @@ struct PlaceSheet: View {
     }
     private func send() { let b: [String: Any?] = ["supervisor": sheikh, "kind": k, "duration": len, "times": v], job = save; w.run("", then: { dismiss() }) { try await job(b) } }
     private func option(_ s: J) -> some View {
-        let t = s["other"].yes ? "ليس في اختصاصه المسجّل" : s["times"].list.isEmpty ? "لا وقت عنده يناسبه" : timesText(s["times"].times)
-        return Line(s["name"].s, "\(t)\n\(studentsText(s["students"].i))، والخالي \(ar(s["free"].i))", ava: s["name"].s, act: { pick(s) }) { if s["fit"].yes { Pill("يناسبه", Wash) } }
+        let t = s["other"].yes ? "ليس في الاختصاص المسجّل" : s["times"].list.isEmpty ? "لا وقت خاليًا يناسب" : timesText(s["times"].times)
+        return Line(s["name"].s, "\(t)\n\(studentsText(s["students"].i))، والخالي \(ar(s["free"].i))", ava: s["name"].s, act: { pick(s) }) { if s["fit"].yes { Pill("مناسب", Wash) } }
     }
 }
 
@@ -126,16 +126,16 @@ struct RequestsScreen: View {
         return fit.count > 1 ? x.button("اقبل " + ar(fit.count) + " بمواعيدهم", "bolt", on: !w.busy) { accept(fit.map { ($0, suggested($0)) }) } : x
     }
     private func placing(_ r: Item) -> some View {
-        PlaceSheet(who: r.id, name: r.j["name"].s, first: r.j["kind"].s, label: "اقبله", later: { accept([(r.j, nil)]) }) { p in let x = try await Api.post("/admin/requests/\(r.id)/accept", ["place": p]); Task { await show([x]) } }
+        PlaceSheet(who: r.id, name: r.j["name"].s, first: r.j["kind"].s, label: fem(r.j["gender"].s == "f", "اقبله", "اقبلها"), later: { accept([(r.j, nil)]) }) { p in let x = try await Api.post("/admin/requests/\(r.id)/accept", ["place": p]); Task { await show([x]) } }
     }
     private func wanting(_ s: Item) -> some View {
         let student = s.j["student"].s
-        return PlaceSheet(who: student, name: s.j["name"].s, first: s.j["kind"].s, label: "ضعه") { p in
+        return PlaceSheet(who: student, name: s.j["name"].s, first: s.j["kind"].s, label: fem(s.j["gender"].s == "f", "ضعه", "ضعها")) { p in
             var b = p; b["student"] = student
             try await Api.post("/admin/halaqat", b); try await Api.post("/admin/wants/\(s.id)", ["ok": true]); await placed()
         }
     }
-    @MainActor private func placed() { Store.shared.tell("وُضع مع شيخه، ووصلهما الخبر."); again() }
+    @MainActor private func placed() { Store.shared.tell("حُدّد الموعد، ووصلهما الخبر."); again() }
     /// The sheet that was open leaves first, then the invitations come.
     @MainActor private func show(_ l: [J]) async { again(); if l.isEmpty { return }; try? await Task.sleep(for: .milliseconds(700)); made = Invites(list: l) }
     private func accept(_ l: [(J, [String: Any?]?)]) {
@@ -153,18 +153,19 @@ struct RequestsScreen: View {
         if !more.isEmpty { VStack(alignment: .leading, spacing: 4) { Heading("يريدون شيخًا آخر"); Words("طلابٌ عندنا، في اختصاصٍ ثانٍ", 14, .regular); Ruled(more.map { Item($0) }) { wanted($0) } } }
     }
     private func about(_ x: J) -> String {
-        let s = x["suggest"].orNil.map { "\($0["name"].s)، \(timesText($0["times"].times))" } ?? "لا شيخ خاليًا في وقته الآن"
-        return x["note"].yes ? "\(s). قال: \(x["note"].s)" : s
+        let f: Bool = x["gender"].s == "f"
+        let s: String = x["suggest"].orNil.map { $0["name"].s + "، " + timesText($0["times"].times) } ?? fem(f, "لا شيخ خاليًا في وقته الآن", "لا شيخة خاليةً في وقتها الآن")
+        return x["note"].yes ? s + fem(f, ". قال: ", ". قالت: ") + x["note"].s : s
     }
     private func wanted(_ s: Item) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Line("\(s.j["name"].s): \(kind(s.j["kind"].s).label)", about(s.j), ava: s.j["name"].s, f: s.j["gender"].s == "f")
-            HStack(spacing: 10) { Btn("اختر له", .soft, small: true) { want = s }; Btn("اعتذر", .line, small: true) { refuse(s) } }
+            HStack(spacing: 10) { Btn(fem(s.j["gender"].s == "f", "اختر له", "اختر لها"), .soft, small: true) { want = s }; Btn("اعتذر", .line, small: true) { refuse(s) } }
         }.padding(.bottom, 14)
     }
     private func yes(_ r: Item) { if !r.j["suggest"].no { accept([(r.j, suggested(r.j))]) } else if r.j["child"].yes && !r.j["solo_ok"].yes { accept([(r.j, nil)]) } else { place = r } }
-    private func no(_ r: Item) { asking = Asking("رفض طلب \(r.j["name"].s)؟", "لا يصله شيء من المقرأة، فراسله إن شئت.", "ارفضه") { w.run("", then: again) { try await Api.post("/admin/requests/\(r.id)/decline") } } }
-    private func refuse(_ s: Item) { asking = Asking("الاعتذار عن طلب \(s.j["name"].s)؟", "يصله الخبر.", "اعتذر") { w.run("وصله الخبر.", then: again) { try await Api.post("/admin/wants/\(s.id)", ["ok": false]) } } }
+    private func no(_ r: Item) { asking = Asking("رفض طلب \(r.j["name"].s)؟", fem(r.j["gender"].s == "f", "لا يصله شيء من المقرأة، فراسله إن شئت.", "لا يصلها شيء من المقرأة، فراسلها إن شئت."), "ارفضه") { w.run("", then: again) { try await Api.post("/admin/requests/\(r.id)/decline") } } }
+    private func refuse(_ s: Item) { asking = Asking("الاعتذار عن طلب \(s.j["name"].s)؟", fem(s.j["gender"].s == "f", "يصله الخبر.", "يصلها الخبر."), "اعتذر") { w.run("وصل الخبر.", then: again) { try await Api.post("/admin/wants/\(s.id)", ["ok": false]) } } }
 }
 private struct RequestRow: View {
     let r: J, busy: Bool
@@ -173,7 +174,9 @@ private struct RequestRow: View {
         let p = r["prefs"], days: Int = p["days"].i, key: String = p["part"].s
         let part: String = PARTS.first { $0.0 == key }?.1 ?? ""
         let often: String = count(p["week"].i, "مرّةً", "مرّتين", "مرّات", "مرّةً")
-        var t: String = "يريد " + kind(r["kind"].s).label + ". يناسبه " + part
+        let f: Bool = r["gender"].s == "f"
+        var t: String = fem(f, "يريد ", "تريد ") + kind(r["kind"].s).label
+        t += fem(f, ". يناسبه ", ". يناسبها ") + part
         t += "، " + often + " في الأسبوع"
         if days != 127 {
             var names: [String] = []
@@ -182,7 +185,7 @@ private struct RequestRow: View {
         }
         return t + "."
     }
-    private var guardian: String { "وليّ أمره " + r["guardian_name"].s + (r["solo_ok"].yes ? "، وأذن باللقاء الفرديّ" : "، ولم يأذن باللقاء الفرديّ بعد") }
+    private var guardian: String { fem(r["gender"].s == "f", "وليّ أمره ", "وليّ أمرها ") + r["guardian_name"].s + (r["solo_ok"].yes ? "، وأذن باللقاء الفرديّ" : "، ولم يأذن باللقاء الفرديّ بعد") }
     var body: some View {
         let name = r["name"].s, f = r["gender"].s == "f", phone = r["phone"].s
         VStack(alignment: .leading, spacing: 10) {
@@ -191,19 +194,24 @@ private struct RequestRow: View {
             if r["child"].yes { Words(guardian, 15, .regular) }
             if r["note"].yes { Quote(r["note"].s) }
             suggestion
-            HStack(spacing: 10) { Btn(r["suggest"].no ? "اقبله" : "اقبله بهذا", .soft, small: true, on: !busy, act: accept); Btn("اعتذر", .line, small: true, act: decline) }
+            HStack(spacing: 10) { Btn(r["suggest"].no ? fem(f, "اقبله", "اقبلها") : fem(f, "اقبله بهذا", "اقبلها بهذا"), .soft, small: true, on: !busy, act: accept); Btn("اعتذر", .line, small: true, act: decline) }
         }.padding(.vertical, 14)
     }
     /// Touched as one thing, to change it: so it stays in a tray.
     @ViewBuilder private var suggestion: some View {
+        let f: Bool = r["gender"].s == "f"
         if let s = r["suggest"].orNil {
             Button { buzz(); change() } label: {
                 HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 0) { Words(s["fit"].yes ? "المقترح له" : "أقرب ما وُجد له", 14, .regular); Words(s["name"].s, 16.5, .bold); Words(timesText(s["times"].times) + "، " + minutes(s["duration"].i), 14, .regular) }.frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 0) { Words(s["fit"].yes ? fem(f, "المقترح له", "المقترح لها") : fem(f, "أقرب ما وُجد له", "أقرب ما وُجد لها"), 14, .regular); Words(s["name"].s, 16.5, .bold); Words(timesText(s["times"].times) + "، " + minutes(s["duration"].i), 14, .regular) }.frame(maxWidth: .infinity, alignment: .leading)
                     Icon("edit", 19)
                 }.padding(.horizontal, 18).padding(.vertical, 12).background(Tint, in: RoundedRectangle(cornerRadius: 26, style: .continuous)).contentShape(Rectangle())
             }.buttonStyle(Sunk(to: 0.98)).accessibilityHint("المس لتغيّره")
-        } else { Words(r["child"].yes && !r["solo_ok"].yes ? "اللقاء فرديّ، فيُطلب إذن وليّ أمره قبل أن يوضع مع شيخ." : "لا شيخ خاليًا في وقته واختصاصه الآن.", 15, .semibold) }
+        } else { Words(why(f), 15, .semibold) }
+    }
+    private func why(_ f: Bool) -> String {
+        if r["child"].yes && !r["solo_ok"].yes { return fem(f, "اللقاء فرديّ، فيُطلب إذن وليّ أمره قبل أن يوضع مع شيخ.", "اللقاء فرديّ، فيُطلب إذن وليّ أمرها قبل أن توضع مع شيخة.") }
+        return fem(f, "لا شيخ خاليًا في وقته واختصاصه الآن.", "لا شيخة خاليةً في وقتها واختصاصها الآن.")
     }
 }
 
@@ -237,7 +245,7 @@ struct AdminCalendar: View {
         guard let s = sheikh(d) else { return Low(say: "لا مشايخ بعد", line: "أضِف شيخًا من «الناس»، ثم يحدّد أوقاته") }
         let l: [WeekDay] = weekDays(week, meets(d, s)), many: Bool = d["sheikhs"].list.count > 1
         var x = Low()
-        if away(s, start + at * DAY) { x.say = "يومُ إجازة"; x.line = "لا لقاءات له فيه" }
+        if away(s, start + at * DAY) { x.say = "يومُ إجازة"; x.line = fem(s["gender"].s == "f", "لا لقاءات له فيه", "لا لقاءات لها فيه") }
         x.from = url
         return x.live(82, must: true) { Week(l, at, swipe: { turn(week + $0) }) { at = $0 } }.weeks(week) { turn($0) }
             .sit(52) { SheikhSeat(s: s, many: many) { choosing = true } }
@@ -255,9 +263,10 @@ struct AdminCalendar: View {
     private func load(_ s: J) -> String { known.map { full($0, s) } ?? "" }
     /// How many are with him, and how many of his usual meetings still fit in his week.
     private func full(_ d: J, _ s: J) -> String {
-        if s["hours"].list.isEmpty { return "لم يحدّد أوقاته بعد" }
+        let f: Bool = s["gender"].s == "f"
+        if s["hours"].list.isEmpty { return fem(f, "لم يحدّد أوقاته بعد", "لم تحدّد أوقاتها بعد") }
         let l: [J] = mine(d, s), n: Int = freeCount(s["hours"].list, l, s["lesson"].i)
-        return studentsText(l.count) + (n > 0 ? "، والخالي " + count(n, "وقتٌ واحد", "وقتان", "أوقات", "وقتًا") : "، ولا وقت خاليًا")
+        return studentsText(l.count, f) + (n > 0 ? "، والخالي " + count(n, "وقتٌ واحد", "وقتان", "أوقات", "وقتًا") : "، ولا وقت خاليًا")
     }
     @ViewBuilder private func day(_ d: J) -> some View {
         if let s = sheikh(d) {
@@ -415,8 +424,11 @@ private struct PersonRow: View {
     private var sub: String {
         if role == "admin" { return "رقم الدخول " + ar(p["code"].s) }
         if role == "student" { return p["places"].yes ? "مع \(p["places"].s)" : "بلا شيخ" }
-        let k = kindsOf(p["kinds"].s).map { $0.label }.joined(separator: "، "), time = p["open"].yes ? "، شُغل \(ar(min(100, pct(p["booked"].i, p["open"].i))))٪ من وقته" : "، لم يحدّد أوقاته"
-        return "\(k.isEmpty ? "لم يُحدَّد اختصاصه" : k)\n\(studentsText(p["students"].i))\(time)"
+        let f: Bool = p["gender"].s == "f", k: String = kindsOf(p["kinds"].s).map { $0.label }.joined(separator: "، ")
+        let full: String = percent(min(100, pct(p["booked"].i, p["open"].i)))
+        let time: String = p["open"].yes ? "، شُغل " + full + fem(f, " من وقته", " من وقتها") : fem(f, "، لم يحدّد أوقاته", "، لم تحدّد أوقاتها")
+        let what: String = k.isEmpty ? fem(f, "لم يُحدَّد اختصاصه", "لم يُحدَّد اختصاصها") : k
+        return what + "\n" + studentsText(p["students"].i, f) + time
     }
     /// What stands in the way of his account, or else who he is.
     private var state: String { switch p["status"].s { case "suspended": return "موقوف"; case "invited": return "لم يُفعَّل"; default: return role == "student" ? audience(p["gender"].s, p["child"].yes) : role == "admin" ? "" : ar(p["code"].s) } }
@@ -436,13 +448,14 @@ private struct AddPerson: View {
     @State private var w = Work()
     @Environment(\.dismiss) private var dismiss
     init(role: String, title: String, done: @escaping (J) -> Void) { self.role = role; self.title = title; self.done = done }
+    private var she: Bool { who % 2 == 1 }
     private var student: Bool { role == "student" }
     private var child: Bool { student && who >= 2 }
     private var whos: [(Int, String)] { let all = [(0, "رجل"), (1, "امرأة"), (2, "ولد"), (3, "بنت")]; return student ? all : Array(all.prefix(2)) }
     private func long(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespaces).count > 1 }
     private var ready: Bool { long(name) && (!child || (consent && long(guardian))) && !w.busy }
     var body: some View {
-        SheetBox(title, "يصله رابطٌ يضع به كلمة مروره بنفسه") {
+        SheetBox(title, fem(she, "يصله رابطٌ يضع به كلمة مروره بنفسه", "يصلها رابطٌ تضع به كلمة مرورها بنفسها")) {
             Tiles(whos, whos.count, on: { $0 == who }, pick: { who = $0 })
             Field("الاسم", $name, max: 80)
             Field("الهاتف (واتساب)", $phone, max: 20, type: .phonePad, ltr: true)
@@ -456,8 +469,8 @@ private struct AddPerson: View {
     private func flip(_ k: String) { if kinds.contains(k) { kinds.remove(k) } else { kinds.insert(k) } }
     @ViewBuilder private var family: some View {
         Field("اسم وليّ الأمر", $guardian, max: 80)
-        Check("وافق وليّ أمره على انضمامه", on: consent, set: { consent = $0 })
-        Check("وأذن أن يلتقي شيخه وحده", on: solo, set: { solo = $0 })
+        Check(fem(she, "وافق وليّ أمره على انضمامه", "وافق وليّ أمرها على انضمامها"), on: consent, set: { consent = $0 })
+        Check(fem(she, "وأذن أن يلتقي شيخه وحده", "وأذن أن تلتقي شيختها وحدها"), on: solo, set: { solo = $0 })
     }
     private func add() {
         var b: [String: Any?] = ["role": role, "name": name, "gender": who % 2 == 0 ? "m" : "f", "phone": phone]
@@ -485,9 +498,13 @@ struct PersonScreen: View {
             if Store.shared.errors[url] != nil || known == nil { return lowOf(url) { _ in Low() } }
             return Low().person(known?["name"].s ?? "", known?["gender"].s == "f", " ")
         }
-        let p: J = d["person"], state: String = p["status"].s == "suspended" ? "، موقوف" : p["status"].s == "invited" ? "، لم يُفعَّل" : "", phone: String = p["phone"].s
+        let p: J = d["person"], state: String = stands(p["status"].s, p["gender"].s == "f"), phone: String = p["phone"].s
         let x: Low = Low().person(p["name"].s, p["gender"].s == "f", what(p) + "، رقم الدخول " + ar(p["code"].s) + state)
         return phone.isEmpty ? x : x.end("send", "واتساب") { whatsapp(phone) }
+    }
+    private func stands(_ s: String, _ f: Bool) -> String {
+        if s == "suspended" { return fem(f, "، وحسابه موقوف", "، وحسابها موقوف") }
+        return s == "invited" ? fem(f, "، ولم يُفعَّل حسابه", "، ولم يُفعَّل حسابها") : ""
     }
     private func what(_ p: J) -> String { let f = p["gender"].s == "f"; switch p["role"].s { case "student": return audience(p["gender"].s, p["child"].yes); case "supervisor": return f ? "شيخة" : "شيخ"; default: return "الإدارة" } }
     @ViewBuilder private func content(_ d: J) -> some View {
@@ -505,37 +522,38 @@ private struct StudentFile: View {
     @State private var w = Work()
     init(id: String, d: J) { self.id = id; self.d = d }
     private var p: J { d["person"] }
+    private var f: Bool { p["gender"].s == "f" }
     private func again() { Store.shared.refresh("/admin/people/\(id)", Store.shared.home) }
     var body: some View {
         let l: [J] = d["halaqat"].list, phone: String = p["phone"].s
         var ways: [Entry] = [Entry("تقرير الشهر", "table") { Store.shared.go("/app/people/\(id)/month") }]
         if !phone.isEmpty { ways.append(Entry(phone, "send") { whatsapp(phone) }) }
         return VStack(alignment: .leading, spacing: 30) {
-            if l.isEmpty { VStack(alignment: .leading, spacing: 12) { Heading("بلا شيخ"); Btn("ضعه مع شيخ", icon: "plus") { fresh = true } } }
+            if l.isEmpty { VStack(alignment: .leading, spacing: 12) { Heading("بلا شيخ"); Btn(fem(f, "ضعه مع شيخ", "ضعها مع شيخة"), icon: "plus") { fresh = true } } }
             else { ForEach(l.map { Item($0) }) { pair($0) } }
-            Ways(l: ways + (l.isEmpty ? [] : [Entry("أضف له شيخًا آخر", "plus") { fresh = true }]))
+            Ways(l: ways + (l.isEmpty ? [] : [Entry(fem(f, "أضف له شيخًا آخر", "أضف لها شيخةً أخرى"), "plus") { fresh = true }]))
             if p["child"].yes { GuardianPart(id: id, p: p, again: again) }
             Came(d["meetings"].list)
-            if !d["turns"].list.isEmpty { VStack(alignment: .leading, spacing: 4) { Heading("تلاواته"); TurnList(d["turns"].list) } }
+            if !d["turns"].list.isEmpty { VStack(alignment: .leading, spacing: 4) { Heading(fem(f, "تلاواته", "تلاواتها")); TurnList(d["turns"].list) } }
         }
         .ask($asking)
         .sheet(item: $place) { h in PlaceSheet(who: id, name: p["name"].s, pair: h.j, label: "احفظ") { b in try await Api.post("/admin/halaqat/\(h.id)", b); await told("حُفظت، ووصلهما الخبر.") } }
-        .sheet(isPresented: $fresh) { PlaceSheet(who: id, name: p["name"].s, label: "ضعه") { x in var b = x; b["student"] = id; try await Api.post("/admin/halaqat", b); await told("وُضع مع شيخه، ووصلهما الخبر.") } }
+        .sheet(isPresented: $fresh) { PlaceSheet(who: id, name: p["name"].s, label: fem(f, "ضعه", "ضعها")) { x in var b = x; b["student"] = id; try await Api.post("/admin/halaqat", b); await told(fem(p["gender"].s == "f", "وُضع مع شيخه، ووصلهما الخبر.", "وُضعت مع شيختها، ووصلهما الخبر.")) } }
     }
     @MainActor private func told(_ t: String) { Store.shared.tell(t); again() }
     private func pair(_ x: Item) -> some View {
-        let h: J = x.j, k: Kind = kind(h["kind"].s), live: Bool = h["liveAt"].yes
-        let next: String = h["next"].yes ? "والقادم " + whenText(h["next"].i) : "ولا لقاء قادم"
+        let h: J = x.j, k: Kind = kind(h["kind"].s), live: Bool = openNow(h, Store.shared.tick)
+        let soon: Int = nextAt(h, Store.shared.tick), next: String = soon > 0 ? "والقادم " + whenText(soon) : "ولا لقاء قادم"
         let about: String = [k.label, minutes(h["duration"].i), next].joined(separator: "، ")
         return VStack(alignment: .leading, spacing: 2) {
             Heading(h["supervisor"].yes ? "مع " + h["supervisor"].s : "بلا شيخ", live ? "اللقاء الآن" : "")
             Words(timesText(h["times"].times), 16.5, .semibold).padding(.top, 4)
             Words(about, 14, .regular)
             if live && Store.shared.me?.gender == p["gender"].s { Btn("ادخل مستمعًا", icon: "ear") { Store.shared.go("/app/live/\(x.id)") }.padding(.top, 10) }
-            Ways(l: [Entry("الشيخ والمواعيد", "edit") { place = x }, Entry("أنهِ المتابعة", "close") { end(x.id) }])
+            Ways(l: [Entry(fem(f, "الشيخ والمواعيد", "الشيخة والمواعيد"), "edit") { place = x }, Entry("أنهِ المتابعة", "close") { end(x.id) }])
         }
     }
-    private func end(_ h: String) { asking = Asking("إنهاء متابعة \(p["name"].s)؟", "يخلو وقته، ويبقى سجلّه محفوظًا.", "أنهِها") { w.run("انتهت المتابعة، وخلا وقتها.", then: again) { try await Api.post("/admin/halaqat/\(h)/archive") } } }
+    private func end(_ h: String) { asking = Asking("إنهاء متابعة \(p["name"].s)؟", fem(f, "يخلو وقته، ويبقى سجلّه محفوظًا.", "يخلو وقتها، ويبقى سجلّها محفوظًا."), "أنهِها") { w.run("انتهت المتابعة، وخلا وقتها.", then: again) { try await Api.post("/admin/halaqat/\(h)/archive") } } }
 }
 /// The guardian's consents, and the private link by which they follow their child.
 private struct GuardianPart: View {
@@ -544,12 +562,13 @@ private struct GuardianPart: View {
     @State private var link: Item?
     @State private var w = Work()
     init(id: String, p: J, again: @escaping () -> Void) { self.id = id; self.p = p; self.again = again }
-    private var state: String { p["link_at"].no ? "يتابع ولده برابطٍ خاصّ بلا حساب" : p["link_seen"].yes ? "فتح رابطه \(day(p["link_seen"].i))" : "أُنشئ رابطه ولم يفتحه بعد" }
+    private var f: Bool { p["gender"].s == "f" }
+    private var state: String { p["link_at"].no ? fem(f, "يتابع ولده برابطٍ خاصّ بلا حساب", "يتابع ابنته برابطٍ خاصّ بلا حساب") : p["link_seen"].yes ? "فتح رابطه \(day(p["link_seen"].i))" : "أُنشئ رابطه ولم يفتحه بعد" }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Heading("وليّ أمره: \(p["guardian_name"].s)"); Words(state, 14, .regular)
-            Switch("أذن أن يلتقي شيخه وحده", "لا يُوضع مع شيخٍ بلا هذا الإذن", on: p["solo_ok"].yes, enabled: !w.busy, set: { allow("solo", $0) }); Sep()
-            Switch("أذن أن يفتح كاميرته", on: p["camera_ok"].yes, enabled: !w.busy, set: { allow("camera", $0) }); Sep()
+            Heading(fem(f, "وليّ أمره: ", "وليّ أمرها: ") + p["guardian_name"].s); Words(state, 14, .regular)
+            Switch(fem(f, "أذن أن يلتقي شيخه وحده", "أذن أن تلتقي شيختها وحدها"), fem(f, "لا يُوضع مع شيخٍ بلا هذا الإذن", "لا تُوضع مع شيخةٍ بلا هذا الإذن"), on: p["solo_ok"].yes, enabled: !w.busy, set: { allow("solo", $0) }); Sep()
+            Switch(fem(f, "أذن أن يفتح كاميرته", "أذن أن تفتح كاميرتها"), on: p["camera_ok"].yes, enabled: !w.busy, set: { allow("camera", $0) }); Sep()
             Line(p["link_at"].no ? "أنشئ رابط المتابعة" : "أنشئ رابطًا جديدًا", p["link_at"].no ? "ترسله لوليّه وحده" : "يُبطل القديم", "send", act: { if !w.busy { make() } })
             if p["link_at"].yes { Sep(); Line("أغلق الرابط", "لا يفتح بعدها", "lock", act: { if !w.busy { close() } }) }
         }.sheet(item: $link) { linkSheet($0.j) }
@@ -559,10 +578,14 @@ private struct GuardianPart: View {
     @MainActor private func show(_ r: J) { link = Item(r, "token") }
     private func allow(_ what: String, _ on: Bool) { let i = id; w.run("حُفظ.", then: again) { try await Api.post("/admin/people/\(i)/\(what)", ["allowed": on]) } }
     private func linkSheet(_ x: J) -> some View {
-        let t = "السلام عليكم\nمن هذا الرابط ترى مواعيد \(x["name"].s) في مقرأة الارتقاء، وما قرأ، وكلمة شيخه بعد كل لقاء، وتعتذر عنه إن تعذّر حضوره:\n\(Api.site)/app/follow#\(x["token"].s)\nالرابط خاصٌّ بك، فلا ترسله لأحد."
-        return SheetBox("رابط وليّ أمر \(x["name"].s)", "لن يظهر هنا ثانيةً. من فتحه رأى حال الطالب، فأرسله لوليّه وحده") {
-            if x["phone"].yes { Btn("أرسله على واتساب", .go, icon: "send") { whatsapp(x["phone"].s, t) } }
-            Btn("انسخ الرسالة", .soft, icon: "copy") { copyText(t) }
+        let read: String = fem(f, "وما قرأ، وكلمة شيخه بعد كلّ لقاء، وتعتذر عنه إن تعذّر حضوره:", "وما قرأت، وكلمة شيختها بعد كلّ لقاء، وتعتذر عنها إن تعذّر حضورها:")
+        let link: String = Api.site + "/app/follow#" + x["token"].s
+        var t: String = "السلام عليكم\nمن هذا الرابط ترى مواعيد " + x["name"].s + " في مقرأة الارتقاء، " + read
+        t += "\n" + link + "\nالرابط خاصٌّ بك، فلا ترسله لأحد."
+        let text: String = t
+        return SheetBox("رابط وليّ أمر \(x["name"].s)", fem(f, "لن يظهر هنا ثانيةً. من فتحه رأى حال الطالب، فأرسله لوليّه وحده", "لن يظهر هنا ثانيةً. من فتحه رأى حال الطالبة، فأرسله لوليّها وحده")) {
+            if x["phone"].yes { Btn("أرسله على واتساب", .go, icon: "send") { whatsapp(x["phone"].s, text) } }
+            Btn("انسخ الرسالة", .soft, icon: "copy") { copyText(text) }
         }
     }
 }
@@ -571,10 +594,11 @@ private struct SheikhFile: View {
     @State private var w = Work()
     init(id: String, d: J) { self.id = id; self.d = d }
     private var p: J { d["person"] }
+    private var f: Bool { p["gender"].s == "f" }
     private var mine: [String] { kindsOf(p["kinds"].s).map { $0.key } }
     var body: some View {
         hours
-        VStack(alignment: .leading, spacing: 4) { Heading("طلابه", studentsText(d["halaqat"].list.count)); Rows(d["halaqat"].list) { h in Line(h["student"]["name"].s, timesText(h["times"].times), ava: h["student"]["name"].s, f: p["gender"].s == "f", act: { Store.shared.go("/app/people/\(h["student"]["id"].s)") }) } }
+        VStack(alignment: .leading, spacing: 4) { Heading(fem(f, "طلابه", "طالباتها"), studentsText(d["halaqat"].list.count, f)); Rows(d["halaqat"].list) { h in Line(h["student"]["name"].s, timesText(h["times"].times), ava: h["student"]["name"].s, f: p["gender"].s == "f", act: { Store.shared.go("/app/people/\(h["student"]["id"].s)") }) } }
         specialties
         if p["phone"].yes { InkLink(p["phone"].s, "send") { whatsapp(p["phone"].s) } }
     }
@@ -582,14 +606,14 @@ private struct SheikhFile: View {
     private var hours: some View {
         let open = (0..<7).filter { !windows($0).isEmpty }, leaves = Array(d["leaves"].list.enumerated())
         return VStack(alignment: .leading, spacing: 6) {
-            Heading("أوقاته", open.isEmpty ? "لم يحدّدها بعد" : "اللقاء " + minutes(p["lesson"].i))
+            Heading(fem(f, "أوقاته", "أوقاتها"), open.isEmpty ? fem(f, "لم يحدّدها بعد", "لم تحدّدها بعد") : "اللقاء " + minutes(p["lesson"].i))
             ForEach(open, id: \.self) { i in HStack(alignment: .firstTextBaseline, spacing: 12) { Words(DAYS[i], 15, .semibold).frame(width: 74, alignment: .leading); Words(windows(i), 15, .regular).frame(maxWidth: .infinity, alignment: .leading) } }
             ForEach(leaves, id: \.offset) { x in Warn("إجازة من \(day(x.element["from"].i)) إلى \(day(x.element["to"].i - 1))", "calendar") }
         }
     }
     private var specialties: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 0) { Heading("اختصاصاته"); Words("بها وبمن يستقبل يُقترح للطلاب", 14, .regular) }
+            VStack(alignment: .leading, spacing: 0) { Heading(fem(f, "اختصاصاته", "اختصاصاتها")); Words(fem(f, "بها وبمن يستقبل يُقترح للطلاب", "بها وبمن تستقبل تُقترح للطالبات"), 14, .regular) }
             Wrap { ForEach(KINDS, id: \.key) { k in Chip(k.label, mine.contains(k.key), icon: k.icon) { flip(k.key) } } }
             Seg([("both", "الكبار والصغار"), ("adults", "الكبار"), ("kids", "الصغار")], p["serves"].s) { save(mine, $0) }
         }
@@ -610,7 +634,7 @@ private struct AccountActs: View {
     }
     @ViewBuilder private var buttons: some View {
         if !off { Btn(p["status"].s == "invited" ? "أرسل الدعوة" : "رابطٌ لكلمة مرورٍ جديدة", .soft, icon: "key", on: !w.busy, act: invite) }
-        Btn(off ? "أعد الحساب" : "أوقف الحساب", .line, on: !w.busy) { if off { set(false) } else { asking = Asking("إيقاف حساب \(p["name"].s)؟", "يخرج من كل أجهزته فورًا.", "أوقفه") { set(true) } } }
+        Btn(off ? "أعد الحساب" : "أوقف الحساب", .line, on: !w.busy) { if off { set(false) } else { asking = Asking("إيقاف حساب \(p["name"].s)؟", fem(p["gender"].s == "f", "يخرج من كلّ أجهزته فورًا.", "تخرج من كلّ أجهزتها فورًا."), "أوقفه") { set(true) } } }
     }
     private func invite() { let i = id; w.run { let x = try await Api.post("/admin/people/\(i)/invite"); await show(x) } }
     @MainActor private func show(_ x: J) { made = Invites(list: [x]) }
@@ -669,12 +693,14 @@ struct ReportScreen: View {
         return Nums([(ar(n), wordOf(n, "لقاء", "لقاءان", "لقاءات", "لقاءً")), (sum("spent") < 360_000 ? "٠" : hoursText(sum("spent")), "ساعة"), (ar(sum("lost")), "لم تُعقد")])
     }
     private func sheikh(_ x: J) -> some View {
-        let late = x["late"].no ? "" : x["late"].i < 4 ? "، يبدأ في الموعد" : "، يتأخّر \(minutes(x["late"].i)) في المتوسّط"
-        let sub = "\(meetingsText(x["meetings"].i))، \(hoursText(x["spent"].i)) ساعة\n\(studentsText(x["students"].i))\(late)"
+        let f: Bool = x["gender"].s == "f", slow: String = fem(f, "، يتأخّر ", "، تتأخّر ") + minutes(x["late"].i) + " في المتوسّط"
+        let late: String = x["late"].no ? "" : x["late"].i < 4 ? fem(f, "، يبدأ في الموعد", "، تبدأ في الموعد") : slow
+        let met: String = meetingsText(x["meetings"].i) + "، " + hoursText(x["spent"].i) + " ساعة"
+        let sub: String = met + "\n" + studentsText(x["students"].i, f) + late
         return Line(x["name"].s, sub, ava: x["name"].s, f: x["gender"].s == "f", act: { Store.shared.go("/app/people/\(x["id"].s)") }) { if x["meetings"].yes { Words(percent(pct(x["came"].i, x["meetings"].i)), 15, .semibold, lines: 1).fixedSize().accessibilityLabel("الحضور \(ar(pct(x["came"].i, x["meetings"].i)))٪") } }
     }
     private func student(_ x: J) -> some View {
-        let came = x["meetings"].yes ? "حضر \(ar(x["came"].i)) من \(ar(x["meetings"].i))" : "بلا لقاءات"
+        let came: String = x["meetings"].yes ? fem(x["gender"].s == "f", "حضر ", "حضرت ") + ar(x["came"].i) + " من " + ar(x["meetings"].i) : "بلا لقاءات"
         return Line(x["student"].s, "\(kind(x["kind"].s).label)، مع \(x["supervisor"].s)\n\(came)", ava: x["student"].s, f: x["gender"].s == "f", act: { Store.shared.go("/app/people/\(x["student_id"].s)") }) { Rate(Int(x["rating"].f.rounded())) }
     }
 }

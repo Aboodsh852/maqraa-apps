@@ -278,7 +278,7 @@ private struct EventSheet: UIViewControllerRepresentable {
     func makeCoordinator() -> Hand { Hand { dismiss() } }
     final class Hand: NSObject, EKEventEditViewDelegate { let done: () -> Void; init(_ d: @escaping () -> Void) { done = d }; func eventEditViewController(_ c: EKEventEditViewController, didCompleteWith a: EKEventEditViewAction) { done() } }
     func makeUIViewController(context: Context) -> EKEventEditViewController {
-        let c = EKEventEditViewController(), store = EKEventStore(), e = EKEvent(eventStore: store), t = h["times"].times, start = h["next"].yes ? h["next"].i : nowMs()
+        let c = EKEventEditViewController(), store = EKEventStore(), e = EKEvent(eventStore: store), t = h["times"].times, soon = nextAt(h, nowMs()), start = soon > 0 ? soon : nowMs()
         // One hour on several days is one repeating event; when the hours differ, the nearest day alone.
         let days = Set(t.map { $0.m }).count == 1 ? Set(t.map { $0.d }) : [weekDay(start, AMMAN)]
         e.title = "\(h["name"].s) — مقرأة الارتقاء"; e.notes = "مع \(h["supervisor"].s)"; e.timeZone = TimeZone(identifier: "Asia/Amman"); e.url = URL(string: "https://maqraa.alerteqaa.org/app/live/\(h["id"].s)")
@@ -300,7 +300,7 @@ struct TurnsScreen: View {
     var body: some View {
         let h = Heard(kept(bookUrl)["turns"].list), wird: Span? = pairs().compactMap { $0["portion"].span }.first
         let juz: Int = chosen ?? h.first(wird)
-        Page(url, "/student/progress", bookUrl, sky: lowOf(url, high: 62) { sky($0, h, juz) }) { Load(url) { d in content(d, d["turns"].list + rest, h, juz, wird) } }
+        Page(url, "/student/progress", bookUrl, sky: lowOf(url, high: 62) { sky($0, h, juz) }) { Load(url) { d in content(d, eachOnce(d["turns"].list + rest), h, juz, wird) } }
             .task { Store.shared.refresh("/student/ijazat", "/student/certs", "/student/progress", bookUrl) }
     }
     /// How much of the mushaf was heard, and its thirty parts as one line that also chooses among them.
@@ -412,10 +412,17 @@ private struct JuzLeaves: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 7), spacing: 7) { ForEach(Heard.pages(juz), id: \.self) { leaf($0) } }
-            HStack(spacing: 20) { if wird != nil { key("الوِرد") { shape.fill(Solid) } }; key("أُتقن") { shape.fill(Wash).overlay { shape.strokeBorder(Leafy, lineWidth: 2.4) } }; key("يُراجَع") { shape.fill(pale) } }
+            HStack(spacing: 20) { if wird != nil { key("الوِرد", Solid) }; key("أُتقن", Wash, ring: true); key("يُراجَع", pale) }
         }
     }
-    private func key<V: View>(_ t: String, @ViewBuilder _ v: () -> V) -> some View { HStack(spacing: 7) { v().clipShape(RoundedRectangle(cornerRadius: 4)).frame(width: 11, height: 11); Words(t, 13, .regular, lines: 1) }.accessibilityElement(children: .combine) }
+    /// The mark of the legend is a small leaf, not a dot.
+    private func key(_ t: String, _ fill: Color, ring: Bool = false) -> some View {
+        let mark = RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+        return HStack(spacing: 7) {
+            mark.fill(fill).overlay { if ring { mark.strokeBorder(Leafy, lineWidth: 2) } }.frame(width: 13, height: 13)
+            Words(t, 13, .regular, lines: 1)
+        }.accessibilityElement(children: .combine)
+    }
     private func leaf(_ p: Int) -> some View {
         let mine: Bool = wird?.pages.contains(p) == true, r: Int = h.read[p] ?? 0, state: String = mine ? "وِردك" : r == 0 ? "" : r >= 3 ? "أُتقنت" : "تُراجَع"
         return Button { buzz(); open(p) } label: {
@@ -529,7 +536,7 @@ struct PracticeScreen: View {
     @State private var seen = 0
     @State private var bad = false
     @State private var turn = 0
-    @State private var times = max(1, UserDefaults.standard.integer(forKey: "times"))
+    @State private var times = UserDefaults.standard.object(forKey: "times") as? Int ?? 3
     private var x: Span? { own ?? wirdNow() }
     private func key(_ s: Span) -> String { "practice:\(s.id)" }
     var body: some View {

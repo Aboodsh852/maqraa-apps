@@ -123,12 +123,32 @@ private struct SessionRun: View {
     @State private var spent = 1
     private let progress = "/student/progress"
     private let here = Wear(href: "/app/session", root: false, alone: true)
+    /// The two buttons of the session, as high as they were measured.
+    @State private var tall: CGFloat = 76
     var body: some View {
         ZStack {
-            if !ready { Page(sky: Low(busy: true)) { Wait() }.environment(\.wear, here) } else if at < l.count { stage(l[at]) } else { SessionDone(run: d["run"].i, spent: spent, l: l).environment(\.wear, here) }
+            if !ready { Page(sky: Low(busy: true)) { Wait() }.environment(\.wear, here) } else if at < l.count { run } else { SessionDone(run: d["run"].i, spent: spent, l: l).environment(\.wear, here) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task { await open() }
+    }
+    /// Each step has its own sky and its own page; over them the bar says which it is, and under them stand the two buttons.
+    private var run: some View {
+        GeometryReader { g in
+            let c: Course = course(g.safeAreaInsets.bottom), key: String = l[min(at, l.count - 1)].key
+            ZStack(alignment: .bottom) {
+                ZStack { stage(key, c).id(at).transition(glide) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                foot
+            }.frame(width: g.size.width, height: g.size.height)
+        }
+    }
+    private func course(_ edge: CGFloat) -> Course {
+        let i: Int = min(at, l.count - 1)
+        let steps: [Int] = l.enumerated().map { (k: Int, x: Step) -> Int in k < i || (x.done && k != i) ? 2 : k == i ? 1 : 0 }
+        return Course(title: l[i].t, tally: ar(i + 1) + " من " + ar(l.count), steps: steps, foot: tall + edge)
+    }
+    @ViewBuilder private func stage(_ key: String, _ c: Course) -> some View {
+        if key == "tasmee" { SessionHeard(c: c, foot: tall) } else { SessionStage(key: key, d: d).environment(\.wear, here).environment(\.course, c) }
     }
     private func open() async {
         if ready { return }
@@ -157,36 +177,42 @@ private struct SessionRun: View {
         let body: [String: Any?] = ["key": key, "on": true]
         Task { _ = try? await Api.post("/student/ticks", body); await Store.shared.load(Store.shared.home) }
     }
-    /// The sky says the step, and where it stands among the others; the step's own page works under it.
-    private func stage(_ s: Step) -> some View {
-        StillSky(sky(s), here) { p in
-            VStack(spacing: 0) {
-                ZStack { SessionStage(key: s.key, d: d).id(at).transition(glide) }.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
-                foot(p.B)
-            }
-        }
-    }
-    private func sky(_ s: Step) -> Low {
-        var beats: [[Stick]] = []
-        for (i, x) in l.enumerated() {
-            let b: Stick = i == at ? Stick(.lit, 26) : x.done || i < at ? Stick(.done, 18) : Stick(.rest, 10)
-            beats.append(seatOf(b))
-        }
-        let n: String = ar(at + 1), all: String = ar(l.count)
-        return Low(say: s.t, line: s.sub, number: "\(n)/\(all)", heard: "\(n) من \(all)").groups(beats)
-    }
     private var glide: AnyTransition {
         let come: AnyTransition = AnyTransition.offset(x: -70).combined(with: .opacity)
         let leave: AnyTransition = AnyTransition.offset(x: 70).combined(with: .opacity)
         return .asymmetric(insertion: come, removal: leave)
     }
-    private func foot(_ edge: CGFloat) -> some View {
+    private var foot: some View {
         var name: String = "أتممتُها"
         if at < l.count - 1 { name += "، ثم " + l[at + 1].t }
         return HStack(spacing: 9) {
             Btn("لاحقًا", .soft, wide: false) { next(false) }
             Btn(name, icon: "check") { next(true) }
-        }.padding(.horizontal, 20).padding(.top, 10).padding(.bottom, max(10, edge)).frame(maxWidth: 720).frame(maxWidth: .infinity).background { SheetPaper.overlay(alignment: .top) { Rectangle().fill(Hair).frame(height: 1) } }
+        }
+        .padding(.horizontal, 20).padding(.vertical, 10).frame(maxWidth: 720).frame(maxWidth: .infinity)
+        .background { GeometryReader { b in Color.clear.onChange(of: b.size.height, initial: true) { _, h in if h != tall { tall = h } } } }
+        .background { SheetPaper.overlay(alignment: .top) { Rectangle().fill(Hair).frame(height: 1) }.ignoresSafeArea(edges: .bottom) }
+    }
+}
+/// His own voice is the screen here: no sky over it, only the slim bar.
+private struct SessionHeard: View {
+    let c: Course, foot: CGFloat
+    private var bar: some View {
+        HStack(spacing: 10) {
+            Round("back", "رجوع") { Store.shared.stepBack() }
+            Txt(c.title, .headline, lines: 1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
+            Txt(c.tally, .label)
+        }.padding(.horizontal, 16).padding(.vertical, 7)
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            bar
+            Paces(l: c.steps, paper: true).padding(.horizontal, 24).padding(.bottom, 8)
+            TasmeeScreen().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(.bottom, foot).background { Air() }
+        .environment(\.foot, 20).environment(\.boxed, true).environment(\.wear, nil).environment(\.course, nil)
+        .onAppear { Sight.shared.sky("/app/session", false, "") }
     }
 }
 private struct SessionStage: View {
@@ -196,7 +222,6 @@ private struct SessionStage: View {
         case "words": WordsScreen()
         case "review": ReviewScreen()
         case "wird": PracticeScreen()
-        case "tasmee": TasmeeScreen()
         case "tafsir": SessionVerses(d: d)
         case "tasks": SessionTasks(d: d)
         default: Color.clear
@@ -209,14 +234,23 @@ private struct SessionVerses: View {
         let l: [J] = d["halaqat"].list.filter { $0["kind"].s == "tafsir" }
         return l.compactMap { $0["portion"].span }.first
     }
-    var body: some View { Page { if let x { Listen(x, "tafsir"); Passage(x, 30) } } }
+    private var sky: Low {
+        guard let x else { return Low() }
+        return Low(say: spanText(x), line: count(x.count, "آيةٌ واحدة", "آيتان", "آيات", "آيةً") + " من درس التفسير")
+    }
+    var body: some View { Page(sky: sky) { if let x { Listen(x, "tafsir"); Passage(x, 30) } } }
 }
 private struct SessionTasks: View {
     let d: J
     @State private var w = Work()
     private var l: [Item] { d["halaqat"].list.flatMap { $0["tasks"].list }.map { Item($0) } }
     var body: some View {
-        Page(Store.shared.home) { VStack(alignment: .leading, spacing: 4) { Heading(g("مهامّ شيخك", "مهامّ معلّمتك")); Words(g("علّم ما أتممته، ويراه", "علّمي ما أتممتِه، وتراه"), 14, .regular); Ruled(l) { x in row(x) } } }
+        Page(Store.shared.home, sky: sky) { Ruled(l) { x in row(x) } }
+    }
+    private var sky: Low {
+        let left: Int = l.filter { !$0.j["done"].yes }.count
+        let say: String = left == 0 ? g("أتممت مهامّك", "أتممتِ مهامّك") : count(left, "مهمّةٌ باقية", "مهمّتان باقيتان", "مهامّ باقية", "مهمّةً باقية")
+        return Low(say: say, line: g("علّم ما أتممته، ويراه شيخك", "علّمي ما أتممتِه، وتراه معلّمتك"))
     }
     private func row(_ x: Item) -> some View {
         Check(x.j["title"].s, x.j["daily"].yes ? "كلّ يوم" : "", on: x.j["done"].yes, set: { on in tick(x.id, on) })
@@ -272,7 +306,7 @@ struct KhatmaScreen: View {
     }
     /// How much is left of today's share, how much of the whole is read, and a tick for each ten pages.
     private var sky: Low {
-        guard let k else { return Low(say: g("في كم تختم؟", "في كم تختمين؟"), line: "يُقسَّم المصحف على أيّامك، وإن فاتك يومٌ وُزّع على ما بقي") }
+        guard let k else { return Low(say: g("في كم تختم؟", "في كم تختمين؟"), line: "تُقسم صفحاته على أيّامك بالسواء") }
         if k.done {
             let last: Int = k.log.keys.max() ?? d
             let x = Low(say: g("ختمتَ القرآن", "ختمتِ القرآن"), line: "في " + count(max(1, k.day(last)), "يومٍ واحد", "يومين", "أيّام", "يومًا") + ". تقبّل الله منك", number: percent(100), heard: "كلّه")
@@ -304,9 +338,9 @@ private struct KhatmaPlan: View {
             Tiles(all, 3, on: { $0 == days }, pick: { days = $0 })
             Words(note, 16.5, .semibold)
             if here > 1 { Seg([(true, "من الفاتحة"), (false, "من صفحة " + ar(here))], fresh) { fresh = $0 } }
-            VStack(alignment: .leading, spacing: 4) {
-                Switch("ذكّرني كلّ يوم", bell >= 0 ? minutesClock(bell) : "في وقتٍ تختاره", on: bell >= 0, set: { on in bell = on ? 1200 : -1; if on { wantBell() } })
-                if bell >= 0 { TimeField(bell) { bell = $0 } }
+            BellRow(g("ذكّرني كلّ يوم", "ذكّريني كلّ يوم"), g("في وقتٍ تختاره", "في وقتٍ تختارينه"), bell) { m in
+                if bell < 0 && m >= 0 { wantBell() }
+                bell = m
             }
         }
         WorkDeed(g("ابدأ الختمة", "ابدئي الختمة"), "play", act: start)
@@ -318,7 +352,6 @@ private struct KhatmaPlan: View {
 }
 private struct KhatmaGoing: View {
     let k: Khatma, end: () -> Void
-    @State private var hour = false
     private var d: Int { amman(nowMs()) }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -328,18 +361,17 @@ private struct KhatmaGoing: View {
             Words("صفحاتك في آخر أسبوعين", 14, .regular)
         }
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 14) {
-                Button { if k.minute >= 0 { buzz(); withAnimation { hour.toggle() } } } label: { VStack(alignment: .leading, spacing: 0) { Words("ذكّرني كلّ يوم", 16.5, .semibold); Words(k.minute >= 0 ? minutesClock(k.minute) : "بنصيبك من الختمة", 14, .regular) }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint(k.minute >= 0 ? g("المس لتغيّر الوقت", "المسي لتغيّري الوقت") : "")
-                Toggle("ذكّرني كلّ يوم", isOn: Binding<Bool>(get: { k.minute >= 0 }, set: { on in ring(on ? 1200 : -1); if on { wantBell() } })).labelsHidden().tint(Leafy)
-            }.padding(.vertical, 8).frame(minHeight: 66)
-            if hour && k.minute >= 0 { TimeField(k.minute) { ring($0) }.padding(.bottom, 12) }
+            BellRow(g("ذكّرني كلّ يوم", "ذكّريني كلّ يوم"), "بنصيبك من الختمة", k.minute) { m in
+                if k.minute < 0 && m >= 0 { wantBell() }
+                ring(m)
+            }
             Sep()
             Line(g("أنهِ هذه الختمة", "أنهي هذه الختمة"), act: end)
         }
     }
     private func state(_ off: Int) -> String {
-        if off > 1 { return "متقدّمٌ " + pagesText(off) }
-        if off < -1 { return "متأخّرٌ " + pagesText(-off) + "، ووُزّعت" }
+        if off > 1 { return g("متقدّمٌ ", "متقدّمةٌ ") + byPages(off) }
+        if off < -1 { return g("متأخّرٌ ", "متأخّرةٌ ") + byPages(-off) + "، ووُزّعت" }
         return "على طريقك تمامًا"
     }
     private var ending: String {
@@ -367,17 +399,21 @@ private struct KhatmaEnd: View {
 struct PathScreen: View {
     private let daysUrl = "/student/days", bookUrl = "/student/mushaf"
     @State private var card = false
-    @State private var asked = false
     private var s: Store { Store.shared }
     private var days: J? { s.kept(daysUrl) }
     private var turns: [J] { s.kept(bookUrl)?["turns"].list ?? [] }
     private func list(_ q: J?) -> [Int] { (q?["days"].list ?? []).map { $0["day"].i } }
     var body: some View {
-        Page(s.home, daysUrl, bookUrl, sky: lowOf(daysUrl, high: 30) { sky($0) }) {
-            Load(s.home) { d in if asked || (days != nil && s.kept(bookUrl) != nil) { PathBody(d: d, q: days, turns: turns) } else { Wait() } }
-        }
-        .task { await s.load(daysUrl); await s.load(bookUrl); asked = true }
+        Page(s.home, daysUrl, bookUrl, sky: top) { Load(s.home) { d in PathBody(d: d, q: days, turns: turns, whole: came(daysUrl) && came(bookUrl), heard: s.kept(bookUrl) != nil) } }
+        // Neither waits for the other: each part of the road shows as soon as it is known.
+        .task { await Store.shared.load("/student/days") }.task { await Store.shared.load("/student/mushaf") }
         .sheet(isPresented: $card) { PathPicture(d: s.kept(s.home) ?? J(nil), days: list(days), turns: turns) }
+    }
+    /// It is known, or it will not be known now.
+    private func came(_ u: String) -> Bool { s.kept(u) != nil || s.errors[u] != nil }
+    private var top: Low {
+        if days == nil && s.errors[daysUrl] != nil && s.kept(s.home) != nil { return Low(from: daysUrl).end("send", g("اصنع بطاقةً وشاركها", "اصنعي بطاقةً وشاركيها")) { card = true } }
+        return lowOf(daysUrl, high: 30) { sky($0) }
     }
     /// The longest he went on without a break, and how far he is now.
     private func road(_ top: Int) -> String {
@@ -387,7 +423,7 @@ struct PathScreen: View {
     }
     /// The last thirty days, from the right to today: tall where he met his sheikh.
     private func sky(_ q: J) -> Low {
-        let l: [J] = q["days"].list, today: Int = q["today"].i > 0 ? q["today"].i : amman(nowMs())
+        let l: [J] = q["days"].list, today: Int = max(q["today"].i, amman(s.tick)) // what was kept may be yesterday's
         let on: Set<Int> = Set(l.map { $0["day"].i }.filter { $0 > today - 30 }), met: Set<Int> = Set(l.filter { $0["met"].yes }.map { $0["day"].i }), top: Int = best(l.map { $0["day"].i })
         var x = Low()
         if on.isEmpty { x.say = g("ابدأ اليوم، ولو بآية", "ابدئي اليوم، ولو بآية"); x.line = top > 0 ? "أطول تواصلٍ لك " + manyOf(top, "يومٌ واحد", "يومان", "أيّام", "يومًا") : "يُكتب هنا كلّ يومٍ عملت فيه" }
@@ -402,14 +438,17 @@ private struct PathBody: View {
     let met: Set<Int>
     let today: Int
     let turns: [J]
+    /// Everything that is counted here has come. Until then no number is said: a small one that grows would not be true.
+    let whole: Bool
+    /// What was read to the sheikh is known: without it no station would be true.
+    let heard: Bool
     @State private var year = false
-    init(d: J, q: J?, turns: [J]) {
-        self.d = d; self.turns = turns
+    init(d: J, q: J?, turns: [J], whole: Bool, heard: Bool) {
+        self.d = d; self.turns = turns; self.whole = whole; self.heard = heard
         let l: [J] = q?["days"].list ?? []
         days = l.map { $0["day"].i }
         met = Set(l.filter { $0["met"].yes }.map { $0["day"].i })
-        let t: Int = q?["today"].i ?? 0
-        today = t > 0 ? t : amman(nowMs())
+        today = max(q?["today"].i ?? 0, amman(nowMs()))
     }
     private var came: Int { max(met.count, d["meetings"].list.filter { $0["present"].yes }.count) }
     private var pages: Int {
@@ -419,8 +458,7 @@ private struct PathBody: View {
     }
     var body: some View {
         PactCard(week: d["week"].list)
-        nums
-        PathStations(l: stationsOf(turns: turns, days: days, run: d["run"].i, came: came), run: max(d["run"].i, best(days)), came: came, pages: pages, fine: fine)
+        if !whole { Coming() } else { nums; if heard { stations } }
         VStack(alignment: .leading, spacing: 0) {
             SeasonLine()
             if !days.isEmpty {
@@ -432,10 +470,24 @@ private struct PathBody: View {
         MarksCard(l: d["marks"].list)
         Came(d["meetings"].list, "حضورك")
     }
+    private var stations: some View {
+        PathStations(l: stationsOf(turns: turns, days: days, run: d["run"].i, came: came), run: max(d["run"].i, best(days)), came: came, pages: pages, fine: fine)
+    }
     private var fine: Int { turns.filter { $0["rating"].i == 4 }.count }
     private var nums: some View {
         Nums([(ar(came), wordOf(came, "لقاء", "لقاءان", "لقاءات", "لقاءً")), (ar(pages), wordOf(pages, "صفحة", "صفحتان", "صفحات", "صفحة")), (ar(fine), "ممتاز")])
     }
+}
+/// Where the numbers and the stations will be, as high as they are, so that nothing under them moves when they come.
+private struct Coming: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 34) {
+            HStack(spacing: 6) { ForEach(0..<3, id: \.self) { _ in VStack(spacing: 12) { bone(44, 24); bone(62, 11) }.frame(maxWidth: .infinity) } }
+            bone(130, 16)
+            HStack(spacing: 0) { ForEach(0..<4, id: \.self) { _ in Circle().fill(Tint).frame(width: 44, height: 44).frame(maxWidth: .infinity) } }
+        }.padding(.vertical, 12).accessibilityElement().accessibilityLabel("لحظة…")
+    }
+    private func bone(_ w: CGFloat, _ h: CGFloat) -> some View { Capsule().fill(Tint).frame(width: w, height: h) }
 }
 /// The road: the two places last reached, the next, and the one after it. All of them in a sheet.
 private struct PathStations: View {

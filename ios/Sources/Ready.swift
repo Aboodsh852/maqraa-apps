@@ -255,9 +255,10 @@ struct StudentsScreen: View {
         Page(url, sky: lowOf(url, high: 30, tall: 48) { sky(pupils($0)) }) { Load(url) { d in list(pupils(d)) } }
             .onChange(of: Store.shared.text, initial: true) { _, t in if t == "=need" { only = "need"; find = ""; Store.shared.text = "" } } // «كلّهم» of the first page
     }
-    private func when(_ h: J) -> Int { let n = h["next"].i; return n > 0 ? n : Int.max }
+    private func when(_ h: J) -> Int { let n: Int = nextAt(h, now); return n > 0 ? n : Int.max }
+    private func today(_ h: J) -> Bool { let n: Int = nextAt(h, now); return n > 0 && amman(n) == amman(now) }
     private func fits(_ h: J, _ w: String) -> Bool {
-        switch w { case "today": return h["next"].yes && amman(h["next"].i) == amman(now); case "need": return !needOf(h).isEmpty; case "great": return h["rating"].i == 4; default: return true }
+        switch w { case "today": return today(h); case "need": return !needOf(h).isEmpty; case "great": return h["rating"].i == 4; default: return true }
     }
     /// How many need him, and seven ticks for each of them: the days practised of the last seven, in the order of the list.
     private func sky(_ all: [J]) -> Low {
@@ -300,7 +301,7 @@ struct StudentsScreen: View {
 private struct StudentRow: View {
     let h: J
     var body: some View {
-        let n: String = h["student"]["name"].s, when: String = h["next"].yes ? whenText(h["next"].i) : "بلا موعد", wird: String = h["portion"].span.map(spanText) ?? "بلا وِرد"
+        let n: String = h["student"]["name"].s, soon: Int = nextAt(h, Store.shared.tick), when: String = soon > 0 ? whenText(soon) : "بلا موعد", wird: String = h["portion"].span.map(spanText) ?? "بلا وِرد"
         LeadRow(n, when + "، " + wird, more: needOf(h), act: { Store.shared.go("/app/students/" + h["student"]["id"].s) }) { RingFace(name: n, f: Store.shared.me?.f ?? false, days: h["practised"].i) } end: { Rate(h["rating"].i) }
             .accessibilityValue("تدرّب " + ar(h["practised"].i) + " من سبعة")
     }

@@ -129,8 +129,9 @@ struct Deed {
         }
     }
     private func rank(_ h: J) -> Int {
-        if h["liveAt"].yes { return 0 }
-        return h["next"].yes ? h["next"].i : Int.max
+        if openNow(h, now) { return 0 }
+        let at: Int = nextAt(h, now)
+        return at > 0 ? at : Int.max
     }
     private var near: J? { pairs.min { rank($0) < rank($1) } }
     private func myNext() -> Deed {
@@ -146,9 +147,9 @@ struct Deed {
     }
     private func myDoor() -> Deed {
         guard let h = near else { return no("لا لقاء لك بعد") }
-        let live: Bool = h["liveAt"].yes
+        let live: Bool = openNow(h, now), at: Int = nextAt(h, now)
         var line: String = "مع " + h["supervisor"].s
-        if live { line = "شيخك ينتظرك" } else if h["next"].yes { line = "موعده " + whenText(h["next"].i, now) }
+        if live { line = g("شيخك ينتظرك", "معلّمتك تنتظركِ") } else if at > 0 { line = "موعده " + whenText(at, now) }
         return Deed("live", live ? "لقاؤك مفتوحٌ الآن" : "باب لقائك", [line], yes: g("ادخل", "ادخلي"), href: "/app/live/" + h["id"].s)
     }
     private func excuse() -> Deed {

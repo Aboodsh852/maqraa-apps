@@ -54,7 +54,7 @@ struct MoreScreen: View {
     private var prompt: String { s.me?.student == true ? g("أداةٌ أو آية، أو قلها بصوتك", "أداةٌ أو آية، أو قوليها بصوتك") : g("أداةٌ أو اسمٌ أو آية، أو قلها", "أداةٌ أو اسمٌ أو آية، أو قوليها") }
     var body: some View {
         // The microphone opens «اطلب»: what is said there is done, not only looked for.
-        Page(s.home, sky: Low().sit(52, stays: true) { SeatFind($find, prompt) { s.asked = true } }) { if key.isEmpty { all } else { found } }
+        Page(s.home, sky: Low(own: true).sit(52, stays: true) { SeatFind($find, prompt) { s.asked = true } }) { if key.isEmpty { all } else { found } }
             .sheet(isPresented: $choosing) { if let me = s.me { HandySheet(me: me) } }
     }
     private var key: String { Quran.plain(find.trimmingCharacters(in: .whitespaces)) }
@@ -112,7 +112,7 @@ struct AlertsScreen: View {
     private func settings() { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) } }
     private var sky: Low {
         if on { return Low() }
-        let x = Low(say: "الإشعارات مغلقة", line: g("تجدها داخل المقرأة فقط. فعّلها ليصلك تذكير لقائك", "تجدينها داخل المقرأة فقط. فعّليها ليصلك تذكير لقائك"))
+        let x = Low(say: "الإشعارات مغلقة", line: g("تجدها داخل المقرأة فقط، حتى تفعّلها", "تجدينها داخل المقرأة فقط، حتى تفعّليها"), own: true)
         return x.button(g("فعّلها", "فعّليها"), "bell") { Task { on = await Notify.ask(); await look() } }
     }
     private var state: some View {
@@ -124,13 +124,11 @@ struct AlertsScreen: View {
     }
     private var times: some View {
         Card {
-            Head("ذكّرني قبل لقائي بـ", "", "clock")
+            Head(g("ذكّرني قبل لقائي بـ", "ذكّريني قبل لقائي بـ"), "", "clock")
             Seg([(10, "١٠ د"), (15, "١٥ د"), (30, "٣٠ د"), (60, "ساعة")], lead, pick: setLead)
-            Switch("وذكّرني كلّ يوم", daySub, on: daily >= 0, set: { keep($0 ? 1200 : -1) })
-            if daily >= 0 { TimeField(daily) { keep($0) } }
+            BellRow(g("وذكّرني كلّ يوم", "وذكّريني كلّ يوم"), student ? "بوِردك ومراجعتك" : "بما ينتظرك", daily) { keep($0) }
         }
     }
-    private var daySub: String { daily >= 0 ? minutesClock(daily) : student ? "بوِردك ومراجعتك" : "بما ينتظرك" }
     private func setLead(_ n: Int) { lead = n; Remind.lead = n; if let d = Store.shared.data[Store.shared.home], let r = me?.role { Remind.plan(home: d, role: r) } }
     private func keep(_ m: Int) {
         daily = m

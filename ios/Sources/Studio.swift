@@ -46,6 +46,7 @@ enum Studio {
             } catch { s.tell(say(error), true); return }
         }
         if e["MQ_GO"] == "/app/find" { s.text = "ألم يروا إلى الطير" }
+        if let x = e["MQ_STEP"] { s.step = x } // the session, opened at one of its steps
         if let h = e["MQ_GO"], h != "/app" { s.go(await named(h)) }
         if let q = e["MQ_ASK"] { try? await Task.sleep(for: .seconds(1)); s.text = "?" + q; s.asked = true } // the sentence itself, as if it had been said
         #endif

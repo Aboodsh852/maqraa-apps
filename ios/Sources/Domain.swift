@@ -92,7 +92,10 @@ func spanText(_ x: Span) -> String {
 }
 func minutes(_ n: Int) -> String { count(n, "دقيقة", "دقيقتان", "دقائق", "دقيقة") }
 func meetingsText(_ n: Int) -> String { n == 0 ? "لا لقاءات" : count(n, "لقاءٌ واحد", "لقاءان", "لقاءات", "لقاءً") }
-func studentsText(_ n: Int) -> String { n == 0 ? "لا أحد بعد" : count(n, "طالبٌ واحد", "طالبان", "طلاب", "طالبًا") }
+/// `f`: they are with a sheikha.
+func studentsText(_ n: Int, _ f: Bool = false) -> String { n == 0 ? "لا أحد بعد" : f ? count(n, "طالبةٌ واحدة", "طالبتان", "طالبات", "طالبةً") : count(n, "طالبٌ واحد", "طالبان", "طلاب", "طالبًا") }
+/// Said of someone else, as `g` is said to the one who holds the phone.
+func fem(_ f: Bool, _ him: String, _ her: String) -> String { f ? her : him }
 func pagesText(_ n: Int) -> String { count(n, "صفحةٌ واحدة", "صفحتان", "صفحات", "صفحة") }
 func initial(_ n: String) -> String { String(short(n.replacingOccurrences(of: "[\u{064B}-\u{0670}]", with: "", options: .regularExpression)).trimmingCharacters(in: .whitespaces).prefix(1)) }
 func callName(_ n: String) -> String { let w = n.split(separator: " ").map(String.init); let pre: Set<String> = ["شيخ", "شيخة", "عبد", "أبو", "ابو", "أم", "ام", "نور", "سيف", "صلاح", "شمس", "ضياء", "عماد", "محيي", "تقي"]; return w.count > 1 && pre.contains(w[0]) ? w[0] + " " + w[1] : w.first ?? n }
@@ -109,11 +112,15 @@ private func text(_ at: Int, _ f: String, _ cal: Calendar.Identifier = .gregoria
 func dayMonth(_ at: Int) -> String { text(at, "d MMMM") }
 func fullDate(_ at: Int) -> String { text(at, "d MMMM y") }
 func monthYear(_ at: Int) -> String { text(at, "MMMM y") }
+/// What came twice, from the first page and from the one before it, is there once.
+func eachOnce(_ l: [J]) -> [J] { var seen = Set<String>(); return l.filter { seen.insert($0["id"].s).inserted } }
 func hijri(_ at: Int, year: Bool = false) -> String { text(at, year ? "d MMMM y" : "d MMMM", .islamicUmmAlQura) }
 func dateNo(_ at: Int, _ zone: TimeZone = Zone.zone) -> String { text(at, "d", .gregorian, zone) }
 func minutesClock(_ m: Int) -> String { let h = m / 60 % 12; return "\(ar(h == 0 ? 12 : h)):\(ar(String(format: "%02d", m % 60))) \(m < 720 ? "صباحًا" : m < 780 ? "ظهرًا" : "مساءً")" }
 func clock(_ at: Int) -> String { minutesClock(((at + Zone.offset) % DAY + DAY) % DAY / MIN) }
 func day(_ at: Int, _ now: Int = nowMs()) -> String { let d = dayIndex(at) - dayIndex(now); switch d { case 0: return "اليوم"; case 1: return "غدًا"; case -1: return "أمس"; case -2: return "أوّل أمس"; case 2...6: return DAYS[weekDay(at)]; default: return dayMonth(at) } }
+/// The heading of a day gone by: when it is told by its date, by its name too.
+func dayHead(_ at: Int, _ now: Int = nowMs()) -> String { let t: String = day(at, now); return t == dayMonth(at) ? DAYS[weekDay(at)] + " " + t : t }
 func whenText(_ at: Int, _ now: Int = nowMs()) -> String { "\(day(at, now)) \(clock(at))" }
 func until(_ at: Int, _ now: Int) -> String { let m = Int((Double(at - now) / Double(MIN)).rounded()); if m <= 0 { return "حان وقته" }; if m < 60 { return "بعد " + count(m, "دقيقة", "دقيقتين", "دقائق", "دقيقة") }; let h = Int((Double(m) / 60).rounded()); return h < 24 ? "بعد " + count(h, "ساعة", "ساعتين", "ساعات", "ساعة") : "" }
 func stopwatch(_ ms: Int) -> String { let s = max(0, ms / 1000); return ar(s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)) }

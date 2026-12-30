@@ -283,7 +283,7 @@ private struct Footing: View {
         GeometryReader { g in
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                if here != "/app/recite" && here != "/app/challenge" { MiniPlayer() }
+                if here != "/app/recite" && here != "/app/challenge" { MiniPlayer().padding(.bottom, here == "/app/session" ? 90 : 0) } // over the session's two buttons
                 if !alone { Dock(tabs: tabs, near: near).transition(.move(edge: .bottom).combined(with: .opacity)) }
             }
             .padding(.bottom, g.safeAreaInsets.bottom > 0 ? -6 : 8).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -319,7 +319,7 @@ private struct Dock: View {
         return Button { buzz(); if !on { s.tab = t.href } else if s.here == t.href { Sight.shared.again += 1 } else { s.paths[t.href] = [] } } label: {
             VStack(spacing: 2) {
                 ZStack { Capsule().fill(Tint2).scaleEffect(on ? 1 : 0.2).opacity(on ? 1 : 0); Icon(t.icon, 23, Purple, weight: on ? 2.25 : 1.75) }.frame(width: 46, height: 30)
-                    .overlay(alignment: .topLeading) { if n > 0 { Txt(ar(n), .tiny, .white, lines: 1).minimumScaleFactor(0.7).frame(width: 17, height: 17).background(Leafy, in: Circle()) } }
+                    .overlay(alignment: .topTrailing) { if n > 0 { Txt(ar(n), .tiny, .white, lines: 1).minimumScaleFactor(0.7).frame(width: 17, height: 17).background(Leafy, in: Circle()) } }
                 Txt(t.href == "/app/students" ? g("طلابي", "طالباتي") : t.label, .tiny, Purple, lines: 1).minimumScaleFactor(0.7)
             }.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
         }.buttonStyle(.plain).animation(.spring(duration: 0.35, bounce: 0.3), value: on).accessibilityAddTraits(on ? .isSelected : [])

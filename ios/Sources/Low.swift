@@ -7,10 +7,20 @@ struct Wear: Equatable { let href: String, root: Bool, alone: Bool }
 private struct WearKey: EnvironmentKey { static let defaultValue: Wear? = nil }
 private struct BoxedKey: EnvironmentKey { static let defaultValue: Bool = false }
 private struct ToldKey: EnvironmentKey { static let defaultValue: Bool = false }
+/// A step of the day's session. The bar says which it is and where it stands among the others; the sky and the page under it are the step's own.
+struct Course: Equatable {
+    let title: String, tally: String
+    /// Of each step: 0 is to come, 1 is now, 2 is over.
+    let steps: [Int]
+    /// How high the session's two buttons stand, from the edge of the phone.
+    var foot: CGFloat = 0
+}
+private struct CourseKey: EnvironmentKey { static let defaultValue: Course? = nil }
 extension EnvironmentValues {
     var wear: Wear? { get { self[WearKey.self] } set { self[WearKey.self] = newValue } }
     /// The gate, the meeting room, the mushaf and the papers keep their boxes: there is no white page under them.
     var boxed: Bool { get { self[BoxedKey.self] } set { self[BoxedKey.self] = newValue } }
+    var course: Course? { get { self[CourseKey.self] } set { self[CourseKey.self] = newValue } }
     /// The sky has already said that nothing came: the page does not say it again.
     var told: Bool { get { self[ToldKey.self] } set { self[ToldKey.self] = newValue } }
 }
@@ -41,6 +51,8 @@ struct Low {
     var tally = ""
     /// The address whose answer it speaks of: with no network it says how old that is.
     var from = ""
+    /// What it says lives on this phone, and no network makes it old.
+    var own = false
     /// The meeting its button opens: while that is in sight the bar's middle stays quiet, so that one thing is green.
     var meet = ""
     var busy = false, failed = false
@@ -121,13 +133,19 @@ struct LowPlan: Equatable {
     var number: CGFloat = 54, aside = false, numberHigh: CGFloat = 0
     var noteHigh: CGFloat = 0
     var living = false, livingTop: CGFloat = 0, high: CGFloat = 0
+    /// The line has left the sky and stands on the page: the words are large and the phone is small.
+    var out = false
     /// Half of what sits on the seam, the peak of the page, the depth of its shoulders, and the height the light is spread over.
     var half: CGFloat = 0, S: CGFloat = 163, D: CGFloat = 33, L: CGFloat = 316
     /// How far the page has rolled when what sits on the seam comes to rest under the bar.
     var rest: CGFloat { max(0, S - half - barTop - barHigh - 4) }
+    /// How much of the light is seen: only the upper sky, down to where the page begins.
+    var part: CGFloat { min(1, (S + D) / max(1, L)) }
+    /// A low sky is never more than a third of the screen and a little.
+    private var over: Bool { S > 0.35 * H + 1 }
 
-
-    @MainActor static func of(_ z: CGSize, _ safe: EdgeInsets, _ type: DynamicTypeSize, _ low: Low, _ note: String) -> LowPlan {
+    /// `drop`: how much lower the words begin, when the bar has something at its foot.
+    @MainActor static func of(_ z: CGSize, _ safe: EdgeInsets, _ type: DynamicTypeSize, _ low: Low, _ note: String, drop: CGFloat = 0) -> LowPlan {
         var p = LowPlan()
         p.W = max(280, z.width); p.T = safe.top; p.B = safe.bottom > 100 ? 34 : safe.bottom // more than that is the keyboard
         p.H = max(320, z.height + safe.top + safe.bottom)
@@ -137,16 +155,26 @@ struct LowPlan: Equatable {
         p.side = p.wide ? 32 : p.small ? 16 : 18; p.barTop = p.T + (p.wide ? 8 : 2); p.barHigh = p.small ? 44 : 46
         p.col = p.wide ? min(680, p.W - 64) : p.W - 48; p.edge = (p.W - p.col) / 2; p.D = min(48, 0.085 * p.W)
         p.half = low.tall / 2
-        var end: CGFloat = p.barTop + p.barHigh
-        if low.busy || !low.say.isEmpty { p.words(low, note); end = p.top + p.titleHigh + p.subHigh + p.linkHigh + p.numberHigh }
-        else if !note.isEmpty { p.noteHigh = 18 * min(p.grow, 1.3); end += p.noteHigh }
-        let spoken: CGFloat = end
         p.living = low.high > 0 && (low.must || !p.big)
-        p.seat(low, end)
-        if p.living && !low.must && p.S > 0.35 * p.H + 1 && p.grow > 1.05 { p.living = false; p.seat(low, end) } // the words come first
-        let low_: CGFloat = p.living && low.high > 30 ? (p.livingTop + p.high) / 0.42 : 0
-        p.L = max((p.S + p.D) / 0.62, max(spoken / 0.37, low_))
+        let must: Bool = low.failed || !note.isEmpty // it is said here or nowhere
+        var spoken: CGFloat = p.lay(low, note, drop, line: true, whole: true)
+        // What does not fit gives way in this order: the line goes down to the page, the sentence is smaller, the living line is not drawn.
+        if p.over && !must && !low.line.isEmpty { spoken = p.lay(low, note, drop, line: false, whole: true) }
+        if p.over { spoken = p.lay(low, note, drop, line: must || low.line.isEmpty, whole: false) }
+        if p.over && p.living && !low.must { p.living = false; p.seat(low, spoken) }
+        // White words stand only on the deep part of the light; the ticks may reach a little lower, the numbers under them may not.
+        let line: CGFloat = p.living ? (p.livingTop + p.high) / (low.high > 30 ? 0.375 : 0.42) : 0
+        p.L = max((p.S + p.D) / 0.62, max(spoken / 0.37, line))
         return p
+    }
+    /// Measures everything once, and says where the words end.
+    private mutating func lay(_ low: Low, _ note: String, _ drop: CGFloat, line: Bool, whole: Bool) -> CGFloat {
+        var end: CGFloat = barTop + barHigh + drop
+        out = !line && !low.line.isEmpty
+        if low.busy || !low.say.isEmpty { words(low, note, drop, whole); end = top + titleHigh + subHigh + linkHigh + numberHigh }
+        else if !note.isEmpty { noteHigh = 18 * min(grow, 1.3); end += noteHigh }
+        seat(low, end)
+        return end
     }
     private mutating func seat(_ low: Low, _ from: CGFloat) {
         var end: CGFloat = from
@@ -154,9 +182,10 @@ struct LowPlan: Equatable {
         S = end + (half > 0 ? 10 + half : 17)
     }
     /// A sentence wider than its place shrinks a little, then takes two lines. A link stands beside the line when both have room.
-    private mutating func words(_ low: Low, _ note: String) {
-        let base: CGFloat = wide ? 32 : small ? 25 : 28
-        top = T + (wide ? 64 : small ? 50 : 53); number = (small ? 48 : 54) * min(grow, 1.3)
+    private mutating func words(_ low: Low, _ note: String, _ drop: CGFloat, _ whole: Bool) {
+        let full: CGFloat = wide ? 32 : small ? 25 : 28, base: CGFloat = whole ? full : full * 0.786
+        numberHigh = 0; linkHigh = 0; rows = 1; beside = false
+        top = T + drop + (wide ? 64 : small ? 50 : 53); number = (small ? 48 : 54) * min(grow, 1.3)
         let tail: CGFloat = low.number.isEmpty ? 0 : wideOf(low.number, .semibold, number) + 4
         aside = tail > 0 && !big
         if tail > 0 && big { numberHigh = number * 1.15 }
@@ -167,7 +196,7 @@ struct LowPlan: Equatable {
         let now: CGFloat = long * title / (base * grow)
         lines = now > room ? min(3, Int((now * 1.08 / room).rounded(.up))) : 1
         titleHigh = lines == 1 ? title * 1.357 : title * 1.5 * CGFloat(lines)
-        under = low.failed || note.isEmpty ? low.line : note
+        under = low.failed || note.isEmpty ? (out ? "" : low.line) : note
         sub = (wide ? 17 : 15) * grow; linkSize = 14 * min(grow, 1.4)
         let mark: CGFloat = under == note && !note.isEmpty ? sub * 1.1 + 7 : 0, one: CGFloat = sub * 1.4
         if low.busy { subHigh = one; return }
@@ -210,18 +239,22 @@ struct LowPlan: Equatable {
 struct LowPage<C: View>: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.course) private var course
     @State private var slide = LowSlide()
     @State private var asking = false
     let urls: [String], low: Low, wear: Wear, content: C
     private var s: Store { Store.shared }
     /// Read with every quarter of a minute, so that the colour turns with the hour while the page is open.
     private var hour: SkyHour { _ = s.tick; return SkyHour.now(scheme == .dark) }
-    private var name: String { low.title.isEmpty ? titleOf(wear.href) : low.title }
-    /// With no network: that it is so, and when what is seen was kept.
-    private var note: String { lowNote(low.from.isEmpty ? urls.first ?? "" : low.from, low.failed) }
+    private var name: String { course?.title ?? (low.title.isEmpty ? titleOf(wear.href) : low.title) }
+    /// With no network: that it is so, and when what is seen was kept. A page that asks the server nothing has nothing to say of it.
+    private var note: String {
+        let url: String = low.from.isEmpty ? urls.first ?? "" : low.from
+        return low.own || url.isEmpty ? "" : lowNote(url, low.failed)
+    }
     var body: some View {
         GeometryReader { g in
-            let p: LowPlan = LowPlan.of(g.size, g.safeAreaInsets, type, low, note)
+            let p: LowPlan = LowPlan.of(g.size, g.safeAreaInsets, type, low, note, drop: course == nil ? 0 : 9)
             scroll(p)
                 .background(alignment: .top) { LowBack(p: p, hour: hour, slide: slide).frame(width: p.W, height: p.H, alignment: .top).ignoresSafeArea() }
                 .overlay(alignment: .top) {
@@ -265,12 +298,13 @@ struct LowPage<C: View>: View {
         }
     }
     private func foot(_ p: LowPlan) -> CGFloat {
+        if let c = course { return max(c.foot, p.B) + 26 + (Recite.shared.mini ? 74 : 0) }
         let bar: CGFloat = wear.alone ? p.B + 28 : max(8, p.B - 6) + 122
         return bar + (Recite.shared.mini ? 74 : 0)
     }
     private func sheet(_ p: LowPlan) -> some View {
         let head: CGFloat = low.who != nil ? p.half + 11 : p.half > 0 ? p.half + 20 : 32
-        return VStack(alignment: .leading, spacing: 30) { if let w = low.who { LowWho(w: w) }; content }
+        return VStack(alignment: .leading, spacing: 30) { if let w = low.who { LowWho(w: w) }; if p.out { Words(low.line, 15, .medium) }; content }
             .environment(\.gap, 30).environment(\.told, low.failed)
             .padding(.top, head).padding(.bottom, foot(p)).frame(width: p.col, alignment: .topLeading)
             .frame(width: p.W).frame(minHeight: max(0, p.H - p.S), alignment: .top)
@@ -317,14 +351,14 @@ private struct LowWho: View {
     }
 }
 
-/// The light of the sky: the home's own, spread over a taller box, so that only its upper part is seen; and three rings of light that rise from under the page.
+/// The light of the sky: the home's own in its upper part alone, so that its foot is still deep; and three rings of light that rise from under the page.
 struct LowBack: View {
     let p: LowPlan, hour: SkyHour, slide: LowSlide
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                ZStack { LinearGradient(stops: hour.stops(0.36), startPoint: .top, endPoint: .bottom).id(hour).transition(.opacity) }
-                    .animation(.easeInOut(duration: 1.2), value: hour).frame(height: p.L + slide.pull)
+                ZStack { LinearGradient(stops: hour.upper(p.part), startPoint: .top, endPoint: .bottom).id(hour).transition(.opacity) }
+                    .animation(.easeInOut(duration: 1.2), value: hour)
                 rings
             }.frame(width: p.W, height: p.S + p.D + slide.pull, alignment: .top).clipped()
             SheetFoot
@@ -412,22 +446,25 @@ struct LowWords: View {
 
 /// Above everything: his face or the way back, the page's name, and what its end offers. Over the page it takes the page's own paper.
 struct LowBar: View {
+    @Environment(\.course) private var course
     let p: LowPlan, low: Low, name: String, note: String, wear: Wear, slide: LowSlide, asking: Bool
     private var s: Store { Store.shared }
     private var solid: Bool { slide.solid }
     private var ink: Color { solid ? Purple : .white }
     private var unread: Int { s.data["/notices"]?["unread"].i ?? 0 }
     private var size: CGFloat { 18 * min(1.3, p.grow) }
-    private var shown: String { solid && !low.then.isEmpty ? low.then : name }
+    private var shown: String { solid && !low.then.isEmpty && course == nil ? low.then : name }
+    private var tally: String { course?.tally ?? low.tally }
     var body: some View {
         HStack(spacing: 11) { lead; names; ends }
             .padding(.horizontal, p.side).frame(height: p.barHigh).padding(.top, p.barTop).padding(.bottom, 8 + p.noteHigh)
             .background(alignment: .top) { paper.opacity(Double(slide.paper)).allowsHitTesting(solid).accessibilityHidden(true) }
+            .overlay(alignment: .top) { if let c = course { Paces(l: c.steps, paper: solid).padding(.horizontal, p.edge).padding(.top, p.barTop + p.barHigh + 2 + p.noteHigh) } }
             .animation(.easeOut(duration: 0.18), value: solid).accessibilityElement(children: .contain)
     }
     /// Whole, so that no word of the page is half seen behind the name, and soft at its edge. It reaches lower when something rests under it.
     private var paper: some View {
-        let more: CGFloat = slide.held ? p.half * 2 + 6 : 0
+        let more: CGFloat = (slide.held ? p.half * 2 + 6 : 0) + (course == nil ? 0 : 8)
         return VStack(spacing: 0) { SheetPaper; LinearGradient(colors: [SheetPaper, SheetPaper.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 14) }
             .frame(height: p.barTop + p.barHigh + 14 + p.noteHigh + more)
     }
@@ -449,7 +486,7 @@ struct LowBar: View {
     private var line: some View { HStack(spacing: 6) { Icon("bell-off", 14, ink, weight: 2); Text(note).font(.custom(Plex.medium.rawValue, fixedSize: 12.5 * min(1.3, p.grow))).foregroundStyle(ink).lineLimit(1) } }
     @ViewBuilder private var ends: some View {
         if asking { ProgressView().tint(ink).controlSize(.small) }
-        if !low.tally.isEmpty { Text(low.tally).font(.custom(Plex.semibold.rawValue, fixedSize: 15 * min(1.3, p.grow))).foregroundStyle(ink).lineLimit(1).fixedSize() }
+        if !tally.isEmpty { Text(tally).font(.custom(Plex.semibold.rawValue, fixedSize: 15 * min(1.3, p.grow))).foregroundStyle(ink).lineLimit(1).fixedSize() }
         ForEach(low.ends) { x in LowCircle(icon: x.icon, about: x.about, solid: solid, on: x.on, act: x.act) }
         if !low.arrows.isEmpty { pill }
         if wear.root { bell }
@@ -468,6 +505,19 @@ struct LowBar: View {
         Text(unread > 9 ? "٩+" : ar(unread)).font(.custom(Plex.semibold.rawValue, fixedSize: 11)).foregroundStyle(.white).padding(.horizontal, 4).frame(minWidth: 18, minHeight: 18).frame(height: 18).background(Leafy, in: Capsule()).offset(x: 2, y: -2).allowsHitTesting(false).accessibilityHidden(true)
     }
 }
+/// The steps of the session as short strokes, one for each: over the sky, or on the page.
+struct Paces: View {
+    @Environment(\.colorScheme) private var scheme
+    let l: [Int], paper: Bool
+    private func ink(_ n: Int) -> Color {
+        if n == 2 { return paper ? LitTick : rgbOf(scheme == .dark ? 0x97D77B : 0x86CE68) }
+        if n == 1 { return paper ? Purple : .white }
+        return paper ? Tint2 : .white.opacity(0.3)
+    }
+    var body: some View {
+        HStack(spacing: 5) { ForEach(Array(l.enumerated()), id: \.offset) { x in Capsule().fill(ink(x.element)).frame(height: 3) } }.accessibilityHidden(true).allowsHitTesting(false)
+    }
+}
 struct LowCircle: View {
     let icon: String, about: String, solid: Bool, on: Bool, act: () -> Void
     init(icon: String, about: String, solid: Bool, on: Bool = true, act: @escaping () -> Void) { self.icon = icon; self.about = about; self.solid = solid; self.on = on; self.act = act }
@@ -477,35 +527,6 @@ struct LowCircle: View {
     }
 }
 
-/// A low sky that does not roll: under it the page's own work, down to the edge of the phone, which may scroll by itself beneath the shoulders.
-struct StillSky<C: View>: View {
-    @Environment(\.dynamicTypeSize) private var type
-    @Environment(\.colorScheme) private var scheme
-    @State private var slide = LowSlide()
-    let low: Low, wear: Wear, content: (LowPlan) -> C
-    init(_ low: Low, _ wear: Wear, @ViewBuilder content: @escaping (LowPlan) -> C) { self.low = low; self.wear = wear; self.content = content }
-    private var hour: SkyHour { _ = Store.shared.tick; return SkyHour.now(scheme == .dark) }
-    var body: some View {
-        GeometryReader { g in
-            let p: LowPlan = LowPlan.of(g.size, g.safeAreaInsets, type, low, lowNote(low.from, low.failed)), top: CGFloat = max(0, p.S - p.T)
-            content(p).frame(width: p.W, height: max(0, g.size.height - top + p.B), alignment: .top).clipShape(Seam(d: p.D)).padding(.top, top)
-                .frame(width: p.W, height: g.size.height, alignment: .top)
-                .background(alignment: .top) { back(p).frame(width: p.W, height: p.H, alignment: .top).ignoresSafeArea() }
-                .overlay(alignment: .top) { front(p).frame(width: p.W, height: p.H, alignment: .top).ignoresSafeArea() }
-        }.onAppear { Sight.shared.sky(wear.href, true, low.meet) }
-    }
-    private func back(_ p: LowPlan) -> some View {
-        ZStack(alignment: .top) { LowBack(p: p, hour: hour, slide: slide); SheetBack(d: p.D).frame(height: max(0, p.H - p.S)).padding(.top, p.S) }
-    }
-    private func front(_ p: LowPlan) -> some View {
-        ZStack(alignment: .top) {
-            if low.busy || !low.say.isEmpty { LowWords(p: p, low: low).padding(.top, p.top) }
-            if p.living, let v = low.living { v.frame(width: p.col, height: p.high).padding(.top, p.livingTop) }
-            if let v = low.seat { v.frame(maxWidth: p.col).padding(.horizontal, p.edge).padding(.top, p.S - p.half) }
-            LowBar(p: p, low: low, name: low.title.isEmpty ? titleOf(wear.href) : low.title, note: p.noteHigh > 0 ? lowNote(low.from) : "", wear: wear, slide: slide, asking: false)
-        }
-    }
-}
 /// The same words where a page stands inside another and has no sky of its own: a violet strip at its head, and under it what would have sat on the seam.
 struct LowStrip: View {
     @Environment(\.dynamicTypeSize) private var type
@@ -597,8 +618,9 @@ struct PageFind: View {
 /// The face within an edge of paper. `sign`: what kind of thing is asked about him.
 struct SeatFace: View {
     let name: String, f: Bool, sign: String
+    var size: CGFloat = 92
     var body: some View {
-        Ava(name, f, 84).padding(4).background { Circle().fill(SheetPaper).shadow(color: Below.opacity(0.2), radius: 11, y: 9) }
+        Ava(name, f, size - 8).padding(4).background { Circle().fill(SheetPaper).shadow(color: Below.opacity(0.2), radius: 11, y: 9) }
             .overlay(alignment: .bottomTrailing) {
                 if !sign.isEmpty { Icon(sign, 18, Green, weight: 2.1).frame(width: 32, height: 32).background(Wash, in: Circle()).padding(3).background(SheetPaper, in: Circle()).offset(x: 6, y: 2) }
             }.accessibilityHidden(true)
@@ -708,10 +730,10 @@ struct Quote: View {
             .padding(.leading, 17).frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .leading) { Capsule().fill(rgbOf(0x78C45C)).frame(width: 3) }
     }
 }
-/// What is counted, side by side: large numbers over their words. What is nothing is not said, and there are three at most.
+/// What is counted, side by side: large numbers over their words. What is nothing is not said, and there are three; four in the month.
 struct Nums: View {
     let l: [(String, String)]
-    init(_ l: [(String, String)]) { self.l = Array(l.filter { $0.0 != "٠" && !$0.0.isEmpty }.prefix(3)) }
+    init(_ l: [(String, String)], most: Int = 3) { self.l = Array(l.filter { $0.0 != "٠" && !$0.0.isEmpty }.prefix(most)) }
     var body: some View {
         if !l.isEmpty {
             HStack(alignment: .top, spacing: 6) {
@@ -750,11 +772,21 @@ struct Ways: View {
 /// The deed at the end of a work, green and as wide as the page. When the work is long it does not wait below the fold: it floats over the bar until its own place comes.
 struct WorkDeed: View {
     @Environment(\.wear) private var wear
+    @Environment(\.course) private var course
     let t: String, icon: String, on: Bool, act: () -> Void
     init(_ t: String, _ icon: String = "check", on: Bool = true, act: @escaping () -> Void) { self.t = t; self.icon = icon; self.on = on; self.act = act }
+    /// On a little phone it would lie over the very words he reads: there it waits in its own place.
+    private var floats: Bool { UIScreen.main.bounds.height >= 700 }
+    /// Over the bar or the session's two buttons, and over the small player when something is heard.
+    private var foot: CGFloat {
+        if wear == nil { return 14 }
+        let sound: CGFloat = Recite.shared.mini ? 74 : 0
+        if let c = course { return c.foot + 12 + sound }
+        return (wear?.alone == true ? 44 : 122) + sound
+    }
     var body: some View {
-        let foot: CGFloat = wear == nil ? 14 : wear?.alone == true ? 44 : 122
-        SeamBtn(t, icon, wide: true, act: act).disabled(!on).opacity(on ? 1 : 0.6).visualEffect { c, g in c.offset(y: lift(g, foot)) }.zIndex(2)
+        let under: CGFloat = foot, up: Bool = floats
+        SeamBtn(t, icon, wide: true, act: act).disabled(!on).opacity(on ? 1 : 0.6).visualEffect { c, g in c.offset(y: up ? lift(g, under) : 0) }.zIndex(2)
     }
 }
 private func lift(_ g: GeometryProxy, _ foot: CGFloat) -> CGFloat {

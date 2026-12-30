@@ -268,8 +268,18 @@ private struct Pen: Shape {
 }
 
 enum Look { case main, go, soft, light, line }
+/// A second touch right after the first is the same touch: what it did is not done twice.
+@MainActor final class Once {
+    private var last: Double = 0
+    func callAsFunction() -> Bool {
+        let now: Double = ProcessInfo.processInfo.systemUptime
+        if now - last < 0.4 { return false }
+        last = now; return true
+    }
+}
 struct Btn: View {
     @Environment(\.boxed) private var boxed
+    @State private var once = Once()
     let text: String, look: Look, icon: String, wide: Bool, small: Bool, on: Bool, act: () -> Void
     init(_ text: String, _ look: Look = .main, icon: String = "", wide: Bool = true, small: Bool = false, on: Bool = true, act: @escaping () -> Void) { self.text = text; self.look = look; self.icon = icon; self.wide = wide; self.small = small; self.on = on; self.act = act }
     private var ink: Color {
@@ -284,7 +294,7 @@ struct Btn: View {
             .padding(.horizontal, small ? 15 : 22).padding(.vertical, 8).frame(maxWidth: wide ? .infinity : nil, minHeight: small ? 44 : 55)
             .background { BtnBack(look: real, on: on, small: small) }.contentShape(Capsule())
     }
-    var body: some View { Button { buzz(); act() } label: { face }.buttonStyle(Press()).disabled(!on) }
+    var body: some View { Button { if once() { buzz(); act() } } label: { face }.buttonStyle(Press()).disabled(!on) }
 }
 /// Under a button's words: on a filled one the light falls from above, and its own glow lies beneath it.
 private struct BtnBack: View {
@@ -661,13 +671,28 @@ struct Switch: View {
     init(_ title: String, _ sub: String = "", on: Bool, enabled: Bool = true, set: @escaping (Bool) -> Void) { self.title = title; self.sub = sub; self.on = on; self.enabled = enabled; self.set = set }
     var body: some View { Toggle(isOn: Binding(get: { on }, set: { set($0) })) { VStack(alignment: .leading, spacing: 0) { Words(title, 16.5, .semibold); if !sub.isEmpty { Words(sub, 14, .regular) } } }.tint(Leafy).disabled(!enabled).padding(.vertical, 8).frame(minHeight: 66) }
 }
+/// A reminder of every day: its switch turns it on, and then the hour itself stands under its name, said once and touched to be changed. `sub`: what it says while it is off.
+struct BellRow: View {
+    let title: String, sub: String, minute: Int, set: (Int) -> Void
+    init(_ title: String, _ sub: String, _ minute: Int, set: @escaping (Int) -> Void) { self.title = title; self.sub = sub; self.minute = minute; self.set = set }
+    private var on: Binding<Bool> { Binding<Bool>(get: { minute >= 0 }, set: { v in set(v ? 1200 : -1) }) }
+    var body: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 0) {
+                Words(title, 16.5, .semibold)
+                if minute >= 0 { TimeField(minute) { set($0) }.padding(.top, 5) } else { Words(sub, 14, .regular) }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            Toggle(title, isOn: on).labelsHidden().tint(Leafy)
+        }.padding(.vertical, 8).frame(minHeight: 66)
+    }
+}
 struct Check: View {
     let title: String, sub: String, on: Bool, set: (Bool) -> Void
     init(_ title: String, _ sub: String = "", on: Bool, set: @escaping (Bool) -> Void) { self.title = title; self.sub = sub; self.on = on; self.set = set }
     private var words: some View { VStack(alignment: .leading, spacing: 0) { Words(title, 16.5, .semibold); if !sub.isEmpty { Words(sub, 14, .regular) } }.frame(maxWidth: .infinity, alignment: .leading) }
     var body: some View {
         Button { buzz(); set(!on) } label: { HStack(spacing: 12) { Tick(on); words }.frame(minHeight: 52).contentShape(Rectangle()) }
-            .buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
+            .buttonStyle(Press()).accessibilityAddTraits(on ? [.isToggle, .isSelected] : .isToggle)
     }
 }
 /// A round place for a tick: the green springs out from its middle.

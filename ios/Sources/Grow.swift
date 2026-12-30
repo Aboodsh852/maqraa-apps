@@ -70,9 +70,10 @@ struct MirrorScreen: View {
     private func sky(_ d: J) -> Low {
         let m: Glass = mirrorOf(d["turns"].list)
         if m.size == 0 { return Low(say: "مرآتك تنتظر أوّل تلاوة", line: g("بعدها ترى ما يتكرّر من الملاحظات، وهل يقلّ", "بعدها ترين ما يتكرّر من الملاحظات، وهل يقلّ")) }
-        let last: String = RATING[m.ratings.last ?? 0] ?? "", line: String = last.isEmpty ? "" : "آخر تقديرٍ لك: " + last
+        let told: String = mirrorSay(m, Store.shared.me?.f ?? false), cut: Range<String.Index>? = told.range(of: "، ")
+        let say: String = cut.map { String(told[..<$0.lowerBound]) } ?? told, line: String = cut.map { String(told[$0.upperBound...]) } ?? ""
         let beats: [Stick] = m.ratings.enumerated().map { (i: Int, r: Int) -> Stick in Stick(i == m.ratings.count - 1 ? .done : .lit, 8 + 22 * CGFloat(r - 1) / 3) }
-        return Low(say: mirrorSay(m, Store.shared.me?.f ?? false), line: line).ticks(beats, "تقدير آخر " + ar(m.ratings.count) + " تلاوات: " + m.ratings.map { RATING[$0] ?? "" }.joined(separator: "، "))
+        return Low(say: say, line: line).groups(beats.count < 2 ? [] : beats.map { [$0] }, "تقدير آخر " + ar(m.ratings.count) + " تلاوات: " + m.ratings.map { RATING[$0] ?? "" }.joined(separator: "، "))
     }
     private func sheet(_ c: String) -> some View {
         SheetBox(markLabel(c), g("كيف تتخلّص منه", "كيف تتخلّصين منه")) { Note(markAbout(c)); Btn(g("تدرّب على كلماتك", "تدرّبي على كلماتك"), .go, icon: "ear") { held = nil; Store.shared.go("/app/words") }; Btn(g("سجّل واسمع نفسك", "سجّلي واسمعي نفسك"), .soft, icon: "mic") { held = nil; Store.shared.go("/app/voice") } }
@@ -437,12 +438,12 @@ private struct AdminLetters: View {
     private func cases(_ d: J) -> [Case] {
         let now: Int = Store.shared.tick; var out: [Case] = []
         let day: [Meet] = agenda(d["halaqat"].list, midnight(now), midnight(now) + DAY, now, d["met"].list, d["excuses"].list)
-        for m in day where m.state == "next" && !m.h["student"].no { out.append(Case(who: m.h["student"]["id"].s, name: m.who, why: "لقاؤه " + clock(m.at), kind: "soon", more: "اليوم الساعة \(clock(m.at)) مع \(m.h["supervisor"].s)")) }
+        for m in day where m.state == "next" && !m.h["student"].no { out.append(Case(who: m.h["student"]["id"].s, name: m.who, why: "اللقاء " + clock(m.at), kind: "soon", more: "اليوم الساعة \(clock(m.at)) مع \(m.h["supervisor"].s)")) }
         let l: [J] = Store.shared.data[report]?["students"].list ?? []
         for x in l where x["meetings"].i >= 3 {
             let came: Int = x["came"].i, all: Int = x["meetings"].i
-            if pct(came, all) < 60 { out.append(Case(who: x["student_id"].s, name: x["student"].s, why: "حضر \(ar(came)) من \(ar(all))", kind: "away", more: "")) }
-            else if came == all && x["rating"].f >= 3.4 { out.append(Case(who: x["student_id"].s, name: x["student"].s, why: "حضر لقاءاته كلّها، وتلاوته حسنة", kind: "great", more: "")) }
+            if pct(came, all) < 60 { out.append(Case(who: x["student_id"].s, name: x["student"].s, why: "الحضور " + ar(came) + " من " + ar(all), kind: "away", more: "")) }
+            else if came == all && x["rating"].f >= 3.4 { out.append(Case(who: x["student_id"].s, name: x["student"].s, why: "حضورٌ كامل، وتلاوةٌ حسنة", kind: "great", more: "")) }
         }
         var seen = Set<String>(); return out.filter { seen.insert($0.id).inserted }
     }
@@ -461,7 +462,7 @@ private struct AdminLetters: View {
     }
     @ViewBuilder private func part(_ all: [Case], _ k: String, _ t: String, _ s: String) -> some View {
         let l: [Case] = all.filter { $0.kind == k }
-        if !l.isEmpty { VStack(alignment: .leading, spacing: 4) { Heading(t, s); Ruled(l) { x in Check(x.name, x.why + (Said.lately(x.id) ? "، كُتبت له قريبًا" : ""), on: on(x), set: { off[x.id] = !$0 }) } } }
+        if !l.isEmpty { VStack(alignment: .leading, spacing: 4) { Heading(t, s); Ruled(l) { x in Check(x.name, x.why + (Said.lately(x.id) ? "، كُتبت قريبًا" : ""), on: on(x), set: { off[x.id] = !$0 }) } } }
     }
     private func write(_ l: [Case]) {
         w.run {
