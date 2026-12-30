@@ -608,6 +608,12 @@ struct ReportScreen: View {
         return Card(pad: 12) { Line(x["student"].s, "\(kind(x["kind"].s).label)، مع \(x["supervisor"].s)\n\(came)", ava: x["student"].s, f: x["gender"].s == "f", act: { Store.shared.go("/app/people/\(x["student_id"].s)") }) { Rate(Int(x["rating"].f.rounded())) } }
     }
 }
+private struct Want { let title, sub, icon, href: String }
+private struct WantRows: View {
+    let l: [Want]
+    var body: some View { VStack(spacing: 0) { ForEach(Array(l.enumerated()), id: \.offset) { x in if x.offset > 0 { Sep() }; row(x.element) } } }
+    private func row(_ x: Want) -> some View { Line(x.title, x.sub, x.icon, act: { if let q = x.href.split(separator: "?").dropFirst().first { Store.shared.text = "=" + String(q) }; Store.shared.go(x.href) }) }
+}
 private struct SoundCard: View {
     let l: [J]
     private var rows: [Want] {
