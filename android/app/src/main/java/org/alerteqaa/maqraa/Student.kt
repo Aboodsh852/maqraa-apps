@@ -1,5 +1,6 @@
 package org.alerteqaa.maqraa
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -122,8 +123,8 @@ fun wordsPer(words: List<Int>): Int = max(2, ceil((words.maxOrNull() ?: 0) / 9f)
     fun touch() { if (cover == 0) { cover = 2; seen = 0 } else { var n = seen; while (n < list.size && !hid(n)) n++; seen = n + 1; if (list.drop(seen).all { it.end }) seen = list.size } }
     fun learnt() { val v = now ?: return; done = done + v.first.toString(); Api.plain.edit().putStringSet(key, done).apply(); if (!link && i > 0) { Recite.stop(); link = true; cover = 2; seen = 0 } else { val n = ayat.withIndex().firstOrNull { it.index > i && it.value.first.toString() !in done }?.index; if (n != null) move(n) else { link = false; cover = 0; if (ayat.all { it.first.toString() in done }) App.tell("أتممت وِردك حفظًا، ثبّته الله.") } } }
     val other = End("edit", "مقطعٌ آخر") { pick = x ?: sp(78, 1, 78, 10) }; val state = rememberLazyListState(); val foot = LocalFoot.current + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(); val under = with(LocalDensity.current) { (foot - 16.dp).toPx() }
-    // a long verse pushes the deed under the dock: then it waits above it
-    val far by remember(state, under) { derivedStateOf { val v = state.layoutInfo; v.visibleItemsInfo.isNotEmpty() && v.visibleItemsInfo.none { it.key == "deed" && it.offset + it.size <= v.viewportEndOffset - under } } }
+    // a long verse pushes the deed under the dock: then it waits above it; but on a little screen it would lie over the verse itself, and there it stays in its place
+    val tall = LocalConfiguration.current.screenHeightDp >= 700; val gone by remember(state, under) { derivedStateOf { val v = state.layoutInfo; v.visibleItemsInfo.isNotEmpty() && v.visibleItemsInfo.none { it.key == "deed" && it.offset + it.size <= v.viewportEndOffset - under } } }; val far = gone && tall
     val next = @Composable { Btn(if (link) "ربطتُها، التالية" else if (i > 0) "حفظتُها، ثم أربطها" else "حفظتُها، التالية", Look.Go, "check") { learnt() } }
     Box(Modifier.fillMaxSize()) {
         PageOf(sky = if (x == null) (if (home.data == null) waiting(home.error, other) else Low(g("اختر ما تحفظه", "اختاري ما تحفظينه"), "أو ${g("انتظر", "انتظري")} وِردك من ${g("شيخك", "معلّمتك")}", seat = deed(g("اختر مقطعًا", "اختاري مقطعًا"), "edit") { pick = sp(78, 1, 78, 10) })) else if (words == null) Low(spanText(x), "لحظة…", ends = listOf(other), wait = true) else if (now == null) Low(spanText(x), "تظهر آياتها حين يتّصل هاتفك", ends = listOf(other))
