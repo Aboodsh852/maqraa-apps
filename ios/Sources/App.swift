@@ -126,9 +126,11 @@ struct Root: View {
 
 // ───── Four doors, each keeping its own way; the page's name above, the floating bar below ─────
 /// Screens with work of their own at the foot: the bar steps aside.
-private func standsAlone(_ h: String) -> Bool { h == "/app/session" || h == "/app/recite" || h == "/app/deck" || h == "/app/season" || h == "/app/challenge" }
-/// Screens that draw their own head, sky and ground.
+func standsAlone(_ h: String) -> Bool { h == "/app/session" || h == "/app/recite" || h == "/app/deck" || h == "/app/season" || h == "/app/challenge" }
+/// The two that are drawn by themselves from head to foot.
 private func bare(_ h: String) -> Bool { h == "/app" || h == "/app/challenge" }
+/// Where the text or the voice is the whole screen no sky is drawn: a sky over the Quran would be a picture beside it. These keep a slim bar with their name.
+func skyless(_ h: String) -> Bool { h == "/app/live" || h == "/app/recite" || h == "/app/season" || h.hasSuffix("/mushaf") || h.hasPrefix("/app/cert/") || h.hasPrefix("/app/ijazah/") }
 private struct LiveDoor: Identifiable { let id: String }
 private struct Shell: View {
     @Environment(\.scenePhase) private var phase
@@ -148,11 +150,17 @@ private struct Shell: View {
     }
     private var atHome: Bool { s.tab == "/app" && (s.paths["/app"] ?? []).isEmpty }
     /// At home the sky's own button leads to the meeting: while it is in sight the bar's middle stays «اطلب», so that one thing is green.
-    private var hushed: Bool { atHome && Sight.shared.button && (near.map { $0["id"].s == Sight.shared.meet } ?? true) }
-    /// By day the clock above is written in white over the sky, and the phone's way everywhere else.
+    private var hushed: Bool {
+        if atHome { return Sight.shared.button && (near.map { $0["id"].s == Sight.shared.meet } ?? true) }
+        let shown: String = Sight.shared.doors[s.here] ?? ""
+        return !shown.isEmpty && near.map { $0["id"].s == shown } == true
+    }
+    /// By day the clock above is written in white over a sky, and the phone's way over every page that has risen to it.
     private var overSky: Bool {
         if scheme != .light || s.live != nil || phase == .background { return false }
-        return atHome ? Sight.shared.light : s.here == "/app/challenge" && Sight.shared.elsewhere
+        if atHome { return Sight.shared.light }
+        if s.here == "/app/challenge" { return Sight.shared.elsewhere }
+        return !skyless(s.here) && Sight.shared.skies[s.here] != false // every inner page begins with its sky
     }
     private var doors: some View {
         TabView(selection: Binding<String>(get: { s.tab }, set: { s.tab = $0 })) {
@@ -166,7 +174,7 @@ private struct Shell: View {
         }
     }
     private func room(_ id: String) -> some View {
-        RoomScreen(id: id).id(id).environment(\.layoutDirection, .rightToLeft).foregroundStyle(Purple).preferredColorScheme(Shade.shared.scheme)
+        RoomScreen(id: id).id(id).environment(\.boxed, true).environment(\.layoutDirection, .rightToLeft).foregroundStyle(Purple).preferredColorScheme(Shade.shared.scheme)
     }
     private func watch() async {
         if s.data[s.home] == nil, let k = s.kept(s.home) { s.data[s.home] = k } // the last page shows at once
@@ -193,16 +201,18 @@ private struct Shell: View {
     }
 }
 
-/// What every page wears: its name above, the maqraa's air behind, and room left for the bar at its foot.
+/// What every page wears. Most have a low sky of their own, and need only be told where they stand; the others have their name above, the maqraa's air behind, and room left for the bar at their foot.
 private struct Dress: ViewModifier {
     let href: String, root: Bool
     private var playing: Bool { Recite.shared.mini && href != "/app/recite" }
     private var foot: CGFloat { standsAlone(href) ? 28 : playing ? 176 : 106 }
     func body(content: Content) -> some View {
-        if bare(href) { alone(content) } else { dressed(content) }
+        if skyless(href) { dressed(content) } else { alone(content) }
     }
+    /// The day's session holds pages inside it, and they draw no sky.
+    private var stands: Wear? { bare(href) || href == "/app/session" ? nil : Wear(href: href, root: root, alone: standsAlone(href)) }
     private func alone(_ content: Content) -> some View {
-        content.frame(maxWidth: .infinity, maxHeight: .infinity)
+        content.environment(\.wear, stands).frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { if root { SwipeBack().frame(width: 0, height: 0) } }.background { SheetFoot.ignoresSafeArea() }
             .toolbar(.hidden, for: .navigationBar).toolbar(.hidden, for: .tabBar)
     }
@@ -212,7 +222,7 @@ private struct Dress: ViewModifier {
             .safeAreaInset(edge: .bottom, spacing: 0) { if standsAlone(href) && playing { Color.clear.frame(height: 74) } } // the player floats there
             .background { if root { SwipeBack().frame(width: 0, height: 0) } }
             .background { Air() }
-            .environment(\.foot, foot)
+            .environment(\.foot, foot).environment(\.boxed, true).environment(\.wear, nil)
             .toolbar(.hidden, for: .navigationBar).toolbar(.hidden, for: .tabBar)
     }
 }
@@ -241,7 +251,7 @@ private struct OfflineLine: View {
             .padding(.horizontal, 14).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading).background(Tint2, in: Capsule()).padding(.horizontal, 14).padding(.vertical, 3)
     }
 }
-/// The top of a page: its name. The home has a sky of its own instead.
+/// The top of a page that has no sky: its name.
 private struct Head_: View {
     let href: String, root: Bool
     private var s: Store { Store.shared }
@@ -251,7 +261,7 @@ private struct Head_: View {
         HStack(spacing: 10) {
             if root { face } else { Round("back", "رجوع") { if s.here == href { s.stepBack() } } } // two quick touches go back once
             Txt(titleOf(href), .headline, lines: 1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
-            if root { Round("list", "كلّ الأدوات") { s.go("/app/more") }; bell }
+            if root { bell }
         }.padding(.horizontal, 16).padding(.vertical, 7)
     }
     private var face: some View {
@@ -292,8 +302,8 @@ private struct Dock: View {
     let tabs: [Tab], near: J?
     private var s: Store { Store.shared }
     private var live: Bool { near.map { openNow($0, s.tick) } == true }
-    /// By night the page of the home is deeper than the cards of the others, and the bar with it.
-    private var home: Bool { s.here == "/app" }
+    /// By night the white pages are deeper than the cards of the others, and the bar with them.
+    private var home: Bool { !skyless(s.here) }
     private let dusk = Color(.sRGB, red: 0.17, green: 0.13, blue: 0.38)
     var body: some View {
         ZStack(alignment: .top) { bar.padding(.top, 13); centre }
@@ -306,7 +316,7 @@ private struct Dock: View {
     }
     private func door(_ t: Tab) -> some View {
         let on = s.tab == t.href, n = waiting(t.href)
-        return Button { buzz(); if !on { s.tab = t.href } else if s.here == "/app" { Sight.shared.again += 1 } else { s.paths[t.href] = [] } } label: {
+        return Button { buzz(); if !on { s.tab = t.href } else if s.here == t.href { Sight.shared.again += 1 } else { s.paths[t.href] = [] } } label: {
             VStack(spacing: 2) {
                 ZStack { Capsule().fill(Tint2).scaleEffect(on ? 1 : 0.2).opacity(on ? 1 : 0); Icon(t.icon, 23, Purple, weight: on ? 2.25 : 1.75) }.frame(width: 46, height: 30)
                     .overlay(alignment: .topLeading) { if n > 0 { Txt(ar(n), .tiny, .white, lines: 1).minimumScaleFactor(0.7).frame(width: 17, height: 17).background(Leafy, in: Circle()) } }
@@ -359,7 +369,7 @@ private struct SwipeBack: UIViewControllerRepresentable {
 
 private let TITLES: [String: String] = ["/app": "المقرأة", "/app/times": "مواعيدي", "/app/mushaf": "المصحف", "/app/turns": "تلاواتي", "/app/train": "تدريب اليوم", "/app/review": "مراجعة اليوم", "/app/practice": "مدرّب الحفظ", "/app/words": "كلماتي", "/app/quiz": "اختبر نفسك", "/app/notebook": "دفتري", "/app/session": "جلسة اليوم", "/app/recite": "المُسمِّع", "/app/khatma": "ختمة التلاوة", "/app/path": "مسيرتي", "/app/deck": "ما ينتظر قرارك",
     "/app/plan": "الأوراد", "/app/hours": "أوقاتي وإجازاتي", "/app/isnad": "الختمات والإجازات", "/app/log": "سجلّ اللقاءات", "/app/lessons": "الفوائد", "/app/announce": "الرسائل", "/app/requests": "الطلبات", "/app/people": "الناس", "/app/report": "نبض المقرأة", "/app/automation": "العمل التلقائي", "/app/notices": "الإشعارات", "/app/me": "حسابي", "/app/more": "كلّ الأدوات", "/app/mirror": "مرآة التلاوة", "/app/voice": "سجّل واسمع نفسك", "/app/letters": "رسائل جاهزة", "/app/alerts": "إعدادات الإشعارات", "/app/find": "ابحث في القرآن", "/app/ready": "هل هاتفي جاهز؟", "/app/season": "حصاد الشهر", "/app/board": "لوحة اليوم", "/app/challenge": "تحدّي الحفظ"]
-@MainActor private func titleOf(_ h: String) -> String {
+@MainActor func titleOf(_ h: String) -> String {
     if let t = TITLES[h] { return t }
     switch h { case "/app/calendar": return Store.shared.me?.admin == true ? "المواعيد" : "التقويم"; case "/app/students": return g("طلابي", "طالباتي"); case "/app/questions": return g("أسئلة طلابك", "أسئلة طالباتك"); default: break }
     if h.hasSuffix("/mushaf") { return "المصحف" }; if h.hasSuffix("/month") { return "تقرير الشهر" }
@@ -400,6 +410,9 @@ struct Screen: View {
     @ViewBuilder private var person: some View { if href.hasSuffix("/month") { MonthScreen(path: "/admin/people/\(id)/month") } else if href.hasPrefix("/app/people/") { PersonScreen(id: id) } else { Astray() } }
 }
 /// An address that is not of his screens.
-private struct Astray: View { var body: some View { Page { Card { Nothing("search", "لم نجد هذه الصفحة", "لعلّها لحسابٍ آخر، أو أُزيلت."); Btn("إلى صفحتي الأولى", .soft) { let s = Store.shared; s.paths[s.tab] = []; s.tab = "/app"; s.paths["/app"] = [] } } } } }
+private struct Astray: View {
+    private func home() { let s = Store.shared; s.paths[s.tab] = []; s.tab = "/app"; s.paths["/app"] = [] }
+    var body: some View { Page(sky: Low(say: "لم نجد هذه الصفحة", line: "لعلّها لحسابٍ آخر، أو أُزيلت").button("إلى صفحتي الأولى", "day", act: home)) { Blank("search") } }
+}
 /// Someone asked for «the meeting» without saying which: the page steps back and the nearest opens in its place.
 private struct Nearest: View { var body: some View { Color.clear.task { try? await Task.sleep(for: .milliseconds(450)); let s = Store.shared; if s.here == "/app/live" { s.stepBack(); s.visit("/app/live") } } } }

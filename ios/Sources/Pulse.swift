@@ -2,37 +2,10 @@ import ContactsUI
 import SwiftUI
 
 // ───── «نبض المقرأة»: one number, why it is so, and what to do about it ─────
-private func pulseWord(_ s: Int) -> String {
+func pulseWord(_ s: Int) -> String {
     if s >= 90 { return "المقرأة بخيرٍ حال" }
     if s >= 75 { return "حالٌ حسنة، وفيها ما يُصلَح" }
     return s >= 55 ? "تحتاج التفاتة" : "تحتاج عملًا قريبًا"
-}
-struct PulseCard: View {
-    let p: Pulse, act: (() -> Void)?
-    init(_ p: Pulse, act: (() -> Void)? = nil) { self.p = p; self.act = act }
-    private var room: String { "وتتّسع لنحو " + count(p.seats, "طالبٍ آخر", "طالبين آخرين", "طلابٍ آخرين", "طالبًا آخر") }
-    var body: some View {
-        Deep {
-            top
-            HStack(spacing: 9) { box(p.came, "الحضور"); box(p.held, "انعقاد اللقاءات"); box(p.filled, "شغل الأوقات") }
-            if let act { Btn("كلّ الأرقام", .light, icon: "chart", small: true, act: act) }
-        }
-    }
-    private var top: some View {
-        HStack(spacing: 17) {
-            Ring(Double(p.score) / 100, 108, 11, Tones.mint) { VStack(spacing: 0) { CountUp(p.score, .headlineM, .white); Txt("من ١٠٠", .tiny) } }
-            VStack(alignment: .leading, spacing: 4) {
-                Txt("نبض المقرأة", .small)
-                Txt(pulseWord(p.score), .title)
-                if p.seats > 0 { Txt(room, .caption) }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-    private func box(_ n: Int, _ t: String) -> some View {
-        VStack(spacing: 3) { CountUp(n, .title, .white, end: "٪"); Meter(Double(n) / 100); Txt(t, .tiny, lines: 1).minimumScaleFactor(0.7) }
-            .padding(.horizontal, 9).padding(.vertical, 8).frame(maxWidth: .infinity)
-            .background(Color.white.opacity(0.11), in: RoundedRectangle(cornerRadius: 19, style: .continuous))
-    }
 }
 /// Where the free hours are: the greener, the more room.
 struct FreeMap: View {
@@ -42,7 +15,7 @@ struct FreeMap: View {
     private let parts: [String] = ["صباحًا", "عصرًا", "مساءً"]
     var body: some View {
         Card {
-            Head("أين الأوقات الخالية؟", "الأشدّ خضرةً أوسع، بالساعات في الأسبوع", "map", true)
+            Head("أين الأوقات الخالية؟", "الأشدّ خضرةً أوسع، بالساعات في الأسبوع")
             HStack(alignment: .top, spacing: 5) { names; ForEach(0..<7, id: \.self) { d in column(d) } }
         }
     }
@@ -63,8 +36,8 @@ struct FreeMap: View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return ZStack {
             shape.fill(m == 0 ? Tint : Wash)
-            if m > 0 { shape.fill(Leafy).opacity(v * 0.92) }
-            if m >= 30 { Txt(ar(hours), .tiny, v > 0.5 ? .white : Purple, lines: 1) }
+            if m > 0 { shape.fill(dual(0x9CD086, 0x3F7A2E)).opacity(v) }
+            if m >= 30 { Words(ar(hours), 14, .semibold, lines: 1) }
         }.frame(maxWidth: .infinity).frame(height: 42)
     }
 }
@@ -74,12 +47,12 @@ struct Insights: View {
     var body: some View {
         if !l.isEmpty {
             Card {
-                Head("ما تقوله الأرقام", "المس أيّها لتعمل فيه", "eye", true)
+                Heading("ما تقوله الأرقام")
                 VStack(spacing: 0) { ForEach(Array(l.enumerated()), id: \.offset) { x in if x.offset > 0 { Sep() }; row(x.element) } }
             }
         }
     }
-    private func row(_ x: Insight) -> some View { Line(x.t, x.sub, x.icon, act: { Store.shared.visit(x.href) }) }
+    private func row(_ x: Insight) -> some View { Line(x.t, x.sub, act: { Store.shared.visit(x.href) }) }
 }
 
 // ───── Many students at once ─────

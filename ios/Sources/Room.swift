@@ -18,7 +18,7 @@ struct Gate<C: View>: View {
                 if !open { VStack(alignment: .leading, spacing: 3) { Txt(title, .display); if !sub.isEmpty { Txt(sub, .large) } } }
                 content
             }.padding(18).frame(maxWidth: 620).frame(maxWidth: .infinity)
-        }.scrollDismissesKeyboard(.interactively).foregroundStyle(Purple).environment(\.layoutDirection, .rightToLeft)
+        }.scrollDismissesKeyboard(.interactively).foregroundStyle(Purple).environment(\.layoutDirection, .rightToLeft).environment(\.boxed, true)
     }
 }
 /// The mark: a ring of listeners around their sheikh, one of them green.

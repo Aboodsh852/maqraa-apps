@@ -210,7 +210,7 @@ private struct SeasonPaper: View {
         }.padding(.horizontal, 20).padding(.vertical, 22).frame(maxWidth: .infinity).background(night, in: RoundedRectangle(cornerRadius: round, style: .continuous))
     }
 }
-struct SeasonLine: View { var body: some View { Card(pad: 12) { Line("حصاد الشهر", "ما جمعته في ثلاثين يومًا، صفحةً صفحة", "spark", true, act: { Store.shared.go("/app/season") }) { Icon("next", 17) } } } }
+struct SeasonLine: View { var body: some View { Line("حصاد الشهر", "ما جمعته في ثلاثين يومًا", act: { Store.shared.go("/app/season") }) } }
 
 // ───── «عهد الأسبوع»: how many days he promises himself. It is kept even when one day slips ─────
 /// How many days of this week he worked, and how many he promised; no promise is nothing. The week begins on Sunday.
@@ -218,26 +218,35 @@ func pactOf(_ week: [J]) -> (n: Int, days: Int) {
     let today: Int = week.last?["day"].i ?? 0, from: Int = today - ((today + 4) % 7 + 7) % 7
     return (week.filter { $0["on"].yes && $0["day"].i >= from }.count, UserDefaults.standard.integer(forKey: "pact"))
 }
+/// His promise for the week and the week itself, one thing: seven seats from Sunday, and what is left.
 struct PactCard: View {
     let week: [J]
     @State private var days = UserDefaults.standard.integer(forKey: "pact")
     @State private var edit = false
     /// Its week begins on Sunday, as the calendar's does.
-    private var today: Int { week.last?["day"].i ?? 0 }
+    private var today: Int { week.last?["day"].i ?? amman(Store.shared.tick) }
     private var dow: Int { ((today + 4) % 7 + 7) % 7 }
     private var n: Int { pactOf(week).n }
     private var can: Int { 6 - dow + (week.last?["on"].yes == true ? 0 : 1) }
-    private var left: String { if days - n > can { return "خذ ممّا بقي من الأسبوع ما استطعت، والأحد أسبوعٌ جديد" }; return "بقي " + count(days - n, "يومٌ واحد", "يومان", "أيّام", "يومًا") + "، وإن فاتك يومٌ فبعده آخر" }
-    var body: some View { Card { if days == 0 || edit { choose } else { kept } } }
-    @ViewBuilder private var choose: some View {
-        Head("عهد الأسبوع", g("كم يومًا تعمل فيه؟ والقليل الدائم خير", "كم يومًا تعملين فيه؟ والقليل الدائم خير"), "flag", true)
-        Tiles((3...7).map { ($0, ar($0)) }, 5, on: { $0 == days }) { days = $0; UserDefaults.standard.set($0, forKey: "pact"); withAnimation { edit = false } }
+    private var left: String {
+        if n >= days { return "تقبّل الله منك، وثبّتك" }
+        if days - n > can { return g("خذ ممّا بقي من الأسبوع ما استطعت، والأحد أسبوعٌ جديد", "خذي ممّا بقي من الأسبوع ما استطعتِ، والأحد أسبوعٌ جديد") }
+        return "بقي " + count(days - n, "يومٌ واحد", "يومان", "أيّام", "يومًا") + "، وإن فاتك يومٌ فبعده آخر"
     }
-    private var kept: some View {
-        HStack(spacing: 14) {
-            Ring(Double(n) / Double(max(1, days)), 60, 7) { Txt(ar(n) + "/" + ar(days), .small) }
-            VStack(alignment: .leading, spacing: 1) { Txt(n >= days ? "وفيت بعهد أسبوعك" : "عهد الأسبوع", .title); Txt(n >= days ? "تقبّل الله منك، وثبّتك" : left, .caption) }.frame(maxWidth: .infinity, alignment: .leading)
-            Round("edit", "غيّره", fill: Tint, size: 38) { withAnimation { edit = true } }
+    private var seats: [DaySeat] {
+        let on: Set<Int> = Set(week.filter { $0["on"].yes }.map { $0["day"].i }), from: Int = today - dow
+        return (0..<7).map { (i: Int) -> DaySeat in DaySeat(id: from + i, on: on.contains(from + i), name: short(DAYS[i]), now: i == dow) }
+    }
+    private var title: String {
+        if days == 0 { return g("كم يومًا تعمل فيه؟", "كم يومًا تعملين فيه؟") }
+        return n >= days ? g("وفيت بعهد أسبوعك", "وفيتِ بعهد أسبوعك") : "عهدك " + manyOf(days, "يومٌ واحد", "يومان", "أيّام", "يومًا")
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Heading(title, days == 0 || edit ? "" : g("غيّره", "غيّريه")) { withAnimation { edit = true } }
+            if days == 0 || edit { Tiles((3...7).map { ($0, ar($0)) }, 5, on: { $0 == days }) { days = $0; UserDefaults.standard.set($0, forKey: "pact"); withAnimation { edit = false } } }
+            DaySeats(l: seats)
+            Words(days == 0 ? "عهدٌ لأسبوعك، والقليل الدائم خير" : left, 14, .regular)
         }
     }
 }

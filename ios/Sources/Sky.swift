@@ -318,6 +318,15 @@ struct SkyPlan: Equatable {
     var light = true
     /// A sky somewhere else than at home: the end of a challenge.
     var elsewhere = false
+    /// The low skies of the inner pages, each by its address: is it still under the clock?
+    private(set) var skies: [String: Bool] = [:]
+    /// The meeting whose button stands in the sky of this address now.
+    private(set) var doors: [String: String] = [:]
+    func sky(_ href: String, _ light: Bool, _ meet: String) {
+        if skies[href] != light { skies[href] = light }
+        let m: String = light ? meet : ""
+        if doors[href, default: ""] != m { doors[href] = m }
+    }
     /// His own tab touched once more: the page rolls back to its sky.
     var again = 0
     func say(_ button: Bool, _ meet: String, _ light: Bool) {
@@ -434,7 +443,7 @@ struct HomeFrame<P: View>: View {
             }
             .scrollIndicators(.hidden).ignoresSafeArea(.container, edges: .vertical)
             .task { await pose(r) }
-            .onChange(of: Sight.shared.again) { withAnimation(calm ? nil : .easeOut(duration: 0.35)) { r.scrollTo("top", anchor: .top) } }
+            .onChange(of: Sight.shared.again) { if Store.shared.here == "/app" { withAnimation(calm ? nil : .easeOut(duration: 0.35)) { r.scrollTo("top", anchor: .top) } } }
         }
     }
     private func meter(_ p: SkyPlan) -> some View {
@@ -688,8 +697,9 @@ private struct SkyBar: View {
 struct SeamBtn: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
-    let text: String, icon: String, live: Bool, still: Bool, act: () -> Void
-    init(_ text: String, _ icon: String, live: Bool = false, still: Bool = false, act: @escaping () -> Void) { self.text = text; self.icon = icon; self.live = live; self.still = still; self.act = act }
+    let text: String, icon: String, live: Bool, still: Bool, wide: Bool, act: () -> Void
+    /// `wide`: as wide as its place, at the end of a work.
+    init(_ text: String, _ icon: String, live: Bool = false, still: Bool = false, wide: Bool = false, act: @escaping () -> Void) { self.text = text; self.icon = icon; self.live = live; self.still = still; self.wide = wide; self.act = act }
     private var night: Bool { scheme == .dark }
     /// White by day, as on every green of the app; dark by night, and wherever the phone asks for more contrast.
     private var ink: Color { night || contrast == .increased ? rgbOf(0x140F2E) : .white }
@@ -701,7 +711,7 @@ struct SeamBtn: View {
     var body: some View {
         Button { buzz(); act() } label: {
             HStack(spacing: 10) { if !icon.isEmpty { Icon(icon, 22, ink, weight: 2.1) }; Words(text, 19, .bold, ink, center: true) }
-                .padding(.horizontal, 30).padding(.vertical, 11).frame(minWidth: 252, minHeight: 58)
+                .padding(.horizontal, 30).padding(.vertical, 11).frame(minWidth: 252, maxWidth: wide ? .infinity : nil, minHeight: 58)
                 .background { ground }.contentShape(Capsule())
         }.buttonStyle(Sunk(to: 0.97))
     }

@@ -103,8 +103,7 @@ struct FindScreen: View {
     private var s: Store { Store.shared }
     private var clean: String { t.trimmingCharacters(in: .whitespacesAndNewlines) }
     var body: some View {
-        Page {
-            Field("كلمةٌ من آية، أو سورةٌ، أو صفحة", $t, max: 90, say: true)
+        Page(sky: Low().sit(52, stays: true) { SeatFind(Binding<String>(get: { t }, set: { t = String($0.prefix(90)) }), "كلمةٌ من آية، أو سورةٌ، أو صفحة") }) {
             if clean.isEmpty { before } else { places(Seeker.place(t)); found }
         }
         .onAppear { if !s.text.isEmpty { t = s.text; s.text = "" } }
@@ -116,20 +115,27 @@ struct FindScreen: View {
         }
     }
     @ViewBuilder private var before: some View {
-        if !old.isEmpty { Card { Head("بحثت عنه من قبل", "", "clock"); Wrap { ForEach(old, id: \.self) { x in Chip(x) { t = x } } } } }
-        Card {
-            Head("كيف أبحث؟", "ولو نسيت أوّل الآية، ويعمل بلا إنترنت", "search", true)
+        if !old.isEmpty { VStack(alignment: .leading, spacing: 10) { Heading(g("بحثت عنه من قبل", "بحثتِ عنه من قبل")); Wrap { ForEach(old, id: \.self) { x in Chip(x) { t = x } } } } }
+        VStack(alignment: .leading, spacing: 4) {
+            Heading("كيف أبحث؟"); Words("ولو نسيت أوّل الآية، ويعمل بلا إنترنت", 14, .regular)
             way("فبأي آلاء ربكما", "جزءٌ من آية، بلا تشكيل"); Sep(); way("الكهف ١٠", "سورةٌ ورقم آية"); Sep(); way("صفحة ٣٠٠", "أو جزءٌ برقمه")
         }
     }
-    private func way(_ x: String, _ about: String) -> some View { Line(x, about, act: { t = x }) }
+    private func way(_ x: String, _ about: String) -> some View { Line(x, about, act: { t = x }) { EmptyView() } }
     @ViewBuilder private func places(_ p: [Seeker.Place]) -> some View {
-        if !p.isEmpty { Card(pad: 12) { ForEach(p) { x in Line(x.id, "صفحة " + ar(x.page), "mushaf", true, act: { open(x.page, x.ref.map { Ref3($0.s, $0.a, 1) }) }) } } }
+        if !p.isEmpty { Ruled(p) { x in Line(x.id, "صفحة " + ar(x.page), "mushaf", true, act: { open(x.page, x.ref.map { Ref3($0.s, $0.a, 1) }) }) } }
     }
     @ViewBuilder private var found: some View {
         if let l {
-            if l.isEmpty { if Seeker.place(t).isEmpty { Card { Nothing("search", "لم نجدها", "جرّب كلمةً واحدة من الآية، أو اكتبها كما تنطقها.") } } }
-            else { let u = verses(l); Txt(l[0].near ? "أقرب ما وجدنا" : "في " + count(u.count, "آيةٍ واحدة", "آيتين", "آيات", "آيةً") + (l.count >= 300 ? " أو أكثر" : ""), .small); ForEach(u.prefix(most)) { f in FoundCard(f: f, same: l.filter { $0.ref == f.ref }) { open(pageOf(f.ref), Ref3(f.ref.s, f.ref.a, f.from)) } }; if u.count > most { Btn("المزيد", .soft, small: true) { most += 20 } } }
+            if l.isEmpty { if Seeker.place(t).isEmpty { VStack(spacing: 6) { Blank("search"); Words("لم نجدها", 19, .bold, center: true); Words(g("جرّب كلمةً واحدة من الآية، أو اكتبها كما تنطقها", "جرّبي كلمةً واحدة من الآية، أو اكتبيها كما تنطقينها"), 15, .regular, center: true) }.frame(maxWidth: .infinity) } }
+            else {
+                let u: [Found] = verses(l), many: String = "في " + count(u.count, "آيةٍ واحدة", "آيتين", "آيات", "آيةً") + (l.count >= 300 ? " أو أكثر" : "")
+                VStack(alignment: .leading, spacing: 4) {
+                    Heading(l[0].near ? "أقرب ما وجدنا" : many)
+                    Ruled(Array(u.prefix(most))) { f in FoundRow(f: f, same: l.filter { $0.ref == f.ref }) { open(pageOf(f.ref), Ref3(f.ref.s, f.ref.a, f.from)) } }
+                    if u.count > most { InkLink("المزيد", "down") { most += 20 } }
+                }
+            }
         } else if Seeker.place(t).isEmpty { Wait() }
     }
     private func verses(_ l: [Found]) -> [Found] { var seen = Set<Int>(); return l.filter { seen.insert($0.ref.code).inserted } }
@@ -138,7 +144,7 @@ struct FindScreen: View {
         s.spot = spot; s.page = page; s.go("/app/mushaf")
     }
 }
-private struct FoundCard: View {
+private struct FoundRow: View {
     let f: Found, same: [Found], act: () -> Void
     @State private var w: [Word] = []
     @State private var failed = false
@@ -147,11 +153,11 @@ private struct FoundCard: View {
     private var asked: Set<Int> { var s = Set<Int>(); for x in same { s.formUnion(x.from...max(x.from, x.to)) }; return s }
     var body: some View {
         Button { buzz(); act() } label: {
-            Card(pad: 15) {
-                HStack(spacing: 9) { Pill(SURAHS[f.ref.s - 1] + " " + ar(f.ref.a), Tint, icon: "mushaf"); Spacer(); Txt("صفحة " + ar(pageOf(f.ref)), .tiny); Icon("next", 16) }
-                if failed { Txt("تظهر كلماتها حين يتّصل هاتفك", .caption) } else if w.isEmpty { Color.clear.frame(height: 46) } else { Glyphs(part, 25, asked: asked) }
-            }
-        }.buttonStyle(.plain).task { w = (try? await Quran.words(Span(f.ref, f.ref))) ?? []; failed = w.isEmpty && !Task.isCancelled }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 9) { Words(SURAHS[f.ref.s - 1] + " " + ar(f.ref.a), 16.5, .semibold).frame(maxWidth: .infinity, alignment: .leading); Words("صفحة " + ar(pageOf(f.ref)), 13.5, .semibold, lines: 1).fixedSize() }
+                if failed { Words("تظهر كلماتها حين يتّصل هاتفك", 14, .regular) } else if w.isEmpty { Color.clear.frame(height: 46) } else { Glyphs(part, 25, asked: asked) }
+            }.padding(.vertical, 12).contentShape(Rectangle())
+        }.buttonStyle(Sunk(to: 0.98)).task { w = (try? await Quran.words(Span(f.ref, f.ref))) ?? []; failed = w.isEmpty && !Task.isCancelled }
     }
 }
 

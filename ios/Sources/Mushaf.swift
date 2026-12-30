@@ -326,12 +326,14 @@ private struct WordCare: View {
 
 // ───── Verses that resemble these ─────
 struct TwinLink: View {
-    let x: Span, chip: Bool
+    let x: Span, chip: Bool, verse: Bool
     @State private var list: [Twin] = []
     @State private var open = false
-    init(_ x: Span, chip: Bool = false) { self.x = x; self.chip = chip }
+    /// `verse`: it is one verse, and what is said is how many resemble it.
+    init(_ x: Span, chip: Bool = false, verse: Bool = false) { self.x = x; self.chip = chip; self.verse = verse }
+    private var alike: String { "تشبهها " + count(list.first?.like.count ?? 1, "آية", "آيتان", "آيات", "آيةً") }
     var body: some View {
-        Group { if !list.isEmpty { let t = count(list.count, "فيه آيةٌ تتشابه", "فيه آيتان تتشابهان", "آيات تتشابه", "آيةً تتشابه"); if chip { Chip(t, icon: "copy") { open = true } } else { LinkBtn(t, "copy") { open = true } } } else { Color.clear.frame(width: 0, height: 0) } }
+        Group { if !list.isEmpty { let t = count(list.count, "فيه آيةٌ تتشابه", "فيه آيتان تتشابهان", "آيات تتشابه", "آيةً تتشابه"); if verse { InkLink(alike, "swap") { open = true } } else if chip { Chip(t, icon: "copy") { open = true } } else { LinkBtn(t, "copy") { open = true } } } else { Color.clear.frame(width: 0, height: 0) } }
             .task(id: x) { list = Quran.twins(x) }.sheet(isPresented: $open) { TwinSheet(x: x, list: list) }
     }
 }

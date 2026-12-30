@@ -77,7 +77,7 @@ struct Me { let name, role, gender, code: String; let child: Bool; var f: Bool {
     @ObservationIgnored private var toastId = 0
     @ObservationIgnored private var came: [String: Int] = [:]
     private static let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "kept")
-    private func worth(_ u: String) -> Bool { u.range(of: "^/(student|supervisor|admin)/(home|progress|notebook|lessons|turns)$|^/notices$", options: .regularExpression) != nil }
+    private func worth(_ u: String) -> Bool { u.range(of: "^/(student|supervisor|admin)/(home|progress|notebook|lessons|turns|mushaf|days|words|hours|plans|log)$|^/notices$", options: .regularExpression) != nil }
     private func file(_ u: String) -> URL { Self.dir.appending(path: u.replacingOccurrences(of: "/", with: "_")) }
     var home: String { "/\(me?.role ?? "student")/home" }
     func become(_ u: J) { me = Me(name: u["name"].s, role: u["role"].s, gender: u["gender"].s, code: u["code"].s, child: u["child"].yes); Zone.amman = me!.role != "student"; if tab.isEmpty { tab = "/app" }; if let d = try? JSONSerialization.data(withJSONObject: u.v ?? [:]) { Keychain.set("me", String(data: d, encoding: .utf8)) } }

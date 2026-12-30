@@ -38,17 +38,20 @@ private struct FootKey: EnvironmentKey { static let defaultValue: CGFloat = 28 }
 private struct DeepKey: EnvironmentKey { static let defaultValue: Bool = false }
 private struct RisenKey: EnvironmentKey { static let defaultValue: Bool = false }
 private struct GapKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+private struct SheetKey: EnvironmentKey { static let defaultValue: Bool = false }
 extension EnvironmentValues {
     /// How much of the foot of a page the floating bar covers.
     var foot: CGFloat { get { self[FootKey.self] } set { self[FootKey.self] = newValue } }
+    /// The space between the things of this page, sheet or card; nothing outside them.
+    var gap: CGFloat { get { self[GapKey.self] } set { self[GapKey.self] = newValue } }
 }
 private extension EnvironmentValues {
     /// Inside the deep card, where the ground is dark by day too.
     var deep: Bool { get { self[DeepKey.self] } set { self[DeepKey.self] = newValue } }
     /// Inside a card that rises, so that what it holds does not rise again.
     var risen: Bool { get { self[RisenKey.self] } set { self[RisenKey.self] = newValue } }
-    /// The space between the things of this page, sheet or card; nothing outside them.
-    var gap: CGFloat { get { self[GapKey.self] } set { self[GapKey.self] = newValue } }
+    /// Inside a sheet, where a note keeps its ground.
+    var sheeted: Bool { get { self[SheetKey.self] } set { self[SheetKey.self] = newValue } }
 }
 
 enum TS {
@@ -266,24 +269,29 @@ private struct Pen: Shape {
 
 enum Look { case main, go, soft, light, line }
 struct Btn: View {
+    @Environment(\.boxed) private var boxed
     let text: String, look: Look, icon: String, wide: Bool, small: Bool, on: Bool, act: () -> Void
     init(_ text: String, _ look: Look = .main, icon: String = "", wide: Bool = true, small: Bool = false, on: Bool = true, act: @escaping () -> Void) { self.text = text; self.look = look; self.icon = icon; self.wide = wide; self.small = small; self.on = on; self.act = act }
     private var ink: Color {
         if !on { return Purple.opacity(0.5) }
         return look == .main || look == .go ? Color.white : Purple
     }
+    /// White stands on green only where it is large and bold: a small green button is violet.
+    private var real: Look { small && look == .go && !boxed ? .main : look }
+    @ViewBuilder private var words: some View { if real == .go { Words(text, 19, .bold, ink, center: true) } else { Txt(text, small ? .label : .medium, ink, center: true) } }
     private var face: some View {
-        HStack(spacing: 9) { if !icon.isEmpty { Icon(icon, small ? 18 : 21, ink) }; Txt(text, small ? .label : .medium, ink, center: true) }
+        HStack(spacing: 9) { if !icon.isEmpty { Icon(icon, small ? 18 : 21, ink) }; words }
             .padding(.horizontal, small ? 15 : 22).padding(.vertical, 8).frame(maxWidth: wide ? .infinity : nil, minHeight: small ? 44 : 55)
-            .background { BtnBack(look: look, on: on, small: small) }.contentShape(Capsule())
+            .background { BtnBack(look: real, on: on, small: small) }.contentShape(Capsule())
     }
     var body: some View { Button { buzz(); act() } label: { face }.buttonStyle(Press()).disabled(!on) }
 }
 /// Under a button's words: on a filled one the light falls from above, and its own glow lies beneath it.
 private struct BtnBack: View {
+    @Environment(\.boxed) private var boxed
     let look: Look, on: Bool, small: Bool
     var body: some View {
-        if !on || look == .soft { Capsule().fill(Tint) }
+        if !on { Capsule().fill(Tint) } else if look == .soft { Capsule().fill(boxed ? Tint : Tint2) }
         else if look == .main { filled(PurpleFill, Glow) }
         else if look == .go { filled(GreenFill, Leafy) }
         else { Capsule().fill(Paper).overlay { Capsule().strokeBorder(Hair, lineWidth: 1.3) } }
@@ -293,10 +301,15 @@ private struct BtnBack: View {
     }
     private var shine: some View { Capsule().fill(Color.white.opacity(0.2)).frame(height: 1.3).padding(.horizontal, small ? 13 : 17).padding(.top, 1.2) }
 }
+/// A word that does something. Green where there are boxes, ink on the page.
 struct LinkBtn: View {
-    let text: String, icon: String, color: Color, on: Bool, act: () -> Void
-    init(_ text: String, _ icon: String = "", _ color: Color = Green, on: Bool = true, act: @escaping () -> Void) { self.text = text; self.icon = icon; self.color = color; self.on = on; self.act = act }
-    var body: some View { Button(action: act) { HStack(spacing: 6) { if !icon.isEmpty { Icon(icon, 18, color) }; Txt(text, .label, color) }.frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(Press()).disabled(!on) }
+    @Environment(\.boxed) private var boxed
+    let text: String, icon: String, color: Color?, on: Bool, act: () -> Void
+    init(_ text: String, _ icon: String = "", _ color: Color? = nil, on: Bool = true, act: @escaping () -> Void) { self.text = text; self.icon = icon; self.color = color; self.on = on; self.act = act }
+    var body: some View {
+        let ink: Color = color ?? (boxed ? Green : Purple)
+        Button(action: act) { HStack(spacing: 6) { if !icon.isEmpty { Icon(icon, 18, ink) }; Txt(text, .label, ink) }.opacity(on ? 1 : 0.5).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(Press()).disabled(!on)
+    }
 }
 struct Round: View {
     let icon: String, about: String, on: Bool, fill: Color, size: CGFloat, act: () -> Void
@@ -328,7 +341,8 @@ struct Pill: View {
     }
     var body: some View { HStack(spacing: 6) { if !icon.isEmpty { Icon(icon, 15, color) }; Txt(text, .tiny, color) }.padding(.horizontal, 11).padding(.vertical, 5).background(ground, in: Capsule()) }
 }
-struct Rate: View { let r: Int; init(_ r: Int) { self.r = r }; var body: some View { if let t = RATING[r] { Pill(t, r == 4 ? Wash : r == 3 ? Tint2 : Tint, r == 4 ? Green : Purple) } } }
+/// How it was read: a word at the end of a row; a small seat for it where there are boxes.
+struct Rate: View { @Environment(\.boxed) private var boxed; let r: Int; init(_ r: Int) { self.r = r }; var body: some View { if let t = RATING[r] { if !boxed { Words(t, 13.5, .semibold, lines: 1).fixedSize() } else { Pill(t, r == 4 ? Wash : r == 3 ? Tint2 : Tint, r == 4 ? Green : Purple) } } } }
 struct Ava: View {
     let name: String, f: Bool, size: CGFloat
     init(_ name: String, _ f: Bool = false, _ size: CGFloat = 46) { self.name = name; self.f = f; self.size = size }
@@ -337,7 +351,7 @@ struct Ava: View {
 struct Ico: View {
     let icon: String, green: Bool, size: CGFloat
     init(_ icon: String, _ green: Bool = false, _ size: CGFloat = 44) { self.icon = icon; self.green = green; self.size = size }
-    var body: some View { Icon(icon, size * 0.5, green ? Green : Purple).frame(width: size, height: size).background(green ? Wash : Tint, in: RoundedRectangle(cornerRadius: size * 0.34, style: .continuous)) }
+    var body: some View { Icon(icon, size * 0.48, green ? Green : Purple, weight: 1.9).frame(width: size, height: size).background(green ? Wash : Tint, in: Circle()) }
 }
 
 // ───── Cards ─────
@@ -349,19 +363,26 @@ private struct Plate<S: ShapeStyle>: View {
         shape.fill(fill).overlay { shape.strokeBorder(Hair, lineWidth: 1) }.soft(r)
     }
 }
+/// A part of the page: a column with air above it. It is a box only in what is shared, or where there is no white page under it. `box`: a box everywhere.
 struct Card<C: View>: View {
-    let pad: CGFloat, content: C
-    init(pad: CGFloat = 18, @ViewBuilder content: () -> C) { self.pad = pad; self.content = content() }
-    var body: some View {
+    @Environment(\.boxed) private var boxed
+    let pad: CGFloat, box: Bool, content: C
+    init(pad: CGFloat = 18, box: Bool = false, @ViewBuilder content: () -> C) { self.pad = pad; self.box = box; self.content = content() }
+    var body: some View { if boxed || box { plate } else { column } }
+    private var column: some View { VStack(alignment: .leading, spacing: 11) { content }.frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Purple).environment(\.gap, 11).environment(\.deep, false) }
+    private var plate: some View {
         VStack(alignment: .leading, spacing: 11) { content }.padding(pad).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Purple)
             .environment(\.gap, 11).environment(\.deep, false).clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             .background { Plate(r: 28, fill: Paper) }.modifier(Rise())
     }
 }
 struct Hero<C: View>: View {
+    @Environment(\.boxed) private var boxed
     let content: C
     init(@ViewBuilder content: () -> C) { self.content = content() }
-    var body: some View {
+    var body: some View { if boxed { plate } else { column } }
+    private var column: some View { VStack(alignment: .leading, spacing: 13) { content }.frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Purple).environment(\.gap, 13).environment(\.deep, false) }
+    private var plate: some View {
         VStack(alignment: .leading, spacing: 13) { content }.padding(21).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Purple)
             .environment(\.gap, 13).environment(\.deep, false).clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
             .background { Plate(r: 32, fill: HeroFill) }.modifier(Rise())
@@ -379,21 +400,30 @@ struct Deep<C: View>: View {
     }
 }
 
+/// The name of a part. On the page its sign is not drawn; at its end, on the same line, one quiet word.
 struct Head<E: View>: View {
+    @Environment(\.boxed) private var boxed
     let title: String, sub: String, icon: String, green: Bool, end: E
     init(_ title: String, _ sub: String = "", _ icon: String = "", _ green: Bool = false, @ViewBuilder end: () -> E) { self.title = title; self.sub = sub; self.icon = icon; self.green = green; self.end = end() }
-    var body: some View { HStack(spacing: 12) { if !icon.isEmpty { Ico(icon, green) }; VStack(alignment: .leading, spacing: 1) { Txt(title, .title); if !sub.isEmpty { Txt(sub, .caption) } }.frame(maxWidth: .infinity, alignment: .leading); end } }
+    var body: some View { if boxed { signed } else { plain } }
+    private var signed: some View { HStack(spacing: 12) { if !icon.isEmpty { Ico(icon, green) }; VStack(alignment: .leading, spacing: 1) { Txt(title, .title); if !sub.isEmpty { Txt(sub, .caption) } }.frame(maxWidth: .infinity, alignment: .leading); end } }
+    private var plain: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) { Words(title, 19, .bold).accessibilityAddTraits(.isHeader).frame(maxWidth: .infinity, alignment: .leading); end.padding(.vertical, -10) }
+            if !sub.isEmpty { Words(sub, 14, .regular) }
+        }
+    }
 }
 extension Head where E == EmptyView { init(_ title: String, _ sub: String = "", _ icon: String = "", _ green: Bool = false) { self.init(title, sub, icon, green) { EmptyView() } } }
 struct Line<E: View>: View {
     let title: String, sub: String, icon: String, green: Bool, ava: String, f: Bool, act: (() -> Void)?, end: E
     init(_ title: String, _ sub: String = "", _ icon: String = "", _ green: Bool = false, ava: String = "", f: Bool = false, act: (() -> Void)? = nil, @ViewBuilder end: () -> E) { self.title = title; self.sub = sub; self.icon = icon; self.green = green; self.ava = ava; self.f = f; self.act = act; self.end = end() }
     private var row: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             if !ava.isEmpty { Ava(ava, f) } else if !icon.isEmpty { Ico(icon, green) }
-            VStack(alignment: .leading, spacing: 1) { Txt(title, .medium); if !sub.isEmpty { Txt(sub, .caption) } }.frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) { Words(title, 16.5, .semibold); if !sub.isEmpty { Words(sub, 14, .regular) } }.frame(maxWidth: .infinity, alignment: .leading)
             end
-        }.padding(.vertical, 7).frame(minHeight: 60).contentShape(Rectangle())
+        }.padding(.vertical, 8).frame(minHeight: 66).contentShape(Rectangle())
     }
     var body: some View { if let act { Button { buzz(); act() } label: { row }.buttonStyle(Press()) } else { row } }
 }
@@ -405,26 +435,45 @@ struct Rows<R: View>: View {
     init(_ list: [J], key: String = "id", @ViewBuilder row: @escaping (J) -> R) { self.list = list; self.key = key; self.row = row }
     var body: some View { VStack(spacing: 0) { ForEach(Array(list.enumerated()), id: \.offset) { i, x in if i > 0 { Sep() }; row(x).frame(maxWidth: .infinity, alignment: .leading) } } }
 }
+/// Somebody's words: on the page a green line at their start, in a sheet or a box a ground of their own.
 struct Note: View {
+    @Environment(\.boxed) private var boxed
+    @Environment(\.sheeted) private var sheeted
     let t: String
     init(_ t: String) { self.t = t }
-    var body: some View { Txt(t, .large, Purple).padding(15).frame(maxWidth: .infinity, alignment: .leading).background(Wash, in: UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 7, bottomTrailingRadius: 22, topTrailingRadius: 22, style: .continuous)) }
+    var body: some View { if boxed || sheeted { ground } else { Quote(t) } }
+    private var ground: some View { Txt(t, .large, Purple).padding(15).frame(maxWidth: .infinity, alignment: .leading).background(Wash, in: UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 7, bottomTrailingRadius: 22, topTrailingRadius: 22, style: .continuous)) }
 }
 struct Warn: View {
+    @Environment(\.boxed) private var boxed
+    @Environment(\.sheeted) private var sheeted
     let t: String, icon: String
     init(_ t: String, _ icon: String = "") { self.t = t; self.icon = icon }
-    var body: some View { HStack(alignment: .top, spacing: 10) { if !icon.isEmpty { Icon(icon, 19) }; Txt(t, .body, Purple) }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Tint, in: RoundedRectangle(cornerRadius: 20, style: .continuous)) }
+    var body: some View { if boxed || sheeted { ground } else { row } }
+    private var row: some View { HStack(spacing: 14) { if !icon.isEmpty { Ico(icon) }; Words(t, 15, .medium).frame(maxWidth: .infinity, alignment: .leading) } }
+    private var ground: some View { HStack(alignment: .top, spacing: 10) { if !icon.isEmpty { Icon(icon, 19) }; Txt(t, .body, Purple) }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Tint, in: RoundedRectangle(cornerRadius: 20, style: .continuous)) }
 }
 private let PICTURE: [String: String] = ["mushaf": "n-mushaf", "bookmark": "n-mushaf", "calendar": "s-circle", "talk": "s-note", "bell": "s-note", "horn": "s-note", "people": "n-room", "inbox": "s-form", "table": "s-form", "star": "s-scroll", "voice": "n-headset"]
 struct Nothing: View {
     let icon: String, title: String, sub: String
     init(_ icon: String, _ title: String, _ sub: String = "") { self.icon = icon; self.title = title; self.sub = sub }
     @ViewBuilder private var picture: some View {
-        if let p = PICTURE[icon] { Art(p).frame(width: 132, height: 132) }
+        if let p = PICTURE[icon] { Art(p).frame(width: 150, height: 150) }
         else if icon == "check" { DoneMark(82) }
         else { Icon(icon, 31, Green).frame(width: 70, height: 70).background(Wash, in: Circle()) }
     }
     var body: some View { VStack(spacing: 9) { picture; Txt(title, .title, center: true); if !sub.isEmpty { Txt(sub, center: true) } }.padding(.vertical, 12).frame(maxWidth: .infinity) }
+}
+/// The drawing of an empty page, and at most one thing to do. What it means is said by the sky, and not said again.
+struct Blank: View {
+    let icon: String, link: String, sign: String, act: () -> Void
+    init(_ icon: String, _ link: String = "", _ sign: String = "", act: @escaping () -> Void = {}) { self.icon = icon; self.link = link; self.sign = sign; self.act = act }
+    @ViewBuilder private var picture: some View {
+        if let p = PICTURE[icon] { Art(p).frame(width: 190, height: 190) }
+        else if icon == "check" { DoneMark(120) }
+        else { Icon(icon, 44, Green).frame(width: 110, height: 110).background(Wash, in: Circle()) }
+    }
+    var body: some View { VStack(spacing: 22) { picture; if !link.isEmpty { InkLink(link, sign, act: act) } }.padding(.top, 14).frame(maxWidth: .infinity) }
 }
 /// A ring that closes, then a tick.
 struct DoneMark: View {
@@ -469,7 +518,7 @@ struct Meter: View {
     init(_ v: Double, green: Bool = true) { self.v = v.isFinite ? min(1, max(0, v)) : 0; self.green = green }
     var body: some View {
         Grow(glide(0.8)) { x in Filled(part: v * x, track: deep ? Color.white.opacity(0.18) : Tint2, fill: green ? GreenFill : PurpleFill) }
-            .frame(height: 9).animation(.easeOut(duration: 0.5), value: v).accessibilityElement().accessibilityValue("\(ar(Int(v * 100)))٪")
+            .frame(height: 8).animation(.easeOut(duration: 0.5), value: v).accessibilityElement().accessibilityValue("\(ar(Int(v * 100)))٪")
     }
 }
 private struct Filled: View {
@@ -499,59 +548,6 @@ private struct Loop: Shape {
     var animatableData: Double { get { x } set { x = newValue } }
     func path(in b: CGRect) -> Path { turned(b, inset, x) }
 }
-/// A number that counts itself up when first seen, and goes on from where it stands when it changes.
-struct CountUp: View {
-    @Environment(\.accessibilityReduceMotion) private var calm
-    let n: Int, style: TS, color: Color?, end: String
-    @State private var shown: Int
-    @State private var seen = false
-    init(_ n: Int, _ style: TS = .headline, _ color: Color? = nil, end: String = "") { self.n = n; self.style = style; self.color = color; self.end = end; _shown = State(initialValue: n) }
-    var body: some View {
-        Txt(ar(shown) + end, style, color, lines: 1).onAppear { if !seen && !calm { shown = 0 }; seen = true }
-            .task(id: n) { await climb() }.accessibilityLabel(ar(n) + end)
-    }
-    @MainActor private func climb() async {
-        let from: Int = shown
-        if from == n { return }
-        if calm { shown = n; return }
-        for k in 1...25 {
-            try? await Task.sleep(for: .milliseconds(34))
-            if Task.isCancelled { return }
-            let left: Double = 1 - Double(k) / 25, way: Double = 1 - left * left * left
-            shown = from + Int((Double(n - from) * way).rounded())
-        }
-    }
-}
-struct Fact {
-    let n: String, t: String, icon: String, green: Bool, act: (() -> Void)?
-    init(_ n: String, _ t: String, _ icon: String, _ green: Bool = false, act: (() -> Void)? = nil) { self.n = n; self.t = t; self.icon = icon; self.green = green; self.act = act }
-}
-/// The landing's strip of facts: a thread of the two colours along its top.
-struct Facts: View {
-    let l: [Fact]
-    init(_ l: [Fact]) { self.l = l }
-    private var thread: some View {
-        Rectangle().fill(LinearGradient(colors: [hex(0x5FAA43), hex(0x6A5CC2), hex(0x4A3E97)], startPoint: UnitPoint(x: 0, y: 0), endPoint: UnitPoint(x: 1, y: 0))).frame(height: 2.6).padding(.horizontal, 26)
-    }
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(l.enumerated()), id: \.offset) { i, x in
-                if i > 0 { Rectangle().fill(Hair).frame(width: 1, height: 46) }
-                FactCell(x: x)
-            }
-        }
-        .padding(.vertical, 13).padding(.horizontal, 6).frame(maxWidth: .infinity).foregroundStyle(Purple)
-        .background { Plate(r: 26, fill: Paper).overlay(alignment: .top) { thread } }.modifier(Rise())
-    }
-}
-private struct FactCell: View {
-    let x: Fact
-    private var words: some View {
-        VStack(spacing: 3) { Icon(x.icon, 20, x.green ? Green : Purple); Txt(x.n == "٠" ? "—" : x.n, .title, lines: 1).minimumScaleFactor(0.6); Txt(x.t, .tiny, center: true, lines: 1).minimumScaleFactor(0.7) }
-            .padding(.vertical, 4).padding(.horizontal, 3).frame(maxWidth: .infinity).contentShape(Rectangle())
-    }
-    var body: some View { if let act = x.act { Button { buzz(); act() } label: { words }.buttonStyle(Press()) } else { words } }
-}
 /// Columns side by side, one of them lit: the last, unless another is named.
 struct Bars: View {
     let l: [(String, Int)], height: CGFloat, lit: Int
@@ -566,13 +562,14 @@ struct Bars: View {
     }
 }
 private struct Bar: View {
+    @Environment(\.boxed) private var boxed
     let t: String, n: Int, part: Double, height: CGFloat, lit: Bool, after: Double
     private var fill: LinearGradient { lit ? GreenFill : LinearGradient(colors: [Tint2, Tint], startPoint: .top, endPoint: .bottom) }
     private func tall(_ x: Double) -> CGFloat { 5 + (height - 5) * CGFloat(part * x) }
     var body: some View {
         VStack(spacing: 4) {
             Txt(n > 0 ? ar(n) : " ", .tiny, lines: 1).minimumScaleFactor(0.6)
-            Grow(glide(0.7, after: after)) { x in RoundedRectangle(cornerRadius: 9, style: .continuous).fill(fill).frame(height: tall(x)) }
+            Grow(glide(0.7, after: after)) { x in RoundedRectangle(cornerRadius: 9, style: .continuous).fill(fill).frame(height: max(boxed ? 0 : 10, tall(x))).frame(maxWidth: boxed ? nil : 10) }
                 .animation(.easeOut(duration: 0.4), value: part)
             Txt(t, .tiny, lines: 1).minimumScaleFactor(0.6)
         }.frame(maxWidth: .infinity)
@@ -602,7 +599,19 @@ struct Flow: Layout {
     }
 }
 struct Wrap<C: View>: View { let content: C; init(@ViewBuilder content: () -> C) { self.content = content() }; var body: some View { Flow { content }.frame(maxWidth: .infinity, alignment: .leading) } }
-struct Side<C: View>: View { let content: C; init(@ViewBuilder content: () -> C) { self.content = content() }; var body: some View { ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { content }.padding(.vertical, 2) }.scrollClipDisabled() } }
+struct Side<C: View>: View { let content: C; init(@ViewBuilder content: () -> C) { self.content = content() }; var body: some View { Glide { HStack(spacing: 8) { content }.padding(.vertical, 2) }.scrollClipDisabled() } }
+/// What slides sideways and begins where the writing begins, at the right. On a phone whose own language runs the other way SwiftUI opens such a row at its far end, and the first of it is hidden: here the row itself runs from the left and rests at its right, and only what is in it is Arabic.
+struct Glide<C: View>: View {
+    @State private var wide: CGFloat = 0
+    let content: C
+    init(@ViewBuilder content: () -> C) { self.content = content() }
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) { content.environment(\.layoutDirection, .rightToLeft).frame(minWidth: wide, alignment: .trailing) }
+            .defaultScrollAnchor(.trailing)
+            .background { GeometryReader { b in Color.clear.onChange(of: b.size.width, initial: true) { _, w in wide = w } } }
+            .environment(\.layoutDirection, .leftToRight)
+    }
+}
 /// One of a few: the white seat slides to what is chosen.
 struct Seg<X: Hashable>: View {
     let list: [(X, String)], value: X, pick: (X) -> Void
@@ -615,14 +624,14 @@ struct Seg<X: Hashable>: View {
             }
         }
         .background { if let i = at { SegSeat(i: i, n: list.count) } }
-        .padding(4).background(Tint, in: RoundedRectangle(cornerRadius: 21, style: .continuous)).animation(.spring(response: 0.28, dampingFraction: 0.8), value: value)
+        .padding(3).background(Tint, in: RoundedRectangle(cornerRadius: 23, style: .continuous)).animation(.spring(response: 0.28, dampingFraction: 0.8), value: value)
     }
 }
 private struct SegWord: View {
     let t: String, on: Bool
     var body: some View {
         Text(t).font(.custom(on ? "IBMPlexSansArabic-Bold" : "IBMPlexSansArabic-SemiBold", size: 15, relativeTo: .subheadline)).foregroundStyle(Purple).lineLimit(1).minimumScaleFactor(0.7)
-            .padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 42).contentShape(Rectangle())
+            .padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 40).contentShape(Rectangle())
     }
 }
 /// An offset runs from the leading edge: SwiftUI mirrors it with the page.
@@ -631,7 +640,7 @@ private struct SegSeat: View {
     var body: some View {
         GeometryReader { b in
             let w: CGFloat = b.size.width / CGFloat(max(1, n))
-            RoundedRectangle(cornerRadius: 17, style: .continuous).fill(Seat).soft(17, a: 0.2, blur: 8, y: 3).padding(.horizontal, 1.5).frame(width: w).offset(x: w * CGFloat(i))
+            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Seat).soft(20, a: 0.2, blur: 8, y: 3).padding(.horizontal, 1.5).frame(width: w).offset(x: w * CGFloat(i))
         }
     }
 }
@@ -650,12 +659,12 @@ struct Tiles<X: Hashable>: View {
 struct Switch: View {
     let title: String, sub: String, on: Bool, enabled: Bool, set: (Bool) -> Void
     init(_ title: String, _ sub: String = "", on: Bool, enabled: Bool = true, set: @escaping (Bool) -> Void) { self.title = title; self.sub = sub; self.on = on; self.enabled = enabled; self.set = set }
-    var body: some View { Toggle(isOn: Binding(get: { on }, set: { set($0) })) { VStack(alignment: .leading, spacing: 1) { Txt(title, .medium); if !sub.isEmpty { Txt(sub, .caption) } } }.tint(Leafy).disabled(!enabled).frame(minHeight: 54) }
+    var body: some View { Toggle(isOn: Binding(get: { on }, set: { set($0) })) { VStack(alignment: .leading, spacing: 0) { Words(title, 16.5, .semibold); if !sub.isEmpty { Words(sub, 14, .regular) } } }.tint(Leafy).disabled(!enabled).padding(.vertical, 8).frame(minHeight: 66) }
 }
 struct Check: View {
     let title: String, sub: String, on: Bool, set: (Bool) -> Void
     init(_ title: String, _ sub: String = "", on: Bool, set: @escaping (Bool) -> Void) { self.title = title; self.sub = sub; self.on = on; self.set = set }
-    private var words: some View { VStack(alignment: .leading, spacing: 1) { Txt(title, .medium); if !sub.isEmpty { Txt(sub, .caption) } }.frame(maxWidth: .infinity, alignment: .leading) }
+    private var words: some View { VStack(alignment: .leading, spacing: 0) { Words(title, 16.5, .semibold); if !sub.isEmpty { Words(sub, 14, .regular) } }.frame(maxWidth: .infinity, alignment: .leading) }
     var body: some View {
         Button { buzz(); set(!on) } label: { HStack(spacing: 12) { Tick(on); words }.frame(minHeight: 52).contentShape(Rectangle()) }
             .buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
@@ -789,16 +798,17 @@ struct SheetBox<C: View>: View {
     init(_ title: String, _ sub: String = "", tall: Bool = false, @ViewBuilder content: () -> C) { self.title = title; self.sub = sub; self.tall = tall; self.content = content() }
     private var top: some View { HStack(alignment: .top) { VStack(alignment: .leading, spacing: 2) { Txt(title, .headline); if !sub.isEmpty { Txt(sub) } }.frame(maxWidth: .infinity, alignment: .leading); Round("close", "إغلاق", fill: Tint, size: 38) { dismiss() } } }
     var body: some View {
-        ScrollView { VStack(alignment: .leading, spacing: 13) { top; content }.padding(.horizontal, 19).padding(.top, 26).padding(.bottom, 26).foregroundStyle(Purple).environment(\.gap, 13) }
+        ScrollView { VStack(alignment: .leading, spacing: 13) { top; content }.padding(.horizontal, 19).padding(.top, 26).padding(.bottom, 26).foregroundStyle(Purple).environment(\.gap, 13).environment(\.sheeted, true).environment(\.told, false).environment(\.wear, nil) }
             .scrollDismissesKeyboard(.interactively).background(Paper).overlay(alignment: .bottom) { ToastView() }.environment(\.layoutDirection, .rightToLeft)
             .presentationDetents(tall ? [.large] : [.medium, .large]).presentationDragIndicator(.visible).presentationCornerRadius(34).preferredColorScheme(Shade.shared.scheme)
     }
 }
 /// While we wait: the shape of what is coming, with light passing over it. Or what went wrong, and a way to ask again.
 struct Wait: View {
+    @Environment(\.told) private var told
     let error: Error?, again: () -> Void
     init(_ error: Error? = nil, again: @escaping () -> Void = {}) { self.error = error; self.again = again }
-    var body: some View { if let error { Card { Nothing("refresh", say(error)); Btn("أعد المحاولة", .soft, act: again) } } else { Skeleton() } }
+    var body: some View { if let error { if !told { Card { Nothing("refresh", say(error)); Btn(g("أعد المحاولة", "أعيدي المحاولة"), .soft, act: again) } } } else { Skeleton() } }
 }
 private struct Skeleton: View {
     @Environment(\.accessibilityReduceMotion) private var calm
@@ -816,9 +826,9 @@ private struct Bones: View {
     }
     private func bar(_ part: CGFloat, _ h: CGFloat) -> some View { GeometryReader { b in Capsule().fill(light).frame(width: b.size.width * part) }.frame(height: h) }
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            RoundedRectangle(cornerRadius: 28, style: .continuous).fill(light).frame(height: 118)
-            HStack(spacing: 12) { Circle().fill(light).frame(width: 46, height: 46); VStack(alignment: .leading, spacing: 9) { bar(0.72, 15); bar(0.44, 12) } }
+        VStack(alignment: .leading, spacing: 24) {
+            bar(0.38, 19).padding(.bottom, 2)
+            ForEach(0..<3, id: \.self) { i in HStack(spacing: 14) { Circle().fill(light).frame(width: 46, height: 46); VStack(alignment: .leading, spacing: 9) { bar(i == 1 ? 0.6 : 0.74, 15); bar(i == 2 ? 0.52 : 0.42, 12) } } }
         }
     }
 }
@@ -849,16 +859,22 @@ struct Load<C: View>: View {
         }
     }
 }
-/// A page of cards; pulled down, it asks again. It is clear: the air behind it belongs to the whole screen.
+/// A page; pulled down, it asks again. `sky`: what the low sky over it says; with none given it says the page's name alone.
+/// Inside another page, or where the screen is a paper or the mushaf, there is no sky: what it would have said stands at the head of the column.
 struct Page<C: View>: View {
     @Environment(\.foot) private var foot
-    let urls: [String], content: C
-    init(_ urls: String..., @ViewBuilder content: () -> C) { self.urls = urls; self.content = content() }
+    @Environment(\.wear) private var wear
+    @Environment(\.boxed) private var boxed
+    let urls: [String], sky: Low?, content: C
+    init(_ urls: String..., sky: Low? = nil, @ViewBuilder content: () -> C) { self.urls = urls; self.sky = sky; self.content = content() }
     private var column: some View {
-        VStack(alignment: .leading, spacing: 15) { content }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, foot)
-            .frame(maxWidth: 720).frame(maxWidth: .infinity).environment(\.gap, 15)
+        VStack(alignment: .leading, spacing: boxed ? 15 : 28) { if let sky { LowStrip(low: sky) }; content }.padding(.horizontal, boxed ? 16 : 24).padding(.top, boxed ? 8 : 16).padding(.bottom, foot)
+            .frame(maxWidth: 720).frame(maxWidth: .infinity).environment(\.gap, boxed ? 15 : 28)
     }
     var body: some View {
+        if let wear { LowPage(urls: urls, low: sky ?? Low(), wear: wear, content: content).foregroundStyle(Purple) } else { plain }
+    }
+    private var plain: some View {
         ScrollView { column }.scrollDismissesKeyboard(.interactively).foregroundStyle(Purple).refreshable { for u in urls { await Store.shared.load(u) } }
     }
 }

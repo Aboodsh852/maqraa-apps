@@ -20,33 +20,39 @@ func mirrorOf(_ turns: [J]) -> Glass {
     if l.count >= 4 { if fa < fb * 0.8 { trend = 1 } else if fa > fb * 1.25 && fa - fb >= 0.5 { trend = -1 } }
     return Glass(slips: Array(all.prefix(4)), ratings: Array(rates.prefix(10).reversed()), trend: trend, size: l.count)
 }
-func mirrorSay(_ m: Glass) -> String {
+func mirrorSay(_ m: Glass, _ f: Bool = false) -> String {
     if m.size == 0 { return "تظهر بعد أوّل تلاوة" }
     if m.slips.isEmpty { return "لا ملاحظات في آخر التلاوات، ما شاء الله" }
     if m.trend > 0 { return "الملاحظات تقلّ، والتلاوة تتحسّن" }
-    if m.trend < 0 { return "زادت الملاحظات قليلًا، فخفّف المقدار وكرّر" }
-    return "هذه أكثر ما يتكرّر، فابدأ بها"
+    if m.trend < 0 { return f ? "زادت الملاحظات قليلًا، فخفّفي المقدار وكرّري" : "زادت الملاحظات قليلًا، فخفّف المقدار وكرّر" }
+    return f ? "هذه أكثر ما يتكرّر، فابدئي بها" : "هذه أكثر ما يتكرّر، فابدأ بها"
 }
+/// What comes back in his recitation. In the sheikh's file it has its name and what it says; on his own page the sky has said that.
 struct MirrorCard: View {
-    let m: Glass, pick: ((String) -> Void)?
-    init(_ turns: [J], pick: ((String) -> Void)? = nil) { m = mirrorOf(turns); self.pick = pick }
+    let m: Glass, named: Bool, pick: ((String) -> Void)?
+    init(_ turns: [J], named: Bool = true, pick: ((String) -> Void)? = nil) { m = mirrorOf(turns); self.named = named; self.pick = pick }
     private var top: Int { m.slips.first?.n ?? 1 }
     var body: some View {
-        if m.size > 0 { Card { Head("مرآة التلاوة", mirrorSay(m), "eye", true); if m.ratings.count > 1 { rates }; ForEach(m.slips) { slip($0) } } }
-    }
-    @ViewBuilder private var rates: some View {
-        HStack(alignment: .bottom, spacing: 7) {
-            ForEach(Array(m.ratings.enumerated()), id: \.offset) { x in
-                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(x.offset == m.ratings.count - 1 ? Leafy : Tint2).frame(maxWidth: .infinity).frame(height: 74 * CGFloat(x.element) / 4)
+        if m.size > 0 {
+            VStack(alignment: .leading, spacing: 4) {
+                if named { Heading("مرآة التلاوة"); Words(mirrorSay(m), 14, .regular); if m.ratings.count > 1 { rates.padding(.vertical, 8) } } else if !m.slips.isEmpty { Heading("ما يتكرّر", g("المس واحدةً لتعرف علاجها", "المسي واحدةً لتعرفي علاجها")) }
+                ForEach(m.slips) { slip($0) }
             }
-        }.frame(height: 74, alignment: .bottom).accessibilityHidden(true)
-        Txt("تقدير آخر \(ar(m.ratings.count)) تلاوات، والأخضر آخرها: \(RATING[m.ratings.last ?? 1] ?? "")", .caption)
+        }
+    }
+    private var rates: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .bottom, spacing: 10) {
+                ForEach(Array(m.ratings.enumerated()), id: \.offset) { x in Capsule().fill(x.offset == m.ratings.count - 1 ? Leafy : Tint2).frame(width: 10, height: 64 * CGFloat(x.element) / 4) }
+            }.frame(height: 64, alignment: .bottom).accessibilityHidden(true)
+            Words("تقدير آخر \(ar(m.ratings.count)) تلاوات، وآخرها: \(RATING[m.ratings.last ?? 1] ?? "")", 14, .regular)
+        }
     }
     private func often(_ x: Slip) -> String { x.now == 0 ? "لم يعد يتكرّر" : count(x.n, "مرّةً واحدة", "مرّتين", "مرّات", "مرّةً") }
     private func slip(_ x: Slip) -> some View {
-        Button { pick?(x.code) } label: {
-            VStack(spacing: 6) { HStack { Txt(markLabel(x.code), .medium); Spacer(); Txt(often(x), .tiny, x.now == 0 ? Green : Purple) }; Meter(Double(x.n) / Double(top), green: x.now <= x.was) }.padding(.vertical, 5).contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(pick == nil)
+        Button { buzz(); pick?(x.code) } label: {
+            VStack(spacing: 7) { HStack { Words(markLabel(x.code), 16.5, .semibold).frame(maxWidth: .infinity, alignment: .leading); Words(often(x), 13.5, .semibold, lines: 1).fixedSize() }; Meter(Double(x.n) / Double(top), green: x.now <= x.was) }.padding(.vertical, 9).contentShape(Rectangle())
+        }.buttonStyle(Sunk(to: 0.98)).disabled(pick == nil)
     }
 }
 struct MirrorScreen: View {
@@ -54,20 +60,25 @@ struct MirrorScreen: View {
     @State private var held: Held?
     private let url = "/student/turns"
     var body: some View {
-        Page(url, Store.shared.home) {
-            Load(url) { d in content(d["turns"].list) }
-            MarksCard(l: Store.shared.data[Store.shared.home]?["marks"].list ?? [])
+        Page(url, Store.shared.home, sky: lowOf(url, high: 30) { sky($0) }) {
+            Load(url) { d in if d["turns"].list.isEmpty { Blank("star") } else { MirrorCard(d["turns"].list, named: false) { held = Held(id: $0) } } }
+            MarksCard(l: Store.shared.kept(Store.shared.home)?["marks"].list ?? [])
             VoiceLine()
         }.sheet(item: $held) { x in sheet(x.id) }
     }
-    @ViewBuilder private func content(_ l: [J]) -> some View {
-        if l.isEmpty { Card { Nothing("eye", "مرآتك تنتظر أوّل تلاوة", "بعد لقائك الأوّل ترى هنا ما يتكرّر من الملاحظات، وهل يقلّ.") } } else { MirrorCard(l) { held = Held(id: $0) } }
+    /// What the notes say of him, and his last ten ratings, each as high as it was.
+    private func sky(_ d: J) -> Low {
+        let m: Glass = mirrorOf(d["turns"].list)
+        if m.size == 0 { return Low(say: "مرآتك تنتظر أوّل تلاوة", line: g("بعدها ترى ما يتكرّر من الملاحظات، وهل يقلّ", "بعدها ترين ما يتكرّر من الملاحظات، وهل يقلّ")) }
+        let last: String = RATING[m.ratings.last ?? 0] ?? "", line: String = last.isEmpty ? "" : "آخر تقديرٍ لك: " + last
+        let beats: [Stick] = m.ratings.enumerated().map { (i: Int, r: Int) -> Stick in Stick(i == m.ratings.count - 1 ? .done : .lit, 8 + 22 * CGFloat(r - 1) / 3) }
+        return Low(say: mirrorSay(m, Store.shared.me?.f ?? false), line: line).ticks(beats, "تقدير آخر " + ar(m.ratings.count) + " تلاوات: " + m.ratings.map { RATING[$0] ?? "" }.joined(separator: "، "))
     }
     private func sheet(_ c: String) -> some View {
-        SheetBox(markLabel(c), "كيف تتخلّص منه") { Note(markAbout(c)); Btn("تدرّب على كلماتك", .go, icon: "ear") { held = nil; Store.shared.go("/app/words") }; Btn("سجّل واسمع نفسك", .soft, icon: "mic") { held = nil; Store.shared.go("/app/voice") } }
+        SheetBox(markLabel(c), g("كيف تتخلّص منه", "كيف تتخلّصين منه")) { Note(markAbout(c)); Btn(g("تدرّب على كلماتك", "تدرّبي على كلماتك"), .go, icon: "ear") { held = nil; Store.shared.go("/app/words") }; Btn(g("سجّل واسمع نفسك", "سجّلي واسمعي نفسك"), .soft, icon: "mic") { held = nil; Store.shared.go("/app/voice") } }
     }
 }
-struct VoiceLine: View { var body: some View { Card(pad: 12) { Line("سجّل واسمع نفسك", "قارن تلاوتك بصوت القارئ", "mic", true, act: { Store.shared.go("/app/voice") }) { Icon("next", 17) } } } }
+struct VoiceLine: View { var body: some View { Line(g("سجّل واسمع نفسك", "سجّلي واسمعي نفسك"), g("قارن تلاوتك بصوت القارئ", "قارني تلاوتك بصوت القارئ"), "mic", true, act: { Store.shared.go("/app/voice") }) } }
 
 // ───── His own voice beside the reciter's. It never leaves the phone ─────
 struct Take: Identifiable {
@@ -88,6 +99,9 @@ struct Take: Identifiable {
     @ObservationIgnored private var player: AVAudioPlayer?
     @ObservationIgnored private var since = 0
     @ObservationIgnored private var minder: Task<Void, Never>?
+    /// The sound of the last recording that was asked for, as so many heights.
+    private(set) var shape: [Double] = []
+    @ObservationIgnored private var shaped = ""
     private var dir: URL { let u = URL.documentsDirectory.appending(path: "takes"); try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true); return u }
     func load() { let l = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []; list = l.compactMap { Take($0) }.sorted { $0.at > $1.at } }
     func begin(_ x: Span) async {
@@ -119,6 +133,29 @@ struct Take: Identifiable {
         guard let p = try? AVAudioPlayer(contentsOf: t.file) else { Store.shared.tell("تعذّر تشغيل التسجيل.", true); return }
         p.delegate = self; player = p; playing = t.id; p.play()
     }
+    /// How much of what is playing was heard, from nothing to one.
+    func part() -> Double { guard let p = player, p.duration > 0 else { return 0 }; return min(1, p.currentTime / p.duration) }
+    /// Its loudness at fifty-two places. A little is read at each, so that ten minutes are drawn as soon as one.
+    func draw(_ t: Take?) async {
+        guard let t else { shape = []; shaped = ""; return }
+        if shaped == t.id { return }
+        let file: URL = t.file, l: [Double] = await Task.detached(priority: .utility) { Takes.loudness(file, 52) }.value
+        if !Task.isCancelled { shape = l; shaped = t.id }
+    }
+    nonisolated private static func loudness(_ u: URL, _ n: Int) -> [Double] {
+        guard let f = try? AVAudioFile(forReading: u), f.length > Int64(n), let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 3072) else { return [] }
+        var out: [Double] = []
+        let step: Int64 = f.length / Int64(n)
+        for i in 0..<n {
+            f.framePosition = step * Int64(i)
+            guard (try? f.read(into: b, frameCount: 3072)) != nil, let d = b.floatChannelData, b.frameLength > 0 else { out.append(0); continue }
+            var sum: Float = 0
+            for k in 0..<Int(b.frameLength) { let v: Float = d[0][k]; sum += v * v }
+            out.append(Double((sum / Float(b.frameLength)).squareRoot()))
+        }
+        let top: Double = max(0.001, out.max() ?? 0.001)
+        return out.map { min(1, $0 / top) }
+    }
     func hush() { player?.stop(); player = nil; playing = "" }
     func drop(_ t: Take) { if playing == t.id { hush() }; try? FileManager.default.removeItem(at: t.file); load() }
     func forget() { end(nil); hush(); try? FileManager.default.removeItem(at: dir); list = [] }
@@ -132,42 +169,81 @@ struct VoiceScreen: View {
     private var wird: Span? { (Store.shared.kept(Store.shared.home)?["halaqat"].list ?? []).filter { $0["kind"].s != "tafsir" }.compactMap { $0["portion"].span }.first }
     private var x: Span { own ?? wird ?? Span(1, 1, 1, 7) }
     private var mine: Take? { let s = x; return t.list.first { $0.span == s } }
-    private var moving: Bool { t.on || !t.playing.isEmpty }
     var body: some View {
-        Page { desk; page; if !t.list.isEmpty { shelf } }
-            .onAppear { t.load() }.onDisappear { t.end(x); t.hush() }
-            .ask($asking).sheet(isPresented: $pick) { PickPassage(v: x) { own = $0 } }
-    }
-    private var page: some View {
-        Card { HStack { Txt(spanText(x), .title).frame(maxWidth: .infinity, alignment: .leading); if !t.on { Chip("مقطعٌ آخر", icon: "edit") { pick = true } } }; Passage(x, 28).id(x) }
-    }
-    private var desk: some View {
-        Deep {
-            VStack(spacing: 12) {
-                Wave(on: moving, color: Tones.pale, n: 21) { t.on ? 0.2 + t.level() * 0.8 : 0.5 }.frame(width: 220, height: 62)
-                Button { buzz(); if t.on { t.end(x) } else { let s = x; Task { await t.begin(s) } } } label: { Icon(t.on ? "stop" : "mic", 36, t.on ? Solid : .white, weight: 2).frame(width: 84, height: 84).background(t.on ? Color.white : Leafy, in: Circle()) }
-                    .buttonStyle(.plain).accessibilityLabel(t.on ? "أوقف التسجيل" : "ابدأ التسجيل")
-                Txt(t.on ? "اقرأ، ثم المس الزرّ لتنهي" : mine != nil ? "والآن قارن بين الصوتين" : "المس المايك واقرأ", .medium, .white, center: true)
-                if let m = mine, !t.on { both(m) }
-                Txt("تسجيلك يبقى على هاتفك، ولا يراه أحد.", .caption, .white, center: true)
-            }.frame(maxWidth: .infinity)
+        Page(sky: sky) {
+            Hands(mine: mine, x: x).padding(.top, -10)
+            VStack(alignment: .leading, spacing: 12) { Heading(spanText(x), t.on ? "" : "مقطعٌ آخر") { pick = true }; Passage(x, 28).id(x) }
+            if !t.list.isEmpty { shelf }
         }
+        .onAppear { t.load() }.onDisappear { t.end(x); t.hush() }.task(id: mine?.id ?? "") { await t.draw(mine) }
+        .ask($asking).sheet(isPresented: $pick) { PickPassage(v: x) { own = $0 } }
     }
-    private func both(_ m: Take) -> some View {
-        let me = t.playing == m.id, him = Recite.shared.key == "take"
-        return HStack(spacing: 9) {
-            Btn(me ? "أوقفه" : "صوتك", .light, icon: me ? "stop" : "play", small: true) { t.play(m) }
-            Btn(him ? "أوقفه" : "القارئ", .light, icon: him ? "stop" : "sound", small: true) { t.hush(); if him { Recite.shared.stop() } else { Recite.shared.play(x, "take") } }
-        }
+    private var sky: Low {
+        let say: String = t.on ? g("اقرأ، ثم المس الزرّ لتنهي", "اقرئي، ثم المسي الزرّ لتنهي") : mine != nil ? g("قارن بين الصوتين", "قارني بين الصوتين") : g("المس المايك واقرأ", "المسي المايك واقرئي")
+        return Low(say: say, line: "تسجيلك يبقى على هاتفك، ولا يراه أحد").live(30) { OwnSound(mine: mine).accessibilityHidden(true) }.sit(78) { VoiceButtons(mine: mine, x: x) }
     }
-    private func about(_ k: Take) -> String { whenText(k.at) + "، " + (k.seconds < 60 ? ar(k.seconds) + " ث" : minutes(k.seconds / 60)) }
+    private func about(_ k: Take) -> String { whenText(k.at) + "، " + (k.seconds < 60 ? count(max(1, k.seconds), "ثانية", "ثانيتان", "ثوانٍ", "ثانية") : minutes(k.seconds / 60)) }
     private var shelf: some View {
-        Card { Head("تسجيلاتك", "آخر اثني عشر، لتسمع كيف تتقدّم", "voice")
-            VStack(spacing: 0) { ForEach(t.list) { k in row(k) } } }
+        VStack(alignment: .leading, spacing: 4) { Heading("تسجيلاتك", g("اضغط مطوّلًا لتحذف", "اضغطي مطوّلًا لتحذفي")); Ruled(t.list) { k in row(k) } }
     }
     private func row(_ k: Take) -> some View {
-        Line(spanText(k.span), about(k), t.playing == k.id ? "stop" : "play", true, act: { t.play(k) }) { Round("close", "احذفه", fill: Tint, size: 38) { asking = Asking("حذف هذا التسجيل؟", "لا يمكن استرجاعه.", "احذفه") { t.drop(k) } } }
+        Line(spanText(k.span), about(k), t.playing == k.id ? "pause" : "play", t.playing == k.id, act: { t.play(k) }) { EmptyView() }
+            .contextMenu { Button("احذفه", role: .destructive) { drop(k) } }.accessibilityAction(named: "احذفه") { drop(k) }
     }
+    private func drop(_ k: Take) { asking = Asking("حذف هذا التسجيل؟", "لا يمكن استرجاعه.", "احذفه") { t.drop(k) } }
+}
+/// The sound itself: the microphone while he records, then his own recording, green as far as it was heard.
+private struct OwnSound: View {
+    let mine: Take?
+    private var t: Takes { Takes.shared }
+    private func beats(_ part: Double) -> [Stick] {
+        let l: [Double] = t.shape, n: Int = max(1, l.count)
+        if mine == nil || l.isEmpty { return Array(repeating: Stick(.rest, 8), count: 52) }
+        return l.enumerated().map { (i: Int, v: Double) -> Stick in Stick(Double(i) / Double(n) < part ? .done : .rest, 6 + 22 * CGFloat(v)) }
+    }
+    var body: some View {
+        if t.on { Wave(on: true, color: .white, n: 41) { 0.15 + t.level() * 0.85 }.frame(height: 30) }
+        else {
+            let going: Bool = mine != nil && t.playing == mine?.id
+            TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: !going)) { time in Sticks(l: [beats(part(time.date, going))]) }
+        }
+    }
+    @MainActor private func part(_ d: Date, _ going: Bool) -> Double { going ? t.part() : 0 }
+}
+/// The three on the seam: his voice, the microphone, and the reciter's. The two at the sides come when there is something to compare.
+private struct VoiceButtons: View {
+    @Environment(\.colorScheme) private var scheme
+    let mine: Take?, x: Span
+    private var t: Takes { Takes.shared }
+    private var night: Bool { scheme == .dark }
+    private var ink: Color { night ? rgbOf(0x140F2E) : .white }
+    private var fill: LinearGradient {
+        if !night { return GreenFill }
+        return LinearGradient(colors: [rgbOf(0xB4EA9C), rgbOf(0x7ECB62)], startPoint: .top, endPoint: .bottom)
+    }
+    var body: some View {
+        let both: Bool = mine != nil && !t.on, me: Bool = mine != nil && t.playing == mine?.id, him: Bool = Recite.shared.key == "take" && Recite.shared.playing
+        HStack(spacing: 30) {
+            side(me ? "pause" : "play", me ? "أوقف صوتك" : "اسمع صوتك", both) { if let m = mine { t.play(m) } }
+            Button { buzz(); if t.on { t.end(x) } else { let s = x; Task { await t.begin(s) } } } label: {
+                Icon(t.on ? "stop" : "mic", 34, ink, weight: 2).frame(width: 78, height: 78).background { Circle().fill(fill).shadow(color: rgbOf(night ? 0x7ECB62 : 0x5FAA43, night ? 0.28 : 0.45), radius: 11, y: 9) }.contentShape(Circle())
+            }.buttonStyle(Sunk(to: 0.93)).accessibilityLabel(t.on ? "أوقف التسجيل" : mine != nil ? "أعد التسجيل" : "ابدأ التسجيل")
+            side(him ? "pause" : "sound", him ? "أوقف القارئ" : "اسمع القارئ", both) { t.hush(); if him { Recite.shared.stop() } else { Recite.shared.play(x, "take") } }
+        }
+    }
+    private func side(_ icon: String, _ about: String, _ here: Bool, act: @escaping () -> Void) -> some View {
+        Button { buzz(); act() } label: { Icon(icon, 23, weight: 2).frame(width: 58, height: 58).background { Circle().fill(dual(0xFFFFFF, 0x3D3373)).shadow(color: Below.opacity(0.22), radius: 9, y: 8) }.contentShape(Circle()) }
+            .buttonStyle(Sunk(to: 0.92)).opacity(here ? 1 : 0).disabled(!here).accessibilityHidden(!here).accessibilityLabel(about)
+    }
+}
+/// The words under the three.
+private struct Hands: View {
+    let mine: Take?, x: Span
+    var body: some View {
+        let on: Bool = Takes.shared.on, both: Bool = mine != nil && !on
+        HStack(spacing: 0) { word(both ? "صوتك" : " "); word(on ? "أنهِ" : both ? g("أعد التسجيل", "أعيدي التسجيل") : g("سجّل", "سجّلي")); word(both ? "القارئ" : " ") }.frame(maxWidth: .infinity).accessibilityHidden(true)
+    }
+    private func word(_ t: String) -> some View { Words(t, 14, .semibold, lines: 1, center: true).minimumScaleFactor(0.7).frame(width: 98) }
 }
 private struct PickPassage: View {
     @State var v: Span
@@ -296,17 +372,23 @@ private struct SheikhLetters: View {
     @State private var edit: Msg?
     @State private var w = Work()
     private func on(_ m: Msg) -> Bool { !(off[m.id] ?? Said.lately(m.id)) }
-    var body: some View { Page(Store.shared.home) { Load(Store.shared.home) { d in content(sheikhMsgs(d)) } }.sheet(item: $edit) { m in EditMsg(m: m, t: own[m.id] ?? m.text) { own[m.id] = $0 } } }
-    private func content(_ l: [Msg]) -> some View {
+    private var home: String { Store.shared.home }
+    var body: some View { Page(home, sky: lowOf(home, tall: 58) { sky(sheikhMsgs($0)) }) { Load(home) { d in content(sheikhMsgs(d)) } }.sheet(item: $edit) { m in EditMsg(m: m, t: own[m.id] ?? m.text) { own[m.id] = $0 } } }
+    private func sky(_ l: [Msg]) -> Low {
+        if l.isEmpty { return Low(say: "لا رسالة تلزم اليوم", line: "حين يغيب أحدٌ أو يُتقن أو يتأخّر، تجد هنا كلمةً مكتوبةً له") }
         let go: [Msg] = l.filter { on($0) }
-        let label: String = go.isEmpty ? "اختر من ترسل إليه" : "أرسل " + count(go.count, "رسالةً واحدة", "رسالتين", "رسائل", "رسالة")
-        return VStack(spacing: 15) {
-            if l.isEmpty { Card { Nothing("send", "لا رسالة تلزم اليوم", "حين يغيب أحدٌ أو يُتقن أو يتأخّر، تجد هنا كلمةً مكتوبةً له.") } }
-            else { Btn(label, .go, icon: "send", on: !go.isEmpty && !w.busy) { send(go) }; ForEach(l) { card($0) } }
-        }
+        let label: String = go.isEmpty ? g("اختر من ترسل إليه", "اختاري من ترسلين إليه") : g("أرسل ", "أرسلي ") + count(go.count, "رسالةً واحدة", "رسالتين", "رسائل", "رسالة")
+        return Low(say: manyOf(l.count, "رسالةٌ جاهزة", "رسالتان جاهزتان", "رسائل جاهزة", "رسالةً جاهزة", f: true), line: g("مكتوبةٌ لهم، وغيّر منها ما شئت", "مكتوبةٌ لهنّ، وغيّري منها ما شئتِ")).button(label, "send", on: !go.isEmpty && !w.busy) { send(go) }
     }
-    private func card(_ m: Msg) -> some View {
-        Card { Check(m.name, m.why + (Said.lately(m.id) ? "، كتبتَ له قريبًا" : ""), on: on(m), set: { off[m.id] = !$0 }); Button { edit = m } label: { Note(own[m.id] ?? m.text) }.buttonStyle(.plain); LinkBtn("غيّرها", "edit") { edit = m } }
+    @ViewBuilder private func content(_ l: [Msg]) -> some View { if l.isEmpty { Blank("horn") } else { ForEach(l) { part($0) } } }
+    private func part(_ m: Msg) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Check(m.name, m.why + (Said.lately(m.id) ? g("، كتبتَ له قريبًا", "، كتبتِ لها قريبًا") : ""), on: on(m), set: { off[m.id] = !$0 })
+                InkLink(g("غيّرها", "غيّريها")) { edit = m }
+            }
+            Button { edit = m } label: { Quote(own[m.id] ?? m.text) }.buttonStyle(.plain)
+        }
     }
     private func send(_ l: [Msg]) {
         let title: String = g("من شيخك", "من معلّمتك"), words = own
@@ -348,7 +430,7 @@ private struct AdminLetters: View {
     @State private var w = Work()
     private func on(_ x: Case) -> Bool { !(off[x.id] ?? Said.lately(x.id)) }
     var body: some View {
-        Page(Store.shared.home, report) { Load(Store.shared.home) { d in if asked { content(cases(d)) } else { Wait() } } }
+        Page(Store.shared.home, report, sky: sky) { Load(Store.shared.home) { d in if asked { content(cases(d)) } else { Wait() } } }
             .task { await Store.shared.load(report); asked = true }
             .sheet(item: $post) { p in Courier(title: "رسائل اليوم", letters: p.l, close: { post = nil; off = [:] }) }
     }
@@ -364,17 +446,22 @@ private struct AdminLetters: View {
         }
         var seen = Set<String>(); return out.filter { seen.insert($0.id).inserted }
     }
-    private func content(_ l: [Case]) -> some View {
-        let go: [Case] = l.filter { on($0) }
-        let label: String = w.busy ? "نكتبها…" : go.isEmpty ? "اختر من ترسل إليه" : "جهّز " + count(go.count, "رسالةً واحدة", "رسالتين", "رسائل", "رسالة") + " للواتساب"
-        return VStack(spacing: 15) {
-            if l.isEmpty { Card { Nothing("send", "لا رسالة تلزم اليوم", "تذكير لقاءات اليوم، والسؤال عمّن يغيب، وشكر المواظبين: تُكتب هنا وحدها.") } }
-            else { Btn(label, .go, icon: "send", on: !go.isEmpty && !w.busy) { write(go) }; part(l, "soon", "لقاءات اليوم", "تذكيرٌ لطيف", "clock"); part(l, "away", "من يغيب كثيرًا", "سؤالٌ عنه، وعرض موعدٍ آخر", "heart"); part(l, "great", "من يستحقّ الشكر", "كلمةٌ تثبّته", "star") }
+    private var sky: Low {
+        lowOf(Store.shared.home, tall: 58) { d in
+            if !asked { return Low(tall: 58, busy: true) }
+            let l: [Case] = cases(d), go: [Case] = l.filter { on($0) }
+            if l.isEmpty { return Low(say: "لا رسالة تلزم اليوم", line: "تذكير لقاءات اليوم، والسؤال عمّن يغيب، وشكر المواظبين: تُكتب هنا وحدها") }
+            let label: String = w.busy ? "نكتبها…" : go.isEmpty ? "اختر من ترسل إليه" : "جهّز " + count(go.count, "رسالةً واحدة", "رسالتين", "رسائل", "رسالة")
+            return Low(say: manyOf(l.count, "رسالةٌ تلزم اليوم", "رسالتان تلزمان اليوم", "رسائل تلزم اليوم", "رسالةً تلزم اليوم", f: true), line: "تُكتب عنك، وتُرسلها من واتساب").button(label, "send", on: !go.isEmpty && !w.busy) { write(go) }
         }
     }
-    @ViewBuilder private func part(_ all: [Case], _ k: String, _ t: String, _ s: String, _ icon: String) -> some View {
+    @ViewBuilder private func content(_ l: [Case]) -> some View {
+        if l.isEmpty { Blank("horn") }
+        else { part(l, "soon", "لقاءات اليوم", "تذكيرٌ لطيف"); part(l, "away", "من يغيب كثيرًا", "سؤالٌ عنه، وعرض موعدٍ آخر"); part(l, "great", "من يستحقّ الشكر", "كلمةٌ تثبّته") }
+    }
+    @ViewBuilder private func part(_ all: [Case], _ k: String, _ t: String, _ s: String) -> some View {
         let l: [Case] = all.filter { $0.kind == k }
-        if !l.isEmpty { Card { Head(t + ": " + ar(l.count), s, icon, k == "great"); ForEach(l) { x in Check(x.name, x.why + (Said.lately(x.id) ? "، كُتبت له قريبًا" : ""), on: on(x), set: { off[x.id] = !$0 }) } } }
+        if !l.isEmpty { VStack(alignment: .leading, spacing: 4) { Heading(t, s); Ruled(l) { x in Check(x.name, x.why + (Said.lately(x.id) ? "، كُتبت له قريبًا" : ""), on: on(x), set: { off[x.id] = !$0 }) } } }
     }
     private func write(_ l: [Case]) {
         w.run {

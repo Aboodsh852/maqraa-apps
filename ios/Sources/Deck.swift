@@ -198,6 +198,8 @@ func inviteLetter(_ x: J) -> Letter { Letter(name: x["name"].s, f: x["gender"].s
     var width: CGFloat = 360
     /// A finger that dragged the card did not press the button it began on.
     var pulled = false
+    /// How many decisions he has ever taken here: the swipe is explained for the first three alone.
+    var hints: Int = UserDefaults.standard.integer(forKey: "deckhints")
     private var sheikh: Bool { Store.shared.me?.sheikh == true }
     private var urls: [String] { sheikh ? ["/supervisor/plans", "/supervisor/questions"] : ["/admin/requests", "/admin/wants"] }
     var resting: Bool { !busy && bulk < 0 }
@@ -253,6 +255,7 @@ func inviteLetter(_ x: J) -> Letter { Letter(name: x["name"].s, f: x["gender"].s
     }
     private func away(_ to: CGFloat) async {
         guard let key = all.first?.key else { return }
+        if hints < 3 { hints += 1; UserDefaults.standard.set(hints, forKey: "deckhints") }
         withAnimation(.easeIn(duration: 0.23)) { x = to }
         try? await Task.sleep(for: .milliseconds(240))
         all.removeAll { $0.key == key }
@@ -296,10 +299,12 @@ struct DeckScreen: View {
     @State private var p = DeckPile()
     @State private var turn = 0
     @State private var post = false
+    private var waits: Low { var x = Low(); x.high = 30; x.tall = 92; return x }
+    private var bad: Low { Low(say: "تعذّر الاتصال", line: sayCode("offline"), failed: true).button(g("أعد المحاولة", "أعيدي المحاولة"), "refresh") { turn += 1 } }
     var body: some View {
         ZStack {
-            if p.failed { Page { Card { Nothing("refresh", sayCode("offline")); Btn("أعد المحاولة", .soft) { turn += 1 } } } }
-            else if !p.ready { Page { Wait() } }
+            if p.failed { Page(sky: bad) { EmptyView() } }
+            else if !p.ready { Page(sky: waits) { Wait() } }
             else if p.all.isEmpty { DeckEnd(p: p) { post = true } }
             else { DeckTable(p: p) }
         }
@@ -310,60 +315,68 @@ struct DeckScreen: View {
     }
     private func sent() { p.mail = []; Store.shared.stepBack() }
 }
+/// The white page itself is the decision: its sky counts them, and behind its shoulders the next one's are seen.
 private struct DeckTable: View {
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.colorScheme) private var scheme
+    @State private var slide = LowSlide()
     struct Laid: Identifiable { let i: Int; let q: Decision; var id: String { q.key } }
     let p: DeckPile
+    private let wear = Wear(href: "/app/deck", root: false, alone: true)
+    private var hour: SkyHour { _ = Store.shared.tick; return SkyHour.now(scheme == .dark) }
+    private var gone: Int { p.total - p.all.count }
     private var laid: [Laid] {
         var out: [Laid] = []
-        for (i, q) in p.all.prefix(3).enumerated() { out.insert(Laid(i: i, q: q), at: 0) }
+        for (i, q) in p.all.prefix(2).enumerated() { out.insert(Laid(i: i, q: q), at: 0) }
         return out
     }
+    private var low: Low {
+        let from: Int = max(0, gone - 9), to: Int = min(p.total, from + 16)
+        var l: [[Stick]] = []
+        for i in from..<max(from, to) {
+            let b: Stick = i < gone ? Stick(.done, 14) : i == gone ? Stick(.lit, 26) : Stick(.rest, 12)
+            l.append(seatOf(b))
+        }
+        var x: Low = Low().groups(l)
+        x.tall = 92; x.tally = ar(gone + 1) + " من " + ar(p.total)
+        return x
+    }
     var body: some View {
-        VStack(spacing: 13) {
-            progress
-            together
-            GeometryReader { b in table(b.size) }
-            Txt("اسحب البطاقة يمينًا لتعتمد، ويسارًا لتؤجّل", .tiny, center: true)
-        }.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8).frame(maxWidth: 720)
+        GeometryReader { g in
+            let x: Low = low, m: LowPlan = LowPlan.of(g.size, g.safeAreaInsets, type, x, lowNote(Store.shared.home)), top: CGFloat = max(0, m.S - m.T), high: CGFloat = max(200, g.size.height - top + m.B)
+            table(m, high).padding(.top, top)
+                .frame(width: m.W, height: g.size.height, alignment: .top)
+                .background(alignment: .top) { LowBack(p: m, hour: hour, slide: slide).frame(width: m.W, height: m.H, alignment: .top).ignoresSafeArea() }
+                .overlay(alignment: .top) { above(m, x).frame(width: m.W, height: m.H, alignment: .top).ignoresSafeArea() }
+                .onChange(of: m.W, initial: true) { _, w in p.width = w }
+        }.onAppear { Sight.shared.sky(wear.href, true, "") }
     }
-    private var progress: some View {
-        let gone: Int = p.total - p.all.count
-        return HStack(spacing: 11) { Meter(Double(gone) / Double(max(1, p.total))); Txt(ar(gone + 1) + " من " + ar(p.total), .small).fixedSize() }
-    }
-    @ViewBuilder private var together: some View {
-        let safe: Int = p.all.filter { $0.safe }.count
-        if p.bulk >= 0 { Card { Txt("ننفّذ… " + ar(p.bulk) + " من " + ar(p.many), .medium); Meter(Double(p.bulk) / Double(max(1, p.many))) } }
-        else if safe > 2 { Btn("نفّذ المقترح كلّه، " + count(safe, "قرار", "قراران", "قرارات", "قرارًا"), .soft, icon: "bolt", small: true, on: !p.busy) { p.sweep() } }
+    private func above(_ m: LowPlan, _ x: Low) -> some View {
+        ZStack(alignment: .top) {
+            if m.living, let v = x.living { v.frame(width: m.col, height: m.high).padding(.top, m.livingTop) }
+            LowBar(p: m, low: x, name: titleOf(wear.href), note: m.noteHigh > 0 ? lowNote(Store.shared.home) : "", wear: wear, slide: slide, asking: false)
+        }
     }
     /// Right is right and left is left here, though the page reads from the right.
-    private func table(_ size: CGSize) -> some View {
-        ZStack(alignment: .top) { ForEach(laid) { x in DeckCard(p: p, q: x.q, i: x.i, size: size) } }
-            .frame(width: size.width, height: size.height, alignment: .top)
-            .environment(\.layoutDirection, .leftToRight)
-            .onAppear { p.width = size.width }
+    private func table(_ m: LowPlan, _ high: CGFloat) -> some View {
+        ZStack(alignment: .top) { ForEach(laid) { x in DeckCard(p: p, q: x.q, i: x.i, m: m, high: high) } }
+            .frame(width: m.W, height: high, alignment: .top).environment(\.layoutDirection, .leftToRight)
     }
 }
 private struct DeckCard: View {
-    let p: DeckPile, q: Decision, i: Int, size: CGSize
+    let p: DeckPile, q: Decision, i: Int, m: LowPlan, high: CGFloat
     @GestureState private var held = false
-    /// The nearer the first card is to leaving, the nearer those behind it come.
+    /// The nearer the first is to leaving, the nearer the one behind it comes, and the clearer.
     private var near: CGFloat { min(1, abs(p.x) / 700) }
-    private var depth: CGFloat { i == 0 ? 0 : CGFloat(i) - near }
-    private var turned: Double { i == 0 ? Double(p.x) / 60 : 0 }
-    private var tall: CGFloat { size.height * 0.94 }
-    private var pale: Double { i < 2 ? 1 : 0.7 + 0.3 * Double(near) }
-    /// The next one's buttons are in their place already, and come to light as the first card leaves.
-    private var shown: Double { i == 0 ? 1 : (i == 1 ? Double(near) : 0) }
+    private var depth: CGFloat { i == 0 ? 0 : 1 - near }
+    private var turned: Double { i == 0 ? Double(p.x) / 70 : 0 }
     var body: some View {
         face
-            .frame(width: size.width, height: tall)
             .environment(\.layoutDirection, .rightToLeft)
-            .scaleEffect(1 - depth * 0.05)
-            .rotationEffect(.degrees(turned))
-            .offset(x: i == 0 ? p.x : 0, y: depth * 27)
-            .opacity(pale)
-            .zIndex(Double(3 - i))
-            .allowsHitTesting(i == 0)
+            .scaleEffect(1 - depth * 0.1, anchor: .top)
+            .rotationEffect(.degrees(turned), anchor: .bottom)
+            .offset(x: i == 0 ? p.x : 0, y: -13 * depth)
+            .zIndex(Double(3 - i)).allowsHitTesting(i == 0).accessibilityHidden(i != 0)
             .simultaneousGesture(pull, including: i == 0 ? .all : .subviews)
             .onChange(of: held) { _, on in if !on { p.released() } }
     }
@@ -373,59 +386,68 @@ private struct DeckCard: View {
             .onChanged { v in p.moved(v.translation) }
             .onEnded { v in p.dropped(v.translation.width) }
     }
+    private var shown: Double { i == 0 ? 1 : Double(near) }
     private var face: some View {
-        let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
-        return ScrollView {
-            VStack(spacing: 14) {
-                portrait
-                VStack(spacing: 1) { Txt(q.who, .headlineM, center: true); Txt(q.sort, center: true) }
-                matter
-                DeckActs(p: p, q: q, front: i == 0).opacity(shown).accessibilityHidden(i != 0)
-            }.padding(22).frame(maxWidth: .infinity, minHeight: tall)
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 18) { who; matter; DeckWords(p: p, q: q, front: i == 0) }.padding(.top, 56).padding(.bottom, 16).frame(width: m.col).frame(maxWidth: .infinity)
+            }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden).scrollDisabled(p.way == 1).scrollDismissesKeyboard(.interactively)
+            DeckActs(p: p, q: q, front: i == 0).frame(width: m.col).padding(.top, 6).padding(.bottom, max(12, m.B))
         }
-        .scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden).scrollDisabled(p.way == 1).scrollDismissesKeyboard(.interactively)
-        .background(Paper).clipShape(shape).overlay { shape.stroke(Hair, lineWidth: 1) }.soft(34, a: 0.2)
+        .opacity(shown).frame(width: m.W, height: high).clipShape(Seam(d: m.D))
+        .background { SheetBack(d: m.D).opacity(1 - 0.55 * Double(depth)) }
+        .overlay(alignment: .top) { ZStack { SeatFace(name: q.who, f: q.f, sign: q.icon) }.opacity(shown).alignmentGuide(.top) { (d: ViewDimensions) -> CGFloat in d.height / 2 } }
     }
-    private var portrait: some View {
-        Ava(q.who, q.f, 92).overlay(alignment: .bottomLeading) {
-            Icon(q.icon, 18, Green).frame(width: 30, height: 30).background(Wash, in: Circle()).padding(3).background(Paper, in: Circle())
-        }
-    }
+    private var who: some View { VStack(spacing: 1) { Words(q.who, 28, .bold, center: true).accessibilityAddTraits(.isHeader); Words(q.sort, 15, .regular, center: true) }.accessibilityElement(children: .combine) }
     private var matter: some View {
-        Button { p.touched { if !q.href.isEmpty { buzz(); Store.shared.go(q.href) } } } label: {
-            VStack(spacing: 5) { Txt(q.title, .headline, center: true); if !q.body.isEmpty { Txt(q.body, center: true) } }
-                .padding(18).frame(maxWidth: .infinity).background(Tint, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        }.buttonStyle(.plain)
+        VStack(spacing: 6) {
+            Words(q.title, 26, .bold, center: true)
+            if !q.body.isEmpty { Words(q.body, 15.5, .regular, center: true) }
+            if !q.href.isEmpty { InkLink("التفاصيل", "next") { p.touched { Store.shared.go(q.href) } } }
+        }.frame(maxWidth: .infinity)
     }
 }
+/// What he writes, or how he rates: above the foot, so that the foot keeps its place.
+private struct DeckWords: View {
+    let p: DeckPile, q: Decision, front: Bool
+    private var rest: Bool { !front || p.resting }
+    private var words: String { front ? p.words : q.ready.first ?? "" }
+    private func write(_ t: String) { if front { p.words = t } }
+    private func brief(_ t: String) -> String { t.count > 26 ? String(t.prefix(26)) + "…" : t }
+    var body: some View {
+        if !q.writes.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Field(q.writes, Binding<String>(get: { words }, set: { write($0) }), max: 600, lines: 3)
+                if q.ready.count > 1 { Wrap { ForEach(q.ready, id: \.self) { t in Chip(brief(t), words == t) { write(t) } } } }
+            }
+        }
+        if !q.choices.isEmpty {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible())], spacing: 9) { ForEach(q.choices) { c in Btn(c.t, .soft, on: rest) { p.touched { p.run(c.job) } } } }
+        }
+    }
+}
+/// Always in the same place: the deed, what puts it off, and what does all that is safe at once.
 private struct DeckActs: View {
     let p: DeckPile, q: Decision, front: Bool
     /// What is said of the first card is not said of the one behind it.
     private var rest: Bool { !front || p.resting }
     private var busy: Bool { front && p.busy }
     private var sure: Bool { front && p.sure }
-    private var words: String { front ? p.words : q.ready.first ?? "" }
-    private var written: Bool { q.writes.isEmpty || !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var written: Bool { q.writes.isEmpty || !(front ? p.words : q.ready.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var safe: Int { p.all.filter { $0.safe }.count }
     var body: some View {
-        VStack(spacing: 13) {
-            if !q.writes.isEmpty { writing }
-            if !q.choices.isEmpty { choices } else if q.act != nil { Btn(busy ? "لحظة…" : q.yes, .go, icon: "check", on: rest && written) { p.touched { p.yes(q) } } }
-            HStack(spacing: 9) {
-                Btn("لاحقًا", .light, small: true, on: rest) { p.touched { p.postpone() } }
-                if q.deny != nil { Btn(sure ? "أكّد: " + q.no : q.no, sure ? .main : .light, small: true, on: rest) { p.touched { p.no(q) } } }
+        VStack(spacing: 10) {
+            if p.bulk >= 0 { VStack(spacing: 8) { Words("ننفّذ… " + ar(p.bulk) + " من " + ar(p.many), 15, .semibold); Meter(Double(p.bulk) / Double(max(1, p.many))) }.padding(.vertical, 12) }
+            else {
+                if p.hints < 3 { Words("اسحب البطاقة يمينًا لتعتمد، ويسارًا لتؤجّل", 13, .regular, center: true) }
+                if q.choices.isEmpty && q.act != nil { SeamBtn(busy ? "لحظة…" : q.yes, "check", wide: true) { p.touched { p.yes(q) } }.disabled(!(rest && written)).opacity(rest && written ? 1 : 0.6) }
+                HStack(spacing: 10) {
+                    Btn("لاحقًا", .line, small: true, on: rest) { p.touched { p.postpone() } }
+                    if q.deny != nil { Btn(sure ? "أكّد: " + q.no : q.no, sure ? .main : .line, small: true, on: rest) { p.touched { p.no(q) } } }
+                }
+                if safe > 2 { InkLink("نفّذ المقترح كلّه، " + count(safe, "قرار", "قراران", "قرارات", "قرارًا"), "bolt", on: rest) { p.touched { p.sweep() } } }
             }
-        }
-    }
-    private func write(_ t: String) { if front { p.words = t } }
-    @ViewBuilder private var writing: some View {
-        Field(q.writes, Binding<String>(get: { words }, set: { write($0) }), max: 600, lines: 3)
-        if q.ready.count > 1 { Wrap { ForEach(q.ready, id: \.self) { t in Chip(brief(t), words == t) { write(t) } } } }
-    }
-    private func brief(_ t: String) -> String { t.count > 26 ? String(t.prefix(26)) + "…" : t }
-    private var choices: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible())], spacing: 9) {
-            ForEach(q.choices) { c in Btn(c.t, c.t == RATING[4] ? .go : .soft, on: rest) { p.touched { p.run(c.job) } } }
-        }
+        }.frame(maxWidth: .infinity)
     }
 }
 private struct DeckEnd: View {
@@ -433,27 +455,24 @@ private struct DeckEnd: View {
     let post: () -> Void
     private var title: String {
         if p.total == 0 { return "لا شيء ينتظرك" }
-        if p.did == 0 { return "تركتها لوقتٍ آخر" }
-        return "أنجزت " + count(p.did, "قرارًا واحدًا", "قرارين", "قرارات", "قرارًا")
+        if p.did == 0 { return g("تركتها لوقتٍ آخر", "تركتِها لوقتٍ آخر") }
+        return g("أنجزتَ ", "أنجزتِ ") + manyOf(p.did, "قرارًا واحدًا", "قرارين", "قرارات", "قرارًا")
     }
     private var sub: String {
-        if p.did == 0 { return "حين يجدّ ما يحتاج قرارك تجده هنا." }
+        if p.did == 0 { return "حين يجدّ ما يحتاج قرارك تجده هنا" }
         var t: String = "في " + stopwatch(max(0, p.ended - p.began))
         if p.later > 0 { t += "، وبقي " + ar(p.later) + " لوقتٍ آخر" } else { t += "، ولم يبق شيء" }
         return t
     }
     private var home: String { Store.shared.me?.admin == true ? "إلى نظرتي" : "إلى يومي" }
+    private var sky: Low {
+        let x = Low(say: title, line: sub)
+        if p.mail.isEmpty { return x.button(home, "check") { Store.shared.stepBack() } }
+        return x.button("أرسل " + count(p.mail.count, "الدعوة", "الدعوتين", "دعوات", "دعوة"), "send", act: post)
+    }
     var body: some View {
-        Page {
-            Hero {
-                VStack(spacing: 12) {
-                    Joy { DoneMark(108).frame(width: 180, height: 180) }
-                    Txt(title, .headlineM, center: true)
-                    Txt(sub, center: true)
-                    if !p.mail.isEmpty { Btn("أرسل " + count(p.mail.count, "الدعوة", "الدعوتين", "دعوات", "دعوة"), .go, icon: "send", act: post) }
-                    Btn(home, p.mail.isEmpty ? .go : .light) { Store.shared.stepBack() }
-                }.frame(maxWidth: .infinity)
-            }.padding(.top, 18)
+        Page(sky: sky) {
+            VStack(spacing: 16) { Joy { DoneMark(120).frame(width: 190, height: 190) }; if !p.mail.isEmpty { InkLink(home) { Store.shared.stepBack() } } }.frame(maxWidth: .infinity).padding(.top, 10)
         }
     }
 }

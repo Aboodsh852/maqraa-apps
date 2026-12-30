@@ -10,20 +10,23 @@ shot() { # role screen name
   xcrun simctl spawn "$phone" launchctl list | grep -q $id && echo "$3 alive" >> ../out/launch.txt || echo "$3 CRASHED" >> ../out/launch.txt
 }
 xcrun simctl launch "$phone" $id > ../out/launch.txt 2>&1; sleep 25; xcrun simctl io "$phone" screenshot $out/0-door.png > /dev/null 2>&1
-shot 333333 /app first 40; for s in session recite khatma path mushaf times practice notices me more alerts mirror voice season ready find turns; do shot 333333 /app/$s $s 11; done; shot 333333 /app/live/h_kygw35x5xy7gb6knx3 room-door 20
-# the home further down, its skies, the four tools being chosen, and the questions of the challenge
-for d in nudge some end; do SIMCTL_CHILD_MQ_DOWN=$d shot 333333 /app home-$d 13; done; for h in dawn day dusk; do SIMCTL_CHILD_MQ_HOUR=$h shot 333333 /app sky-$h 10; done; SIMCTL_CHILD_MQ_SHEET=tools shot 333333 /app tools 13
-for k in order fill next end; do SIMCTL_CHILD_MQ_GAME=$k shot 333333 /app/challenge game-$k 13; done
-shot 555555 /app girl 22; SIMCTL_CHILD_MQ_DOWN=end shot 555555 /app girl-end 13
-shot 222222 /app today 22; SIMCTL_CHILD_MQ_DOWN=end shot 222222 /app today-end 13; for s in deck calendar students plan log hours letters season; do shot 222222 /app/$s $s 11; done; SIMCTL_CHILD_MQ_ASK="انقل لقاء أنس إلى الغد الساعة ٧ مساءً" shot 222222 /app/students helper 16
-shot 111111 /app today 22; SIMCTL_CHILD_MQ_DOWN=end shot 111111 /app today-end 13; for s in deck requests calendar people report automation letters board; do shot 111111 /app/$s $s 11; done
-# the smallest phone still sold, while there is time for it
+down() { SIMCTL_CHILD_MQ_DOWN=$1 shot $2 $3 $4 13; } # the same page further down
+shot 333333 /app first 40
+# the student's inner pages, each with its low sky; then a few of them rolled away or at their foot
+for s in times turns path khatma voice practice train review words quiz notebook session mirror ready find more me notices alerts month; do shot 333333 /app/$s $s 11; done
+down some 333333 /app/turns turns-down; down end 333333 /app/turns turns-end; down end 333333 /app/path path-end; down end 333333 /app/times times-end; down end 333333 /app/me me-end
+# what has no sky, the door of a meeting, and the challenge
+for s in mushaf recite; do shot 333333 /app/$s $s 11; done; shot 333333 /app/live/h_kygw35x5xy7gb6knx3 room-door 20; SIMCTL_CHILD_MQ_GAME=order shot 333333 /app/challenge game-order 13
+for s in practice times; do shot 555555 /app/$s $s 12; done
+# the smallest phone still sold, before the staff's pages, so that there is always time for it
 small=$(xcrun simctl list devices available | grep -E "iPhone SE \\(3rd" | head -1 | grep -oE "[0-9A-F-]{36}")
 if [ -n "$small" ] && [ $SECONDS -lt 1500 ]; then
   big=$phone; xcrun simctl shutdown "$big"; phone=$small; xcrun simctl boot "$phone"; xcrun simctl bootstatus "$phone" -b > /dev/null; xcrun simctl install "$phone" "$app"
-  shot 333333 /app small 45; SIMCTL_CHILD_MQ_DOWN=end shot 333333 /app small-end 13; SIMCTL_CHILD_MQ_GAME=order shot 333333 /app/challenge small-game 13
+  shot 333333 /app/turns small-turns 45; for s in times khatma practice more; do shot 333333 /app/$s small-$s 12; done; shot 222222 /app/students small-students 14; shot 111111 /app/calendar small-calendar 14
   xcrun simctl shutdown "$phone"; phone=$big; xcrun simctl boot "$phone"; xcrun simctl bootstatus "$phone" -b > /dev/null
 fi
-export SIMCTL_CHILD_MQ_SHADE=2; shot 333333 /app night 24; SIMCTL_CHILD_MQ_DOWN=end shot 333333 /app night-end 13; SIMCTL_CHILD_MQ_GAME=order shot 333333 /app/challenge night-game 13; shot 333333 /app/mushaf night-mushaf 14
+shot 222222 /app today 22; for s in calendar students plan deck hours log questions letters lessons announce; do shot 222222 /app/$s $s 11; done; shot 222222 /app/students/first student 14; down end 222222 /app/students/first student-end
+shot 111111 /app today 22; for s in requests calendar people report board deck letters automation; do shot 111111 /app/$s $s 12; done; shot 111111 /app/people/first person 14; down end 111111 /app/report report-end
+export SIMCTL_CHILD_MQ_SHADE=2; for s in path khatma voice; do shot 333333 /app/$s night-$s 12; done; shot 111111 /app/report night-report 13
 cp ~/Library/Logs/DiagnosticReports/Maqraa*.ips ../out/ 2>/dev/null; cat ../out/launch.txt; ls $out | wc -l
 ! grep -q CRASHED ../out/launch.txt

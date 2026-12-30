@@ -46,19 +46,17 @@ struct Hall: Identifiable { let id: String; let doors: [Doorway] }
     return [Hall(id: "كلّ يوم", doors: daily), Hall(id: "المقرأة", doors: place), Hall(id: "المصحف", doors: book)]
 }
 struct MoreScreen: View {
-    private var s: Store { Store.shared }
-    private var home: J? { s.data[s.home] }
-    private var halls: [Hall] { s.me.map { hallsOf($0, home) } ?? [] }
-    private var hint: String { s.me?.student == true ? g("مثل: متى لقائي؟ أو: افتح سورة الكهف", "مثل: متى لقائي؟ أو: افتحي سورة الكهف") : "مثل: انقل لقاء أنس إلى الغد" }
-    var body: some View {
-        Page(s.home) {
-            if handy { change }
-            Field(g("ابحث عن أداةٍ أو اسمٍ أو آية", "ابحثي عن أداةٍ أو اسمٍ أو آية"), $find)
-            if key.isEmpty { all } else { some_ }
-        }
-    }
     @State private var find = ""
     @State private var choosing = false
+    private var s: Store { Store.shared }
+    private var home: J? { s.kept(s.home) }
+    private var halls: [Hall] { s.me.map { hallsOf($0, home) } ?? [] }
+    private var prompt: String { s.me?.student == true ? g("أداةٌ أو آية، أو قلها بصوتك", "أداةٌ أو آية، أو قوليها بصوتك") : g("أداةٌ أو اسمٌ أو آية، أو قلها", "أداةٌ أو اسمٌ أو آية، أو قوليها") }
+    var body: some View {
+        // The microphone opens «اطلب»: what is said there is done, not only looked for.
+        Page(s.home, sky: Low().sit(52, stays: true) { SeatFind($find, prompt) { s.asked = true } }) { if key.isEmpty { all } else { found } }
+            .sheet(isPresented: $choosing) { if let me = s.me { HandySheet(me: me) } }
+    }
     private var key: String { Quran.plain(find.trimmingCharacters(in: .whitespaces)) }
     private var who: [J] {
         if s.me?.student == true { return [] }
@@ -67,31 +65,29 @@ struct MoreScreen: View {
         return out
     }
     private var tools: [Doorway] { halls.flatMap { $0.doors }.filter { Quran.plain($0.title + " " + $0.sub).contains(key) } }
-    private func person(_ h: J) -> some View { Line(h["student"]["name"].s, timesText(h["times"].times), ava: h["student"]["name"].s, act: { s.go((s.me?.sheikh == true ? "/app/students/" : "/app/people/") + h["student"]["id"].s) }) }
-    private var some_: some View {
-        Card(pad: 12) {
-            ForEach(Array(who.enumerated()), id: \.offset) { person($0.element) }
-            ForEach(tools) { door($0) }
-            Line("ابحث عنها في القرآن", "«" + find.trimmingCharacters(in: .whitespaces) + "»", "search", true, act: { s.text = find.trimmingCharacters(in: .whitespaces); s.go("/app/find") }) { Icon("next", 17) }
+    private func person(_ h: J) -> some View { Line(h["student"]["name"].s, timesText(h["times"].times), ava: h["student"]["name"].s, act: { s.go((s.me?.sheikh == true ? "/app/students/" : "/app/people/") + h["student"]["id"].s) }) { EmptyView() } }
+    private var found: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(who.enumerated()), id: \.offset) { person($0.element); Sep() }
+            ForEach(tools) { door($0); Sep() }
+            Line("ابحث عنها في القرآن", "«" + find.trimmingCharacters(in: .whitespaces) + "»", "search", true, act: { s.text = find.trimmingCharacters(in: .whitespaces); s.go("/app/find") }) { EmptyView() }
         }
     }
     /// In the simple look the first page has no shortcuts, but for whoever waits for his first sheikh.
     private var handy: Bool { !(Ease.shared.on && s.me?.student == true) || home?["halaqat"].list.isEmpty == true }
-    private var change: some View {
-        Card(pad: 12) { Line(g("غيّر اختصاراتك", "غيّري اختصاراتك"), "أربعٌ تبقى قريبةً منك في صفحتك الأولى", "grid", true, act: { choosing = true }) { Icon("next", 17) } }
-            .sheet(isPresented: $choosing) { if let me = s.me { HandySheet(me: me) } }
-    }
     @ViewBuilder private var all: some View {
-        Card(pad: 14) { Line(g("اطلب بكلامك", "اطلبي بكلامك"), hint, "voice", true, act: { s.asked = true }) { Icon("next", 17) } }
-        ForEach(halls) { hall($0) }
-        Card { Txt("التطبيق", .title); Line("إعدادات الإشعارات", "ما يصلك، ومتى", "bell", act: { s.go("/app/alerts") }); Sep(); Line("حسابي", "المظهر وكلمة المرور وأجهزتك", "me", act: { s.go("/app/me") }) }
+        if handy { Line(g("غيّر اختصاراتك", "غيّري اختصاراتك"), "أربعٌ تبقى قريبةً منك", "grid", true, act: { choosing = true }) { EmptyView() } }
+        ForEach(halls) { x in VStack(alignment: .leading, spacing: 4) { Heading(x.id); Ruled(x.doors) { door($0) } } }
+        VStack(alignment: .leading, spacing: 4) {
+            Heading("التطبيق")
+            Line("إعدادات الإشعارات", "ما يصلك، ومتى", "bell", act: { s.go("/app/alerts") }) { EmptyView() }; Sep()
+            Line("حسابي", "المظهر وكلمة المرور وأجهزتك", "me", act: { s.go("/app/me") }) { EmptyView() }
+        }
     }
-    private func hall(_ h: Hall) -> some View {
-        Card { Txt(h.id, .title); VStack(spacing: 0) { ForEach(Array(h.doors.enumerated()), id: \.offset) { x in if x.offset > 0 { Sep() }; door(x.element) } } }
-    }
+    /// Every row opens, so none says it with an arrow.
     private func door(_ x: Doorway) -> some View {
         let n: Int = x.id == "/app/questions" ? home?["asks"].i ?? 0 : 0
-        return Line(x.title, x.sub, x.icon, act: { s.go(x.id) }) { if n > 0 { Pill(ar(n), Solid, .white) } else { Icon("next", 17) } }
+        return Line(x.title, x.sub, x.icon, act: { s.go(x.id) }) { if n > 0 { Words(ar(n), 17, .bold) } }
     }
 }
 /// What reaches the phone, when, and whether anything on the phone stands in its way.
@@ -105,7 +101,7 @@ struct AlertsScreen: View {
     private var me: Me? { Store.shared.me }
     private var student: Bool { me?.student == true }
     var body: some View {
-        Page("/push") { if on { state; if me?.admin == false { times }; kindsCard } else { closed } }
+        Page("/push", sky: sky) { if on { state; if me?.admin == false { times }; kindsCard } else { Blank("bell") } }
             .task(id: phase) { await look() }
     }
     /// What was allowed in the phone's settings shows as soon as he is back.
@@ -114,20 +110,22 @@ struct AlertsScreen: View {
         banner = s.alertSetting == .enabled && s.soundSetting == .enabled
     }
     private func settings() { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) } }
-    private var closed: some View {
-        Hero { Txt("الإشعارات مغلقة", .headline); Txt("تجدها داخل المقرأة فقط. فعّلها ليصلك تذكير لقائك ولو كان التطبيق مغلقًا."); Btn("فعّلها", .go, icon: "bell") { Task { on = await Notify.ask(); await look() } } }
+    private var sky: Low {
+        if on { return Low() }
+        let x = Low(say: "الإشعارات مغلقة", line: g("تجدها داخل المقرأة فقط. فعّلها ليصلك تذكير لقائك", "تجدينها داخل المقرأة فقط. فعّليها ليصلك تذكير لقائك"))
+        return x.button(g("فعّلها", "فعّليها"), "bell") { Task { on = await Notify.ask(); await look() } }
     }
     private var state: some View {
         Card {
             Head(banner ? "كلّ شيءٍ جاهز" : "تعمل، وبعضها صامت", Push.live ? "تصلك فور حدوثها" : "تذكير اللقاء من هاتفك نفسه، والجديد حين يسمح به هاتفك", "bell", true)
-            if !banner { Sep(); Line("الصوت والظهور", "أحدهما مغلقٌ في إعدادات هاتفك", "sound") { LinkBtn("افتحها", act: settings) } }
-            Btn("جرّبها الآن", .soft, small: true) { Notify.show("try", "الإشعارات تعمل", "هكذا يصلك تذكير لقائك.", "/app/notices", meet: true) }
+            if !banner { Line("الصوت والظهور", "أحدهما مغلقٌ في إعدادات هاتفك", "sound") { LinkBtn(g("افتحها", "افتحيها"), act: settings) } }
+            InkLink(g("جرّبها الآن", "جرّبيها الآن"), "bell") { Notify.show("try", "الإشعارات تعمل", "هكذا يصلك تذكير لقائك.", "/app/notices", meet: true) }
         }
     }
     private var times: some View {
         Card {
             Head("ذكّرني قبل لقائي بـ", "", "clock")
-            Seg([(10, "١٠ د"), (15, "١٥ د"), (30, "٣٠ د"), (60, "ساعة")], lead, pick: setLead); Sep()
+            Seg([(10, "١٠ د"), (15, "١٥ د"), (30, "٣٠ د"), (60, "ساعة")], lead, pick: setLead)
             Switch("وذكّرني كلّ يوم", daySub, on: daily >= 0, set: { keep($0 ? 1200 : -1) })
             if daily >= 0 { TimeField(daily) { keep($0) } }
         }
@@ -153,7 +151,7 @@ struct AlertsScreen: View {
         }
     }
     private func doors(_ mute: [String]) -> some View {
-        VStack(spacing: 0) { ForEach(kinds) { k in Switch(k.title, k.sub, on: !mute.contains(k.id), enabled: !w.busy, set: { flip(mute, k.id, $0) }) } }
+        VStack(spacing: 0) { ForEach(kinds) { k in if k.id != kinds.first?.id { Sep() }; Switch(k.title, k.sub, on: !mute.contains(k.id), enabled: !w.busy, set: { flip(mute, k.id, $0) }) } }
     }
     private func flip(_ now: [String], _ k: String, _ v: Bool) {
         let next: [String] = v ? now.filter { $0 != k } : now + [k]

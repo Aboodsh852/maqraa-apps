@@ -266,17 +266,18 @@ struct VerseLine: View {
 }
 /// A verse whole, in even lines, its number never parted from the word before it.
 struct VerseWhole: View {
-    let l: [Word], size: CGFloat, gap: CGFloat, line: CGFloat, center: Bool, high: CGFloat?
-    /// `high`: how high each of its lines is; nothing: as high as its letters ask.
-    init(_ l: [Word], _ size: CGFloat, gap: CGFloat = 5, line: CGFloat = 0, center: Bool = true, high: CGFloat? = nil) { self.l = l; self.size = size; self.gap = gap; self.line = line; self.center = center; self.high = high }
-    private var knots: [[Word]] {
-        var out: [[Word]] = []
-        for w in l { if w.end && !out.isEmpty { out[out.count - 1].append(w) } else { out.append([w]) } }
+    let l: [Word], size: CGFloat, gap: CGFloat, line: CGFloat, center: Bool, high: CGFloat?, hidden: Set<Int>
+    /// `high`: how high each of its lines is; nothing: as high as its letters ask. `hidden`: the places of the words that are covered.
+    init(_ l: [Word], _ size: CGFloat, gap: CGFloat = 5, line: CGFloat = 0, center: Bool = true, high: CGFloat? = nil, hidden: Set<Int> = []) { self.l = l; self.size = size; self.gap = gap; self.line = line; self.center = center; self.high = high; self.hidden = hidden }
+    private struct Bead: Identifiable { let id: Int, w: Word }
+    private var knots: [[Bead]] {
+        var out: [[Bead]] = []
+        for (i, w) in l.enumerated() { let b = Bead(id: i, w: w); if w.end && !out.isEmpty { out[out.count - 1].append(b) } else { out.append([b]) } }
         return out
     }
     var body: some View {
         Even(gap: gap, line: line, center: center) {
-            ForEach(Array(knots.enumerated()), id: \.offset) { x in HStack(spacing: gap) { ForEach(Array(x.element.enumerated()), id: \.offset) { w in Glyph(w.element, size) } }.frame(height: high) }
+            ForEach(Array(knots.enumerated()), id: \.offset) { x in HStack(spacing: gap) { ForEach(x.element) { b in Glyph(b.w, size, hidden: hidden.contains(b.id)) } }.frame(height: high) }
         }.environment(\.layoutDirection, .rightToLeft)
     }
 }
