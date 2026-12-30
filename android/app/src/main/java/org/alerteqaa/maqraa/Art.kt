@@ -92,10 +92,10 @@ private class Trail { val a = FloatArray(40); var at = 0; fun put(v: Float) { at
 /**
  * The student and the sheikh on their rugs, and the voice as one arc between them: it leaves the student in purple and comes back green.
  * [f]: women; [host], [guest]: who is really here (a figure not here yet is pale, and for null its rug is empty). What the meeting is comes in the middle.
- * [onSky]: it stands on the sky of a home screen, whose own light takes the place of the glow; [hurry]: the voice runs while the page is asked for again; without [rugs] there is only the arc.
+ * [onSky]: it stands on the sky of a home screen, whose own light takes the place of the glow; [hurry]: the voice runs while the page is asked for again; without [rugs] there is only the arc; when it is not [fresh] the arc is there already, and is not born again.
  */
-@Composable fun Scene(f: Boolean, voice: Voice, modifier: Modifier = Modifier, host: Boolean? = true, guest: Boolean? = true, move: Boolean = true, onSky: Boolean = false, hurry: Boolean = false, rugs: Boolean = true, middle: @Composable ColumnScope.() -> Unit = {}) {
-    val c = LocalContext.current; val sheikh = remember(f) { Arts.of(c, if (f) "teacher" else "sheikh") }; val student = remember(f) { Arts.of(c, if (f) "woman" else "man") }; val clock = rememberClock(move); val born = remember { Animatable(if (move) 0f else 1f) }
+@Composable fun Scene(f: Boolean, voice: Voice, modifier: Modifier = Modifier, host: Boolean? = true, guest: Boolean? = true, move: Boolean = true, onSky: Boolean = false, hurry: Boolean = false, rugs: Boolean = true, fresh: Boolean = true, middle: @Composable ColumnScope.() -> Unit = {}) {
+    val c = LocalContext.current; val sheikh = remember(f) { Arts.of(c, if (f) "teacher" else "sheikh") }; val student = remember(f) { Arts.of(c, if (f) "woman" else "man") }; val clock = rememberClock(move); val born = remember { Animatable(if (move && fresh) 0f else 1f) }
     LaunchedEffect(Unit) { born.animateTo(1f, tween(if (voice === Voice.Whole) 900 else 1100)) }; val a = remember { Trail() }; val b = remember { Trail() }; val night = Shade.night
     val P = if (onSky) Color.White else if (night) Color(0xFFB9AEF6) else Color(0xFF4A3E97); val L = if (onSky) Color.White.copy(alpha = if (night) .26f else .55f) else if (night) Color(0xFF4A3F85) else Color(0xFFD3C9F4); val G = if (onSky) (if (night) Color(0xFF97D77B) else Color(0xFF86CE68)) else if (night) Color(0xFF86CE68) else Color(0xFF5FAA43)
     fun now() = if (move) clock.value else 4f // when nothing may move, one pulse stands still on its way back

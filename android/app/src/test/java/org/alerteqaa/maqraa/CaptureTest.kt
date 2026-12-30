@@ -34,10 +34,14 @@ class CaptureTest {
     init { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Amman")) }
     private fun answers(code: String) = JSONObject(javaClass.classLoader!!.getResource("answers/$code.json")!!.readText())
 
-    /** [tick]: the hour it is on the phone; [hour]: the sky, 0 dawn, 1 day, 2 dusk; [from]: how far the home has rolled, in pixels; [change]: the saved answers made to say what this picture needs; [extra]: what stands over the screen. */
-    private fun shoot(code: String, screens: List<Pair<String, String>>, night: Boolean = false, tick: Long = System.currentTimeMillis(), hour: Int = 1, from: Int = 0, change: (JSONObject) -> Unit = { }, extra: @androidx.compose.runtime.Composable () -> Unit = { }, look: (() -> Unit)? = null) {
-        val all = answers(code).also(change); val missing = LinkedHashSet<String>(); App.tick = tick; Sky.only = hour; Sky.start = from; Challenge.show = -1
-        Api.fake = { _, path, _ -> all.optJSONObject(path)?.toString() ?: run { missing += path; throw ApiError(404, "not_found") } }
+    /** The window as a phone gives it: without the test's own title over it, the sky under the clock, and the phone's three buttons, or its thin line, at the foot. */
+    private fun phone(v: android.view.View) { generateSequence(v.context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull()?.actionBar?.let { if (it.isShowing) it.hide() }
+        val m = v.resources.displayMetrics; val short = m.heightPixels < 700 * m.density; val clock = ((if (short) 24 else 36) * m.density).toInt(); val foot = ((if (short) 48 else 24) * m.density).toInt()
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(v, androidx.core.view.WindowInsetsCompat.Builder().setInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars(), androidx.core.graphics.Insets.of(0, clock, 0, 0)).setInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars(), androidx.core.graphics.Insets.of(0, 0, 0, foot)).build()) }
+    /** [tick]: the hour it is on the phone; [hour]: the sky, 0 dawn, 1 day, 2 dusk; [roll]: how far the home is rolled, in pixels, once everything has come; [net]: without it no answer ever comes; [change]: the saved answers made to say what this picture needs; [mid]: what happens while the page is open; [extra]: what stands over the screen. */
+    private fun shoot(code: String, screens: List<Pair<String, String>>, night: Boolean = false, tick: Long = System.currentTimeMillis(), hour: Int = 1, roll: Int = 0, net: Boolean = true, change: (JSONObject) -> Unit = { }, mid: () -> Unit = { }, extra: @androidx.compose.runtime.Composable () -> Unit = { }, look: (() -> Unit)? = null) {
+        val all = answers(code).also(change); val missing = LinkedHashSet<String>(); App.tick = tick; Sky.only = hour; Challenge.show = -1
+        Api.fake = { _, path, _ -> if (!net) throw ApiError(0, "offline"); all.optJSONObject(path)?.toString() ?: run { missing += path; throw ApiError(404, "not_found") } }
         val c = RuntimeEnvironment.getApplication(); runCatching { androidx.work.WorkManager.initialize(c, androidx.work.Configuration.Builder().build()) }; Api.start(c); Notify.start(c); Ear.pretend = true; Ear.check(c); Shade.mode = if (night) 2 else 0; Pact.choose(if (code == "333333") 5 else 0); Khatmas.save(if (code == "333333") Khatma(amman(System.currentTimeMillis()) - 9, 60, 88, (1..9L).associate { amman(System.currentTimeMillis()) - it to (it * 5 % 13).toInt() }, 1200, 1) else null)
         Quran.local = null // the pages come from the try-out site
         App.data.clear(); App.offline = false; App.become(J(all.getJSONObject("/me").getJSONObject("user"))); App.ready = true; Nav.link = ""; Nav.reset()
@@ -45,7 +49,8 @@ class CaptureTest {
         rule.setContent { view = LocalView.current; MaqraaTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Surface(Modifier.fillMaxSize(), color = Ground, contentColor = Purple) { Root(); extra() } } } }
         for ((name, href) in screens) {
             rule.runOnUiThread { Nav.asked = false; Nav.reset(); Nav.go(href); look?.invoke() }
-            repeat(if (name == "mushaf" || name.startsWith("home") || name.startsWith("game")) 56 else 16) { rest() } // under fifteen seconds: then the clock of the phone turns by itself
+            repeat(if (name == "mushaf" || name.startsWith("home") || name.startsWith("game")) 56 else 16) { i -> rule.runOnUiThread { phone(view!!); if (i == 36) mid(); if (i >= 36 && roll > 0) Sky.roll!!.s.let { s -> s.dispatchRawDelta(roll - s.value.toFloat()) } }; rest() } // under fifteen seconds: then the clock of the phone turns by itself
+            if (roll > 0) Sky.roll!!.s.let { s -> assertTrue("$name has nothing to roll", s.maxValue > 400); assertTrue("$name did not roll: ${s.value} of ${s.maxValue}", s.value >= minOf(roll, s.maxValue) - 60) }
             val v = view!!.rootView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); rule.runOnUiThread { v.draw(Canvas(b)); over(b) }
             File(out, "$code-$name${if (night) "-night" else ""}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
             assertTrue("$name is blank", (0 until b.height step 9).map { b.getPixel(b.width / 2, it) }.toSet().size > 4)
@@ -86,24 +91,35 @@ class CaptureTest {
     @Test fun homeNight() = shoot("333333", listOf("home-later" to "/app"), true, later(), change = { student(it, later(), 180) })
     /** No word from her teacher, so the quiet line is a verse of what she knows. */
     @Test fun homeGirl() = shoot("333333", listOf("home-girl" to "/app"), tick = clockAt(5, 40), hour = 0, change = { student(it, clockAt(5, 40), 20, note = ""); girl(it) })
-    @Test fun homeGirlFoot() = shoot("333333", listOf("home-girl-foot" to "/app"), tick = clockAt(5, 40), hour = 0, from = 1100, change = { student(it, clockAt(5, 40), 20, note = ""); girl(it) })
+    @Test fun homeGirlFoot() = shoot("333333", listOf("home-girl-foot" to "/app"), tick = clockAt(5, 40), hour = 0, roll = FOOT, change = { student(it, clockAt(5, 40), 20, note = ""); girl(it) })
     @Test fun homeNew() = shoot("333333", listOf("home-new" to "/app"), change = { it.getJSONObject("/student/home").put("halaqat", org.json.JSONArray()).put("last", JSONObject.NULL).put("words", 0) })
     /** Excused from it, and a meeting owed: the button books another, and his own place is pale. */
     @Test fun homeSorry() = shoot("333333", listOf("home-sorry" to "/app"), tick = later(), hour = 2, change = { o -> student(o, later(), 300); halaqat(o, "/student/home").first { it.getString("kind") == "hifz" }.let { it.put("excused", org.json.JSONArray(listOf(it.getLong("next")))).put("owed", 1) } })
     @Test fun homeEase() { shoot("333333", listOf("home-ease" to "/app"), tick = later(), change = { student(it, later(), 180) }) { Ease.on = true }; Ease.on = false }
-    @Test fun homeScrolled() = shoot("333333", listOf("home-scrolled" to "/app"), tick = later(), from = 600, change = { student(it, later(), 180) })
-    @Test fun homeFoot() = shoot("333333", listOf("home-foot" to "/app"), tick = later(), from = 4000, change = { student(it, later(), 180) })
+    /** Rolled a little: the words are half gone, whole, and touch nothing. Then the small title over the sky, the bar of paper, and the foot. */
+    @Test fun homeNudged() = shoot("333333", listOf("home-nudged" to "/app"), tick = later(), roll = 50, change = { student(it, later(), 180) })
+    @Test fun homeScrolled() = shoot("333333", listOf("home-scrolled" to "/app"), tick = later(), roll = 600, change = { student(it, later(), 180) })
+    @Test fun homeSolid() = shoot("333333", listOf("home-solid" to "/app"), tick = later(), roll = 860, change = { student(it, later(), 180) })
+    @Test fun homeSolidNight() = shoot("333333", listOf("home-solid" to "/app"), true, later(), roll = 860, change = { student(it, later(), 180) })
+    @Test fun homeFoot() = shoot("333333", listOf("home-foot" to "/app"), tick = later(), roll = FOOT, change = { student(it, later(), 180) })
+    /** No network and nothing kept: it says so, and what to do. */
+    @Test fun homeNothing() = shoot("333333", listOf("home-nothing" to "/app"), net = false)
     @Config(sdk = [35], application = Application::class, qualifiers = "ar-w360dp-h640dp-xhdpi") @Test fun homeSmall() = shoot("333333", listOf("home-small" to "/app"), tick = later(), change = { student(it, later(), 180) })
     @Config(sdk = [35], application = Application::class, qualifiers = "ar-w360dp-h640dp-xhdpi", fontScale = 1.3f) @Test fun homeSmallLarge() = shoot("333333", listOf("home-small-large" to "/app"), tick = later(), change = { student(it, later(), 180) })
     @Config(sdk = [35], application = Application::class, qualifiers = "ar-w390dp-h844dp-xhdpi", fontScale = 1.8f) @Test fun homeHuge() = shoot("333333", listOf("home-huge" to "/app"), tick = later(), change = { student(it, later(), 180) })
     @Config(sdk = [35], application = Application::class, qualifiers = "ar-w820dp-h1180dp-xhdpi") @Test fun homeTablet() = shoot("333333", listOf("home-tablet" to "/app"), tick = later(), change = { student(it, later(), 180) })
+    private val FOOT = 20_000
     /** Five of his students this evening: one done, one at the door, three to come. */
     private fun evening(o: JSONObject, now: Long) { val home = o.getJSONObject("/supervisor/home"); val start = midnight(now); val at = listOf("سعد" to 17 * 60, "عمر" to 17 * 60 + 30, "بلال" to 18 * 60 + 15, "خالد" to 19 * 60, "أنس" to 19 * 60 + 45).toMap(); home.put("met", org.json.JSONArray()).put("excuses", org.json.JSONArray())
         halaqat(o, "/supervisor/home").forEach { h -> val m = at[h.getString("name")]; h.put("since", 0).put("held", JSONObject.NULL).put("times", org.json.JSONArray().also { a -> if (m != null) a.put(JSONObject().put("d", weekDay(now, AMMAN)).put("m", m)) }).put("next", if (m != null) start + m * MIN else now + 3 * DAY)
             if (h.getString("name") == "سعد") home.getJSONArray("met").put(JSONObject().put("halaqa", h.getString("id")).put("at", start + 17 * HOUR).put("until", start + 17 * HOUR + 25 * MIN).put("came", true).put("unrated", JSONObject.NULL).put("rating", 4))
             if (h.getString("name") == "عمر") o.put("/supervisor/waiting", JSONObject().put("next", org.json.JSONArray().put(JSONObject().put("halaqa", h.getString("id")).put("here", true).put("at", start + m!! * MIN)))) } }
     @Test fun homeSheikh() = shoot("222222", listOf("home" to "/app"), tick = clockAt(17, 28), hour = 2, change = { evening(it, clockAt(17, 28)) })
-    @Test fun homeSheikhFoot() = shoot("222222", listOf("home-foot" to "/app"), tick = clockAt(17, 28), hour = 2, from = 1200, change = { evening(it, clockAt(17, 28)) })
+    @Test fun homeSheikhSolid() = shoot("222222", listOf("home-solid" to "/app"), tick = clockAt(17, 28), hour = 2, roll = 860, change = { evening(it, clockAt(17, 28)) })
+    @Test fun homeSheikhFoot() = shoot("222222", listOf("home-foot" to "/app"), tick = clockAt(17, 28), hour = 2, roll = FOOT, change = { evening(it, clockAt(17, 28)) })
+    @Config(sdk = [35], application = Application::class, qualifiers = "ar-w360dp-h640dp-xhdpi", fontScale = 1.3f) @Test fun homeSheikhSmall() = shoot("222222", listOf("home-small-large" to "/app"), tick = clockAt(17, 28), hour = 2, change = { evening(it, clockAt(17, 28)) })
+    /** No student yet: the rug of the student is empty. */
+    @Test fun homeSheikhNew() = shoot("222222", listOf("home-new" to "/app"), change = { it.getJSONObject("/supervisor/home").put("halaqat", org.json.JSONArray()).put("met", org.json.JSONArray()).put("excuses", org.json.JSONArray()) })
     /** Twelve meetings of the maqraa at ten past three: seven done, two running, three to come; or two of them late. */
     private fun afternoon(o: JSONObject, now: Long, late: Boolean = false) { val home = o.getJSONObject("/admin/home"); val start = midnight(now); val l = halaqat(o, "/admin/home"); val met = org.json.JSONArray(); val out = org.json.JSONArray()
         listOf(0 to 780, 0 to 825, 0 to 870, 0 to 900, 0 to 972, 1 to 810, 1 to 855, 1 to 905, 1 to 990, 2 to 795, 2 to 840, 2 to 948).forEachIndexed { i, (who, m) -> val h = JSONObject(l[who].toString()); val at = start + m * MIN; val runs = !late && (m == 900 || m == 905)
@@ -111,7 +127,13 @@ class CaptureTest {
         home.put("halaqat", out).put("met", met).put("excuses", org.json.JSONArray()) }
     @Test fun homeAdmin() = shoot("111111", listOf("home" to "/app"), tick = clockAt(15, 10), change = { afternoon(it, clockAt(15, 10)) })
     @Test fun homeAdminLate() = shoot("111111", listOf("home-late" to "/app"), tick = clockAt(15, 10), change = { afternoon(it, clockAt(15, 10), true) })
-    @Test fun homeAdminFoot() = shoot("111111", listOf("home-foot" to "/app"), tick = clockAt(15, 10), from = 1000, change = { afternoon(it, clockAt(15, 10)) })
+    @Test fun homeAdminNudged() = shoot("111111", listOf("home-nudged" to "/app"), tick = clockAt(15, 10), roll = 40, change = { afternoon(it, clockAt(15, 10)) })
+    @Test fun homeAdminSolid() = shoot("111111", listOf("home-solid" to "/app"), tick = clockAt(15, 10), roll = 820, change = { afternoon(it, clockAt(15, 10)) })
+    @Test fun homeAdminFoot() = shoot("111111", listOf("home-foot" to "/app"), tick = clockAt(15, 10), roll = FOOT, change = { afternoon(it, clockAt(15, 10)) })
+    @Config(sdk = [35], application = Application::class, qualifiers = "ar-w360dp-h640dp-xhdpi") @Test fun homeAdminSmall() = shoot("111111", listOf("home-small" to "/app"), tick = clockAt(15, 10), change = { afternoon(it, clockAt(15, 10)) })
+    @Config(sdk = [35], application = Application::class, qualifiers = "ar-w390dp-h844dp-xhdpi", fontScale = 1.8f) @Test fun homeAdminHuge() = shoot("111111", listOf("home-huge" to "/app"), tick = clockAt(15, 10), change = { afternoon(it, clockAt(15, 10)) })
+    /** The network goes while he looks: what he sees is told by its hour. */
+    @Test fun homeAdminOffline() = shoot("111111", listOf("home-offline" to "/app"), tick = clockAt(15, 10), change = { afternoon(it, clockAt(15, 10)) }, mid = { App.offline = true })
     @Test fun chooser() = shoot("333333", listOf("chooser" to "/app"), tick = later(), change = { student(it, later(), 180) }, extra = { ToolsSheet { } })
     /** The three games on his own wird, and the end of them. */
     private fun game(name: String, show: Int, night: Boolean = false) { try { shoot("333333", listOf(name to "/app/challenge"), night) { Challenge.show = show } } finally { Challenge.show = -1 } }
@@ -119,6 +141,8 @@ class CaptureTest {
     @Test fun gameFill() = game("game-fill", 1)
     @Test fun gameNext() = game("game-next", 2)
     @Test fun gameNight() = game("game-order", 0, true)
+    @Config(sdk = [35], application = Application::class, qualifiers = "ar-w360dp-h640dp-xhdpi") @Test fun gameSmall() = game("game-order-small", 0)
+    @Config(sdk = [35], application = Application::class, qualifiers = "ar-w360dp-h640dp-xhdpi") @Test fun gameSmallNext() = game("game-next-small", 2)
     @Test fun gameEnd() = game("game-end", 5)
 
     /** Made-up verses, each word a word: «١ ب ج» would be too near to one another. */
@@ -140,12 +164,30 @@ class CaptureTest {
         for (seed in 1..200) { val q = Challenge.make(some, none, kotlin.random.Random(seed)); assertEquals(5, q.size); assertEquals(listOf(0, 1, 2, 0, 1), q.map { it.kind }); assertTrue(q.all { some[it.at].words.size in 4..16 }); assertEquals(5, q.map { it.kind to it.at }.toSet().size); val again = Challenge.again(some, q.take(2) + q.take(1), none, kotlin.random.Random(seed)); assertEquals(q.take(2).map { it.at }, again.map { it.at }) }
         assertTrue(Challenge.make(listOf(aya(4, 1, "شجر يثمر")), none, r).isEmpty()); assertTrue(Challenge.make(listOf(some[0]), none, r).all { it.at == 0 })
         for (seed in 1..50) { val x = Challenge.window(sp(2, 1, 2, 286), kotlin.random.Random(seed)); assertTrue(pageOf(x.to) - pageOf(x.from) <= 3); assertTrue(x.from.code >= 2001 && x.to.code <= 2286) }; assertEquals(sp(67, 19, 67, 25), Challenge.window(sp(67, 19, 67, 25), r)) }
+    /** Never more than eight words in the hand, the first ones of a longer verse in their places already; and on the smallest phone, with its three buttons, all of them whole above the foot. */
+    @Test fun hand() { val r = kotlin.random.Random(5); val wide = listOf(1.3f, .5f, .8f, 1.8f, 2.1f, .9f, 1.7f, 1.2f)
+        for (n in 4..16) { val v = aya(5, 1, List(n) { "كلمة$it" }.joinToString(" ")); repeat(40) { val q = Challenge.order(v, 0, r); assertEquals(maxOf(0, n - 8), q.given); assertEquals((q.given until n).toList(), q.tiles.sorted()); assertTrue(q.tiles.size <= 8); assertTrue(q.tiles != q.tiles.sorted()) }
+            val w = List(n) { wide[it % 8] }; for (q in listOf(Challenge.order(v, 0, r), Riddle(1, 0, gap = 1), Riddle(2, 0))) { val l = if (q.kind == 2) w + 1.4f else w; for ((room, tall) in listOf(312f to 363f, 342f to 549f)) { val c = Challenge.cut(q, l, room, tall); assertTrue("$n words, kind ${q.kind}, room $room", Challenge.high(q, l, room, c) <= tall); assertTrue(c.tall >= 48f && c.pick >= 48f) } }
+            if (n <= 8) assertEquals(1f, Challenge.cut(Challenge.order(v, 0, r), w, 342f, 549f).z) } }
     /** The same on a true passage, with the true twins. */
     @Test fun gamesOnPages() { val c = RuntimeEnvironment.getApplication(); Api.fake = { _, _, _ -> "{}" }; Api.start(c); Quran.local = null; kotlinx.coroutines.runBlocking { val l = Challenge.ayat(Quran.words(sp(67, 1, 67, 30))); assertEquals(30, l.size); assertTrue(l.all { it.end != null }); val t = Quran.twins(c, sp(67, 1, 67, 30)).associate { it.first to it.second.toSet() }; val twins = { a: Ref, b: Ref -> t[a]?.contains(b) == true || t[b]?.contains(a) == true }
         for (seed in 1..60) { val q = Challenge.make(l, twins, kotlin.random.Random(seed)); assertEquals(5, q.size); for (x in q) when (x.kind) { 1 -> for (a in 0..2) for (b in 0..2) if (a != b) assertTrue(!Challenge.like(x.picks[a][0].text, x.picks[b][0].text)); 2 -> { assertEquals(l[x.at + 1].words, x.picks[x.right]); assertTrue(x.picks.map { p -> p.take(3).map { Quran.plain(it.text) } }.toSet().size == 3) } } } } }
     /** Lines of a verse: as few as can be, none with a word alone when it can be helped, and its number never without the word before it. */
     @Test fun lines() { assertEquals(listOf(0..2, 3..5), balance(listOf(50, 50, 50, 50, 50, 20), 5, 210, true)); assertEquals(listOf(0..3), balance(listOf(50, 50, 50, 20), 5, 200, true)); assertEquals(listOf(0..1, 2..3), balance(listOf(50, 50, 50, 20), 5, 165, true)); assertEquals(emptyList<IntRange>(), balance(emptyList(), 5, 100, true)); for (n in 1..16) for (room in listOf(90, 170, 300)) { val w = List(n) { 30 + it * 7 % 40 }; val l = balance(w, 5, room, true); assertEquals((0 until n).toList(), l.flatten()); if (n > 2) assertTrue(l.last().count() > 1 || w[n - 2] + w[n - 1] + 5 > room) }
         assertEquals(4, fitting(listOf(50, 50, 50, 20), 5, 200, 30)); assertEquals(2, fitting(listOf(50, 50, 50, 20), 5, 184, 20)); assertEquals(1, fitting(listOf(50, 50, 50, 20), 5, 90, 30)); assertEquals(1, fitting(listOf(500, 20), 5, 90, 30)) }
+    /** A name in a narrow seat loses whole words from its end, never letters, and is never the name of another. */
+    @Test fun names() { fun short(n: String, most: Int, vararg others: String) = shortName(n, listOf(n) + others) { it.length <= most }
+        assertEquals("شيخ الحفظ", short("شيخ الحفظ التجريبي", 12, "شيخ الإسناد التجريبي")); assertEquals("شيخ الحفظ التجريبي", short("شيخ الحفظ التجريبي", 40)); assertEquals("شيخ الحفظ", short("شيخ الحفظ التجريبي", 3)); assertEquals("أحمد", short("أحمد محمود الخطيب", 6)); assertEquals("أحمد محمود", short("أحمد محمود الخطيب", 6, "أحمد سالم")); assertEquals("عبد الرحمن", short("عبد الرحمن سالم", 4)); assertEquals("محمد", short("محمد عبد الله", 9)); assertEquals("الشيخ محمد", short("الشيخ محمد عبد الله", 14)); assertEquals("سارة", short("سارة", 1)) }
+    /** The words of the sky are gone before they touch the greeting, and before the arc touches them. */
+    @Test fun fading() { for ((w, h, t) in listOf(Triple(390f, 844f, 36f), Triple(390f, 844f, 0f), Triple(360f, 640f, 24f), Triple(412f, 915f, 24f), Triple(820f, 1180f, 24f))) for (big in listOf(1f, 1.15f, 1.3f, 1.5f)) for (ring in listOf(false, true)) for (still in listOf(false, true)) { val p = SkyPlan(w, h, t, big, 0f, ring); val far = p.fade(still); val up = far * p.climb(still); assertTrue(far >= 8f)
+            assertTrue("$w $h $big: the greeting", p.say - up >= p.bar + p.barH / 2 + 10 - .1f); if (!still && !ring) assertTrue("$w $h $big: the arc", p.sy + 20 * p.k - far / 2 >= p.say + (if (p.pad) 81 else if (p.small) 56 else 67) - 4 - up - .1f) } }
+    /** Whatever may be a shortcut is in the list of all tools, whatever is in the list may be a shortcut, and each bears the same drawing in both. */
+    @Test fun tools() { Ear.pretend = true; Ear.check(RuntimeEnvironment.getApplication()); for ((role, home) in listOf("student" to "333333", "supervisor" to "222222", "admin" to "111111").map { (r, c) -> r to J(answers(c).getJSONObject("/$r/home")) }) { val me = Me("سعد", role, "m", "1", false); App.me = me; assertEquals(doorsOf(me, home).flatMap { it.second }.map { it.h to it.i }.toSet(), toolsOf(me, home).map { it.h to it.icon }.toSet()); assertEquals(toolsOf(me, home).size, toolsOf(me, home).map { it.key }.toSet().size) } }
+    /** What the sheikh's sky says: whoever is at the door, then who is late, then who comes. */
+    @Test fun sheikhSky() { Zone.amman = true; App.me = Me("شيخ الحفظ", "supervisor", "m", "1", false); val now = clockAt(14, 0); fun m(state: String, inMin: Int, id: String = "h$inMin") = Meet(J(JSONObject().put("id", id).put("duration", 30).put("student", JSONObject().put("name", "عمر سالم").put("id", "s"))), now + inMin * MIN, null, false, state, null, "")
+        fun say(l: List<Meet>, here: Set<String> = emptySet(), later: List<Meet> = emptyList()) = sheikhNow(true, l, later, here, true, now)
+        assertEquals("عمر عند الباب", say(listOf(m("next", 10)), setOf("h10")).say.t); assertEquals("لقاؤك مع عمر", say(listOf(m("live", -5), m("next", 10)), setOf("h10")).say.t); say(listOf(m("late", -5))).let { assertEquals("حان لقاء عمر", it.say.t); assertEquals("مضى ٥ دقائق", it.say.lines[0]) }; say(listOf(m("next", 0))).let { assertEquals("حان لقاء عمر", it.say.t); assertEquals("enter", it.key) }
+        say(listOf(m("next", 20))).let { assertEquals("عمر، ٢:٢٠ مساءً", it.say.t); assertEquals("enter", it.key) }; assertEquals("plan", say(listOf(m("next", 60))).key); say(emptyList(), later = listOf(m("next", 26 * 60))).let { assertEquals("غدًا ٤:٠٠ مساءً", it.say.t); assertEquals("calendar", it.key) }; sheikhNow(false, emptyList(), emptyList(), emptySet(), false, now).let { assertEquals("hours", it.key); assertEquals(null, it.say.guest); assertEquals(true, it.say.host) } }
     /** The manager's sentence comes from the figures, and is right in every case. */
     @Test fun manager() { Zone.amman = true; App.me = Me("المدير", "admin", "m", "1", false); val now = clockAt(15, 10); fun m(state: String, ago: Int, id: Int = ago) = Meet(J(JSONObject().put("id", "h$id").put("duration", 30)), now - ago * MIN, null, false, state, null, "")
         fun say(vararg l: Meet, stale: Long? = null, seen: Set<String> = emptySet()) = daySay(l.toList(), now, stale, seen)

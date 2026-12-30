@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.TextUnit
@@ -112,6 +113,8 @@ private fun glyph(size: TextUnit, font: FontFamily) = TextStyle(fontFamily = fon
 /** The size is the page's own: it does not follow the phone's text size, or the lines would break. */
 @Composable fun fixed(dp: Float) = with(LocalDensity.current) { dp.dp.toPx().toSp() }
 @Composable fun Glyph(w: Word, size: Float, hidden: Boolean = false, modifier: Modifier = Modifier) { val f = Quran.ready(Quran.fontKey(w.page)); if (f != null) Text(w.g, modifier.then(if (hidden) Modifier.clip(RoundedCornerShape(8.dp)).background(Tint2) else Modifier), color = if (hidden) Color.Transparent else Purple, style = glyph(fixed(size), f), softWrap = false) }
+/** How wide each of these words is for a size of one: so lines are counted before anything is drawn. */
+@Composable fun rememberWidths(l: List<Word>): List<Float> { val tm = rememberTextMeasurer(); val d = LocalDensity.current; return remember(l, tm, d) { val px = with(d) { 100.dp.toPx() }; l.map { w -> Quran.ready(Quran.fontKey(w.page))?.let { f -> tm.measure(w.g, glyph(with(d) { px.toSp() }, f), softWrap = false, maxLines = 1).size.width / px } ?: 1.6f } } }
 @Composable fun WordAt(s: Int, a: Int, w: Int, size: Float = 34f) { val x by produceState<Word?>(null, s, a, w) { value = runCatching { Quran.word(s, a, w) }.getOrNull() }; Box(Modifier.heightIn(min = (size * 1.6f).dp), Alignment.Center) { x?.let { Glyph(it, size) } } }
 @OptIn(ExperimentalLayoutApi::class) @Composable
 fun Glyphs(words: List<Word>, size: Float = 28f, center: Boolean = false, hidden: (Int) -> Boolean = { false }, under: (Word) -> Int = { 0 }, tap: ((Word) -> Unit)? = null) = FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(5.dp, if (center) Alignment.CenterHorizontally else Alignment.Start), Arrangement.spacedBy(5.dp)) { words.forEachIndexed { i, w -> Glyph(w, size, hidden(i), Modifier.under(under(w)).then(if (tap != null && !w.end) Modifier.clickable { tap(w) } else Modifier)) } }

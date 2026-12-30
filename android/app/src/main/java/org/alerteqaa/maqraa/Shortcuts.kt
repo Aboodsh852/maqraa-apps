@@ -32,32 +32,33 @@ import androidx.compose.ui.zIndex
 // ───── «اختصاراتك»: four tools he chooses himself, one touch from his first page ─────
 /** A tool under the short name it bears on a circle. */
 class Tool(val key: String, val icon: String, val t: String, val h: String)
-fun toolsOf(me: Me): List<Tool> = when {
+/** The very doors of [doorsOf], each with the same drawing: what is in one list is in the other. [home]: what his first page knows; before it is known nothing is left out. */
+fun toolsOf(me: Me, home: J? = App.data[App.home]): List<Tool> = when {
     me.student -> listOfNotNull(Tool("mushaf", "mushaf", "المصحف", "/app/mushaf"), Tool("voice", "voice", g("سجّل صوتك", "سجّلي صوتك"), "/app/voice"), Tool("find", "search", g("ابحث", "ابحثي"), "/app/find"), Tool("challenge", "tiles", "تحدّي الحفظ", "/app/challenge"), if (Ear.able) Tool("recite", "mic", "المُسمِّع", "/app/recite") else null, Tool("practice", "phones", "مدرّب الحفظ", "/app/practice"), Tool("review", "swap", "المراجعة", "/app/review"), Tool("words", "ear", "كلماتك", "/app/words"),
         Tool("khatma", "day", "ختمتك", "/app/khatma"), Tool("path", "path", "مسيرتك", "/app/path"), Tool("notebook", "bookmark", "دفترك", "/app/notebook"), Tool("mirror", "eye", "مرآة التلاوة", "/app/mirror"), Tool("season", "spark", "حصاد الشهر", "/app/season"), Tool("ready", "phone", "هل هاتفي جاهز؟", "/app/ready"), Tool("month", "table", "تقرير الشهر", "/app/month"), Tool("quiz", "star", "اختبر نفسك", "/app/quiz"), Tool("train", "bolt", "تدريب اليوم", "/app/train"))
-    me.sheikh -> listOf(Tool("hours", "clock", "أوقاتي", "/app/hours"), Tool("questions", "talk", "الأسئلة", "/app/questions"), Tool("announce", "horn", g("رسالةٌ لهم", "رسالةٌ لهنّ"), "/app/announce"), Tool("mushaf", "mushaf", "المصحف", "/app/mushaf"), Tool("log", "table", "سجلّ اللقاءات", "/app/log"), Tool("lessons", "bookmark", "الفوائد", "/app/lessons"), Tool("letters", "send", "رسائل جاهزة", "/app/letters"), Tool("isnad", "star", "الختمات", "/app/isnad"),
+    me.sheikh -> listOfNotNull(Tool("hours", "clock", "أوقاتي", "/app/hours"), Tool("questions", "talk", "الأسئلة", "/app/questions"), Tool("announce", "horn", g("رسالةٌ لهم", "رسالةٌ لهنّ"), "/app/announce"), Tool("mushaf", "mushaf", "المصحف", "/app/mushaf"), Tool("log", "table", "سجلّ اللقاءات", "/app/log"), Tool("lessons", "bookmark", "الفوائد", "/app/lessons"), Tool("letters", "send", "رسائل جاهزة", "/app/letters"), if (home == null || home["halaqat"].list.any { it["kind"].s == "ijazah" }) Tool("isnad", "star", "الختمات", "/app/isnad") else null,
         Tool("find", "search", g("ابحث", "ابحثي"), "/app/find"), Tool("season", "spark", "حصاد الشهر", "/app/season"), Tool("khatma", "day", "ختمتك", "/app/khatma"), Tool("challenge", "tiles", "تحدّي الحفظ", "/app/challenge"), Tool("ready", "phones", "هل هاتفي جاهز؟", "/app/ready"))
     else -> listOf(Tool("report", "chart", "نبض المقرأة", "/app/report"), Tool("announce", "horn", "الرسائل", "/app/announce"), Tool("people", "people", "الناس", "/app/people"), Tool("board", "table", "لوحة اليوم", "/app/board"), Tool("letters", "send", "رسائل جاهزة", "/app/letters"), Tool("deck", "bolt", "ما ينتظر قرارك", "/app/deck"), Tool("automation", "swap", "العمل التلقائي", "/app/automation"), Tool("mushaf", "mushaf", "المصحف", "/app/mushaf"), Tool("find", "search", g("ابحث", "ابحثي"), "/app/find")) }
 /** What each has chosen. It stays on the phone, under his own number, and is forgotten when he signs out. */
 object Handy {
     private var turn by mutableIntStateOf(0); private val FIRST = mapOf("student" to "mushaf,voice,find,challenge", "supervisor" to "hours,questions,announce,mushaf", "admin" to "report,announce,people,board")
     private fun key(me: Me) = "tools.${me.role}.${me.code}"
-    /** Always four seats, and nothing in the one he left empty. */
-    fun of(me: Me): List<String> { turn; val l = (Api.plain.getString(key(me), null) ?: FIRST[me.role] ?: "").split(','); return List(4) { l.getOrElse(it) { "" } } }
+    /** Always four seats, and nothing in the one he left empty. [fresh]: his very first days, when the trainer serves him more than his own recordings; what he has chosen himself always stands. */
+    fun of(me: Me, fresh: Boolean = false): List<String> { turn; val l = (Api.plain.getString(key(me), null) ?: (if (fresh && me.student) "mushaf,practice,find,challenge" else FIRST[me.role]) ?: "").split(','); return List(4) { l.getOrElse(it) { "" } } }
     fun save(me: Me, l: List<String>) { Api.plain.edit().putString(key(me), l.joinToString(",")).apply(); turn++ }
     fun clear() { val e = Api.plain.edit(); Api.plain.all.keys.filter { it.startsWith("tools.") }.forEach { e.remove(it) }; e.apply(); turn++ }
 }
-/** The four on a first page. [fresh]: the very first days, when the trainer serves him more than his own recordings. */
-@Composable fun Shortcuts(title: String, fresh: Boolean = false, badge: (String) -> Int = { 0 }) { val me = App.me ?: return; var open by remember { mutableStateOf(false) }; val all = toolsOf(me); val l = Handy.of(me).mapNotNull { k -> val z = if (fresh && k == "voice") "practice" else k; all.firstOrNull { it.key == z } }.distinctBy { it.key }; val hold = { open = true }
+/** The four on a first page. [fresh]: he has no sheikh yet. */
+@Composable fun Shortcuts(title: String, fresh: Boolean = false, badge: (String) -> Int = { 0 }) { val me = App.me ?: return; var open by remember { mutableStateOf(false) }; val all = toolsOf(me); val l = Handy.of(me, fresh).mapNotNull { k -> all.firstOrNull { it.key == k } }.distinctBy { it.key }; val hold = { open = true }
     Heading(title, "كلّ الأدوات", "كلّ ما في المقرأة، مرتّبًا") { Nav.go("/app/more") }
     if (l.isEmpty()) Box(Modifier.padding(top = 14.dp)) { Btn(g("اختر اختصاراتك", "اختاري اختصاراتك"), Look.Soft, "grid") { open = true } }
     else if (rememberBig() > 1.5f) Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(14.dp)) { l.chunked(2).forEachIndexed { r, row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { row.forEachIndexed { i, x -> One(x, (r * 2 + i) % 2 == 1, badge(x.key), Modifier.weight(1f), true, hold) }; if (row.size == 1) Spacer(Modifier.weight(1f)) } } }
     else Row(Modifier.padding(top = 14.dp).fillMaxWidth(), if (l.size == 4) Arrangement.SpaceBetween else Arrangement.spacedBy(12.dp)) { l.forEachIndexed { i, x -> One(x, i % 2 == 1, badge(x.key), Modifier.width(76.dp), false, hold) } }
-    if (open) ToolsSheet { open = false } }
+    if (open) ToolsSheet(fresh) { open = false } }
 @Composable private fun One(x: Tool, green: Boolean, n: Int, m: Modifier, beside: Boolean, hold: () -> Unit) = Orb(x.icon, x.t, 62.dp, SolidColor(if (green) Wash else SkyTint), if (green) Settled else Purple, m, beside = beside, badge = n, hold = hold) { Nav.go(x.h) }
 
 /** The chooser: the four in a tray, the rest below. A touch brings one in or sends it out, and a long touch carries it to another seat. */
-@Composable fun ToolsSheet(close: () -> Unit) { val me = App.me ?: return; val all = toolsOf(me); var l by remember { mutableStateOf(Handy.of(me).map { k -> if (all.any { it.key == k }) k else "" }) }; val tap = rememberTap(); var held by remember { mutableStateOf("") }; var dx by remember { mutableFloatStateOf(0f) }; var seat by remember { mutableIntStateOf(1) }
+@Composable fun ToolsSheet(fresh: Boolean = false, close: () -> Unit) { val me = App.me ?: return; val all = toolsOf(me); var l by remember { mutableStateOf(Handy.of(me, fresh).map { k -> if (all.any { it.key == k }) k else "" }) }; val tap = rememberTap(); var held by remember { mutableStateOf("") }; var dx by remember { mutableFloatStateOf(0f) }; var seat by remember { mutableIntStateOf(1) }
     fun put(x: List<String>) { tap(); l = x; Handy.save(me, x) }
     fun swap(k: String, to: Int) { val at = l.indexOf(k); if (at >= 0 && to in 0..3 && to != at) put(l.toMutableList().also { it[at] = it[to]; it[to] = k }) }
     Sheet("اختصاراتك", "أربعٌ تبقى قريبةً منك. ${g("المس لتضيف أو تُزيل", "المسي لتضيفي أو تُزيلي")}", close) {
