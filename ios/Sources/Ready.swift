@@ -9,10 +9,11 @@ enum Readiness {
 }
 @MainActor private final class Probe {
     private var rec: AVAudioRecorder?
+    private var used = false
     private var player: AVAudioPlayer?
     private let file = URL.temporaryDirectory.appending(path: "probe.m4a")
     func begin() -> Bool {
-        let s = AVAudioSession.sharedInstance()
+        used = true; let s = AVAudioSession.sharedInstance()
         do {
             try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth]); try s.setActive(true)
             let set: [String: Any] = [AVFormatIDKey: Int(kAudioFormatMPEG4AAC), AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1]
@@ -23,7 +24,7 @@ enum Readiness {
     func level() -> Double { guard let r = rec else { return 0 }; r.updateMeters(); return max(0, min(1, (Double(r.averagePower(forChannel: 0)) + 48) / 42)) }
     func end() { rec?.stop(); rec = nil }
     func play() { player = try? AVAudioPlayer(contentsOf: file); player?.play() }
-    func forget() { end(); player?.stop(); player = nil; try? FileManager.default.removeItem(at: file); if Store.shared.live == nil { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) } }
+    func forget() { end(); player?.stop(); player = nil; try? FileManager.default.removeItem(at: file); if used && Store.shared.live == nil { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) } }
 }
 struct ReadyScreen: View {
     /// 0 not yet, 1 now, 2 good, 3 needs a hand.
@@ -38,14 +39,14 @@ struct ReadyScreen: View {
     private var good: Bool { step == 2 && !l.contains { $0.state != 2 } }
     var body: some View {
         Page { desk; list; if step == 2 && !bell { Btn("افتح إعدادات الإشعارات", .soft, icon: "bell") { Store.shared.go("/app/alerts") } } }
-            .onDisappear { going?.cancel(); probe.forget() }
+            .onDisappear { going?.cancel(); probe.forget(); if step == 1 { step = 0; ask = false; for i in l.indices { l[i].state = 0; l[i].say = "" } } }
     }
     private var title: String {
-        if l[1].state == 1 { return "قل: بسم الله الرحمن الرحيم" }
+        if l[1].state == 1 { return g("قل: بسم الله الرحمن الرحيم", "قولي: بسم الله الرحمن الرحيم") }
         if ask { return "هل سمعت صوتك واضحًا؟" }
-        return step == 0 ? "جرّب هاتفك قبل اللقاء" : good ? "هاتفك جاهزٌ للقاء" : step == 2 ? "بقي شيءٌ يُصلَح" : "لحظة…"
+        return step == 0 ? g("جرّب هاتفك قبل اللقاء", "جرّبي هاتفك قبل اللقاء") : good ? "هاتفك جاهزٌ للقاء" : step == 2 ? "بقي شيءٌ يُصلَح" : "لحظة…"
     }
-    private var sub: String { step == 0 ? "الشبكة والمايك والسمّاعة، في نصف دقيقة" : good ? "نراك على خير" : step == 2 ? "انظر ما عليه علامة، ثم أعد الفحص" : "ما تقوله لا يخرج من هاتفك" }
+    private var sub: String { step == 0 ? "الشبكة والمايك والسمّاعة، في نصف دقيقة" : good ? "نراك على خير" : step == 2 ? g("انظر ما عليه علامة، ثم أعد الفحص", "انظري ما عليه علامة، ثم أعيدي الفحص") : "ما تقوله لا يخرج من هاتفك" }
     private var sign: String { good ? "check" : step == 2 ? "eye" : "phones" }
     private var desk: some View {
         Deep {
@@ -66,7 +67,7 @@ struct ReadyScreen: View {
         else { Tick(s == 2) }
     }
     private func put(_ i: Int, _ ok: Bool, _ say: String) { l[i].say = say; l[i].state = ok ? 2 : 3 }
-    private func answer(_ ok: Bool) { ask = false; put(2, ok, ok ? "تسمع بوضوح" : "ارفع صوت الهاتف، أو أعد وصل سمّاعتك"); Task { await last() } }
+    private func answer(_ ok: Bool) { ask = false; put(2, ok, ok ? g("تسمع بوضوح", "تسمعين بوضوح") : "ارفع صوت الهاتف، أو أعد وصل سمّاعتك"); Task { await last() } }
     private func begin() { step = 1; ask = false; for i in l.indices { l[i].state = 0; l[i].say = "" }; going = Task { await run() } }
     private func network() async {
         l[0].state = 1; var times: [Int] = []
@@ -78,22 +79,23 @@ struct ReadyScreen: View {
     }
     private func run() async {
         await network(); if Task.isCancelled { return }
-        guard await AVAudioApplication.requestRecordPermission() else { put(1, false, g("اسمح بالمايك، فبدونه لا يسمعك شيخك", "اسمحي بالمايك، فبدونه لا تسمعك معلّمتك")); put(2, false, "تُجرَّب بعد المايك"); await last(); return }
+        guard await AVAudioApplication.requestRecordPermission() else { let host: Bool = Store.shared.me?.sheikh == true; put(1, false, host ? g("اسمح بالمايك، فبدونه لا يسمعك طالبك", "اسمحي بالمايك، فبدونه لا تسمعك طالبتك") : g("اسمح بالمايك، فبدونه لا يسمعك شيخك", "اسمحي بالمايك، فبدونه لا تسمعك معلّمتك")); put(2, false, "تُجرَّب بعد المايك"); await last(); return }
         l[1].state = 1; Recite.shared.stop(); if Ear.shared.on { Ear.shared.stop() }
         guard probe.begin() else { put(1, false, "يستعمله تطبيقٌ آخر. أغلقه ثم أعد"); put(2, false, "تُجرَّب بعد المايك"); await last(); return }
         var top: Double = 0
         for _ in 0..<45 { try? await Task.sleep(for: .milliseconds(90)); if Task.isCancelled { return }; level = probe.level(); top = max(top, level) }
         level = 0; probe.end(); let heard: Bool = top > 0.35
         put(1, heard, heard ? "صوتك يصل واضحًا" : "لا يلتقط صوتك. أبعد ما يغطّيه، واقترب منه")
+        if !heard { put(2, false, "تُجرَّب بعد المايك"); await last(); return }
         l[2].state = 1; l[2].say = AVAudioSession.sharedInstance().outputVolume < 0.25 ? "صوت هاتفك منخفض، فارفعه" : "تسمع الآن ما قلته"
-        if heard { probe.play() }
+        probe.play()
         try? await Task.sleep(for: .seconds(2.6)); if !Task.isCancelled { ask = true }
     }
     private func last() async {
         bell = await Notify.allowed(); let d = UIDevice.current; d.isBatteryMonitoringEnabled = true
         let left: Int = Int((d.batteryLevel * 100).rounded()), low: Bool = left >= 0 && left <= 20 && d.batteryState == .unplugged
         put(3, !low && bell, low ? "بقي \(ar(left))٪، فاشحن هاتفك قبل اللقاء" : bell ? "كلاهما بخير" : "الإشعارات مغلقة، فلن يصلك التذكير")
-        step = 2; if good { Readiness.keep() }
+        step = 2; if !l.prefix(3).contains(where: { $0.state != 2 }) { Readiness.keep() }
     }
 }
 /// Beside the first meetings, until the phone has been tried once.
@@ -102,9 +104,9 @@ struct ReadyLine: View {
     private var near: Bool {
         let now = Store.shared.tick, l: [Int] = d["halaqat"].list.map { $0["next"].i }.filter { $0 > now }
         guard let next = l.min() else { return false }
-        return next - now <= DAY && !Readiness.fine(now)
+        return next - now <= DAY && !Readiness.fine(now) && UserDefaults.standard.bool(forKey: "started") // among the first steps until they are done
     }
-    var body: some View { if near { Card(pad: 12) { Line("هل هاتفك جاهزٌ للقاء؟", "جرّب الشبكة والمايك والسمّاعة في نصف دقيقة", "phones", true, act: { Store.shared.go("/app/ready") }) { Icon("next", 17) } } } }
+    var body: some View { if near { Card(pad: 12) { Line("هل هاتفك جاهزٌ للقاء؟", g("جرّب الشبكة والمايك والسمّاعة في نصف دقيقة", "جرّبي الشبكة والمايك والسمّاعة في نصف دقيقة"), "phones", true, act: { Store.shared.go("/app/ready") }) { Icon("next", 17) } } } }
 }
 
 // ───── «لوحة اليوم»: every sheikh a line, every meeting a block in its hour, and now a line across them ─────
@@ -154,7 +156,8 @@ private struct BoardBody: View {
 }
 private struct DayBoard: View {
     let l: [Meet], start: Int, now: Int, pick: (Meet) -> Void
-    private let hour: CGFloat = 116
+    /// A short meeting still has room for its name.
+    private var hour: CGFloat { (l.map { $0.h["duration"].i }.min() ?? 30) < 30 ? 200 : 116 }
     private func m(_ x: Int) -> Int { (x - start) / MIN }
     private var from: Int { (l.map { m($0.at) }.min() ?? 0) / 60 }
     private var to: Int { min(24, (l.map { m($0.at) + $0.h["duration"].i }.max() ?? 60) / 60 + 1) }
@@ -185,10 +188,10 @@ private struct DayBoard: View {
         .overlay(alignment: .topLeading) { if live { VStack(spacing: 0) { Circle().fill(Leafy).frame(width: 10, height: 10); Rectangle().fill(Leafy).frame(width: 2.4) }.padding(.top, 17).padding(.leading, max(0, x(now) - 5)).allowsHitTesting(false) } }
     }
     private func lane(_ a: [Meet]) -> some View { ZStack(alignment: .topLeading) { Color.clear; ForEach(a) { block($0) } }.frame(height: 50) }
-    private func tone(_ s: String) -> Color { switch s { case "live": Leafy; case "late", "missed": Solid; case "done": Wash; case "next": Tint2; default: Tint } }
+    private func tone(_ s: String) -> Color { switch s { case "live": Leafy; case "late": Solid; case "done": Wash; case "next": Tint2; default: Tint } }
     private func block(_ e: Meet) -> some View {
-        let ink: Color = ["live", "late", "missed"].contains(e.state) ? .white : Purple
-        let sub: String = e.state == "away" ? "غاب" : e.state == "sorry" ? "اعتذر" : String(clock(e.at).split(separator: " ").first ?? "")
+        let ink: Color = ["live", "late"].contains(e.state) ? .white : Purple
+        let sub: String = e.state == "away" ? "غاب" : e.state == "missed" ? "لم يُعقد" : e.state == "sorry" ? "اعتذر" : String(clock(e.at).split(separator: " ").first ?? "")
         let wide: CGFloat = max(34, hour * CGFloat(e.h["duration"].i) / 60 - 4)
         return Button { buzz(); pick(e) } label: {
             VStack(alignment: .leading, spacing: 0) { Txt(callName(e.who), .tiny, ink, lines: 1); Txt(sub, .tiny, ink, lines: 1) }.padding(.horizontal, 9).frame(width: wide, height: 50, alignment: .leading).background(tone(e.state), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -201,7 +204,7 @@ private struct DayBoard: View {
 @MainActor func needOf(_ h: J) -> String {
     if h["missed"].i > 0 { return g("غاب عن لقائه", "غابت عن لقائها") }
     if h["rating"].i == 1 { return g("يعيد وِرده", "تعيد وِردها") }
-    if h["openMarks"].i > 2 { return ar(h["openMarks"].i) + " كلمات لم تثبت" }
+    if h["openMarks"].i > 2 { return count(h["openMarks"].i, "", "", "كلمات لم تثبت", "كلمةً لم تثبت") }
     if h["practised"].i == 0 && h["portion"].span != nil && h["kind"].s != "tafsir" { return g("لم يتدرّب هذا الأسبوع", "لم تتدرّب هذا الأسبوع") }
     return ""
 }

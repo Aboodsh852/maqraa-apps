@@ -146,7 +146,9 @@ func groupsFor(_ kind: String) -> [String] {
 struct Glyphs: View {
     let words: [Word], size: CGFloat, center: Bool, hidden: Set<Int>, tap: ((Word) -> Void)?
     var notes: [J] = [], chosen: Word?
-    init(_ words: [Word], _ size: CGFloat = 28, center: Bool = false, hidden: Set<Int> = [], notes: [J] = [], chosen: Word? = nil, tap: ((Word) -> Void)? = nil) { self.notes = notes; self.chosen = chosen; self.words = words; self.size = size; self.center = center; self.hidden = hidden; self.tap = tap }
+    /// Words looked for in this verse, by their numbers: a line beneath each.
+    var asked: Set<Int> = []
+    init(_ words: [Word], _ size: CGFloat = 28, center: Bool = false, hidden: Set<Int> = [], notes: [J] = [], chosen: Word? = nil, asked: Set<Int> = [], tap: ((Word) -> Void)? = nil) { self.asked = asked; self.notes = notes; self.chosen = chosen; self.words = words; self.size = size; self.center = center; self.hidden = hidden; self.tap = tap }
     var body: some View {
         Flow(gap: 5, line: 5, center: center) { ForEach(Array(words.enumerated()), id: \.offset) { i, w in glyph(i, w) } }
             .environment(\.layoutDirection, .rightToLeft).frame(maxWidth: .infinity, alignment: .leading)
@@ -154,7 +156,7 @@ struct Glyphs: View {
 }
 private extension Glyphs {
     @ViewBuilder func glyph(_ i: Int, _ w: Word) -> some View {
-        let one = Glyph(w, size, hidden: hidden.contains(i)).modifier(Beneath(noted: notes.contains { $0.on(w) }, chosen: w.same(chosen)))
+        let one = Glyph(w, size, hidden: hidden.contains(i)).modifier(Beneath(noted: notes.contains { $0.on(w) }, chosen: w.same(chosen) || (!w.end && asked.contains(w.w))))
         if let tap, !w.end { one.contentShape(Rectangle()).onTapGesture { buzz(); tap(w) } } else { one }
     }
 }
@@ -224,7 +226,10 @@ struct Leaf: View {
     }
     private func flagged(_ r: QRow) -> Bool { Flags.shared.list.contains { k in r.words.contains { $0.s == k.s && $0.a == k.a && $0.w == k.w && !$0.end } } }
     @ViewBuilder private func margin(_ mine: [J], _ here: Bool, _ flag: Bool) -> some View {
-        if here { Icon("next", 20, Green, weight: 3.2) } else if flag { Icon("bookmark", 16, Green, weight: 2.6) } else if !mine.isEmpty { let many = mine.count > 1; Button { onNotes?(mine) } label: { ZStack { Circle().fill(mine.allSatisfy { $0["done"].yes } ? Leafy : Solid); if many { Txt(ar(mine.count), .tiny, .white) } }.frame(width: many ? 20 : 11, height: many ? 20 : 11).frame(width: 24, height: 34).contentShape(Rectangle()) }.buttonStyle(.plain).disabled(onNotes == nil).accessibilityLabel("ملاحظة في هذا السطر") }
+        if here { Icon("next", 20, Green, weight: 3.2) } else { VStack(spacing: 0) { if flag { Icon("bookmark", 16, Green, weight: 2.6) }; if !mine.isEmpty { dot(mine) } } }
+    }
+    @ViewBuilder private func dot(_ mine: [J]) -> some View {
+        let many = mine.count > 1; Button { onNotes?(mine) } label: { ZStack { Circle().fill(mine.allSatisfy { $0["done"].yes } ? Leafy : Solid); if many { Txt(ar(mine.count), .tiny, .white) } }.frame(width: many ? 20 : 11, height: many ? 20 : 11).frame(width: 24, height: 34).contentShape(Rectangle()) }.buttonStyle(.plain).disabled(onNotes == nil).accessibilityLabel("ملاحظة في هذا السطر")
     }
 }
 
@@ -391,7 +396,7 @@ private struct MushafBook: View {
             .modifier(Attending(n: n, at: khatma?.at ?? 0, follow: $follow, spot: $spot) { turn($0) })
             .sheet(item: $up) { sheet($0) }
             .sheet(item: $word) { w in care(w) }
-            .fullScreenCover(isPresented: $full) { FullMushaf(page: max(1, n), span: wird, notes: book?["marks"].list ?? [], point: follow ? spot : nil, touch: true, turn: { p in n = p }) { w in care(w) } }
+            .fullScreenCover(isPresented: $full) { FullMushaf(page: max(1, n), span: wird, notes: book?["marks"].list ?? [], point: follow ? spot : sought(max(1, n)), touch: true, turn: { p in n = p }) { w in care(w) } }
     }
     /// A word looked for, or a mark of his own: its line is shown in the margin until he moves on.
     private func sought(_ p: Int) -> Ref3? { guard let x = Store.shared.spot, pageOf(Ref(x.s, x.a)) == p else { return nil }; return x }

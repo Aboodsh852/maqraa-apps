@@ -13,13 +13,14 @@ private func weekdays(_ at: [Int]) -> (n: [Int], top: Int)? {
     if at.count < 3 { return nil }
     var n = [Int](repeating: 0, count: 7); for x in at { n[weekDay(x)] += 1 }
     var top = 0; for i in 1..<7 where n[i] > n[top] { top = i }
+    if n.filter({ $0 == n[top] }).count > 1 { return nil } // two days alike: neither is «the most»
     return (n, top)
 }
 private func surahsIn(_ l: [Span]) -> String {
     let s: [Int] = Array(Set(l.map { $0.from.s })).sorted(by: >)
     if s.isEmpty { return "" }
     if s.count == 1 { return "كلّها من سورة " + SURAHS[s[0] - 1] }
-    if s.count <= 4 { return "من سور " + s.map { SURAHS[$0 - 1] }.joined(separator: " و") }
+    if s.count <= 4 { return (s.count == 2 ? "من سورتي " : "من سور ") + s.map { SURAHS[$0 - 1] }.joined(separator: " و") }
     return "من " + count(s.count, "سورة", "سورتين", "سور", "سورة")
 }
 private func ayat(_ l: [Span]) -> Int { var n = 0; for x in l { n += x.count }; return n }
@@ -34,22 +35,22 @@ private func ayat(_ l: [Span]) -> Int { var n = 0; for x in l { n += x.count }; 
         out.append(Leafpage(id: "ثلاثون يومًا", n: d.count, unit: unit(d.count, "يومٌ مع القرآن", "يومان مع القرآن", "أيّامٍ مع القرآن", "يومًا مع القرآن"), sub: with + long, icon: "flame"))
     }
     if a > 0 { out.append(Leafpage(id: g("قرأت على شيخك", "قرأتِ على معلّمتك"), n: a, unit: unit(a, "آية", "آيتان", "آيات", "آية"), sub: surahsIn(spans), icon: "mushaf")) }
-    if let w = weekdays(d.map { $0["day"].i * DAY + 9 * HOUR }) { out.append(Leafpage(id: "أكثر أيّامك", n: w.n[w.top], unit: "", sub: "فاجعله يومًا لا يفوتك", icon: "calendar", bars: w.n, lit: w.top)) }
+    if let w = weekdays(d.map { $0["day"].i * DAY + 9 * HOUR }) { out.append(Leafpage(id: "أكثر أيّامك", n: w.n[w.top], unit: "", sub: g("فاجعله يومًا لا يفوتك", "فاجعليه يومًا لا يفوتكِ"), icon: "calendar", bars: w.n, lit: w.top)) }
     if top > 0 { out.append(Leafpage(id: "تقدير «ممتاز»", n: top, unit: unit(top, "مرّةً واحدة", "مرّتين", "مرّات", "مرّةً"), sub: "من " + count(l.count, "تلاوةٍ واحدة", "تلاوتين", "تلاوات", "تلاوة") + " هذا الشهر", icon: "star")) }
     var marks = 0, fixed = 0
     for t in l { for m in t["marks"].list { marks += 1; if m["done"].yes { fixed += 1 } } }
-    if fixed > 0 { out.append(Leafpage(id: "كلماتٌ أصلحتها", n: fixed, unit: unit(fixed, "كلمة", "كلمتان", "كلمات", "كلمة"), sub: "ثبتت بعد أن أخطأت فيها، وبقيت " + ar(marks - fixed), icon: "check")) }
+    if fixed > 0 { out.append(Leafpage(id: "كلماتٌ أصلحتها", n: fixed, unit: unit(fixed, "كلمة", "كلمتان", "كلمات", "كلمة"), sub: "ثبتت بعد أن أخطأت فيها" + (marks > fixed ? "، وبقيت " + ar(marks - fixed) : ""), icon: "check")) }
     return out
 }
-@MainActor func sheikhSeason(_ log: J?, _ now: Int) -> [Leafpage] {
-    let since: Int = now - 30 * DAY, l: [J] = (log?["log"].list ?? []).filter { $0["at"].i > since }, s: J = log?["sum"] ?? J(nil)
+@MainActor func sheikhSeason(_ log: [J], _ s: J, _ now: Int) -> [Leafpage] {
+    let since: Int = now - 30 * DAY, l: [J] = log.filter { $0["at"].i > since }
     let n: Int = s["meetings"].i, hours: Int = Int((s["spent"].f / Double(HOUR)).rounded())
     var spans: [Span] = []; for m in l { for t in m["turns"].list { if let x = t["span"].span { spans.append(x) } } }
     let a: Int = ayat(spans)
     var out: [Leafpage] = []
     if n > 0 {
         let long: String = hours > 0 ? "، في نحو " + count(hours, "ساعة", "ساعتين", "ساعات", "ساعةً") : ""
-        out.append(Leafpage(id: "هذا الشهر", n: n, unit: unit(n, "لقاءٌ عقدته", "لقاءان عقدتهما", "لقاءاتٍ عقدتها", "لقاءً عقدته"), sub: "مع " + studentsText(s["students"].i) + long, icon: "live"))
+        out.append(Leafpage(id: "هذا الشهر", n: n, unit: unit(n, "لقاءٌ عقدته", "لقاءان عقدتهما", "لقاءاتٍ عقدتها", "لقاءً عقدته"), sub: "مع " + count(s["students"].i, g("طالبٍ واحد", "طالبةٍ واحدة"), g("طالبين", "طالبتين"), g("طلاب", "طالبات"), g("طالبًا", "طالبةً")) + long, icon: "live"))
     }
     if a > 0 { out.append(Leafpage(id: "سمعت من كتاب الله", n: a, unit: unit(a, "آية", "آيتين", "آيات", "آية"), sub: surahsIn(spans), icon: "ear")) }
     if let w = weekdays(l.map { $0["at"].i }) { out.append(Leafpage(id: "أكثر أيّامك عطاءً", n: w.n[w.top], unit: "", sub: "بتوقيت عمّان", icon: "calendar", bars: w.n, lit: w.top)) }
@@ -59,17 +60,27 @@ private func ayat(_ l: [Span]) -> Int { var n = 0; for x in l { n += x.count }; 
 }
 
 struct SeasonScreen: View {
-    @State private var ready = false
+    /// The whole month: the server answers a page at a time, and is asked again until the thirty days are complete.
+    @State private var all: [J]?
+    private var key: String { student ? "turns" : "log" }
     private var student: Bool { Store.shared.me?.student == true }
     private var url: String { student ? "/student/turns" : "/supervisor/log" }
     private let days = "/student/days"
     var body: some View {
         Group {
-            if let d = Store.shared.data[url], ready { book(d) } else { Page(url) { Load(url) { _ in Wait() } } }
-        }.task { if student { await Store.shared.load(days) }; await Store.shared.load(url); ready = true }
+            if let all { book(all) } else { Page(url) { Load(url) { _ in Wait() } } }
+        }.task { if student { await Store.shared.load(days) }; await Store.shared.load(url) }
+            .task(id: Store.shared.data[url] != nil) { await gather() }
     }
-    @ViewBuilder private func book(_ d: J) -> some View {
-        let l: [Leafpage] = student ? studentSeason(Store.shared.data[days], d["turns"].list, nowMs()) : sheikhSeason(d, nowMs())
+    private func gather() async {
+        guard all == nil, let d = Store.shared.data[url] else { return }
+        if student && Store.shared.data[days] == nil { await Store.shared.load(days) }
+        var l: [J] = d[key].list, more: Bool = d["more"].yes; let since: Int = nowMs() - 30 * DAY
+        while more, let last = l.last, last["at"].i > since { guard let r = try? await Api.get(url + "?before=\(last["at"].i)"), !r[key].list.isEmpty else { break }; l += r[key].list; more = r["more"].yes }
+        if !Task.isCancelled { all = l }
+    }
+    @ViewBuilder private func book(_ d: [J]) -> some View {
+        let l: [Leafpage] = student ? studentSeason(Store.shared.data[days], d, nowMs()) : sheikhSeason(d, Store.shared.data[url]?["sum"] ?? J(nil), nowMs())
         if l.isEmpty { Page(url) { Card { Nothing("spark", "حصادك يبدأ من أوّل لقاء", "بعد أيّامٍ من العمل ترى هنا ما جمعته في شهرك.") } } } else { SeasonBook(l: l) }
     }
 }
@@ -78,7 +89,9 @@ private struct SeasonBook: View {
     @State private var at = 0
     /// How much of this page's time has gone, of one.
     @State private var gone: Double = 0
-    @State private var held = false
+    /// Falls back by itself, even when the phone takes the touch away.
+    @GestureState private var held = false
+    @State private var since: Date?
     private var last: Bool { at >= l.count }
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 36, style: .continuous)
@@ -99,8 +112,9 @@ private struct SeasonBook: View {
     private var touch: some View {
         GeometryReader { b in
             Color.clear.contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { _ in held = true }.onEnded { v in
-                    held = false; if abs(v.translation.width) < 12 && abs(v.translation.height) < 12 { buzz(); move(v.startLocation.x > b.size.width * 0.66 ? -1 : 1) }
+                .gesture(DragGesture(minimumDistance: 0).updating($held) { _, s, _ in s = true }.onChanged { _ in if since == nil { since = Date() } }.onEnded { v in
+                    let brief: Bool = Date().timeIntervalSince(since ?? .distantPast) < 0.4; since = nil // a finger that rested only wanted to read
+                    if brief && abs(v.translation.width) < 12 && abs(v.translation.height) < 12 { buzz(); move(v.startLocation.x > b.size.width * 0.66 ? -1 : 1) }
                 })
         }.environment(\.layoutDirection, .leftToRight).accessibilityLabel("الصفحة التالية").accessibilityAction { move(1) }
     }
@@ -167,11 +181,11 @@ private struct SeasonEnd: View {
     private var me: Me? { Store.shared.me }
     private func paper(_ round: CGFloat) -> SeasonPaper { SeasonPaper(name: me?.name ?? "", student: me?.student == true, l: Array(l.filter { $0.bars.isEmpty }.prefix(4)), round: round) }
     var body: some View {
-        VStack(spacing: 14) {
+        ScrollView { VStack(spacing: 14) {
             paper(30)
             Btn("شاركها صورةً", .go, icon: "send", act: send)
             Btn("من أوّلها", .light, icon: "refresh", small: true, act: again)
-        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }.frame(maxWidth: .infinity) }.scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.center)
     }
     private func send() {
         let r = ImageRenderer(content: paper(0).frame(width: 380).environment(\.layoutDirection, .rightToLeft)); r.scale = 3
@@ -203,11 +217,15 @@ struct PactCard: View {
     let week: [J]
     @State private var days = UserDefaults.standard.integer(forKey: "pact")
     @State private var edit = false
-    private var n: Int { week.filter { $0["on"].yes }.count }
-    private var left: String { "بقي " + count(days - n, "يومٌ واحد", "يومان", "أيّام", "يومًا") + "، وإن فاتك يومٌ فبعده آخر" }
+    /// Its week begins on Sunday, as the calendar's does.
+    private var today: Int { week.last?["day"].i ?? 0 }
+    private var dow: Int { ((today + 4) % 7 + 7) % 7 }
+    private var n: Int { let from: Int = today - dow; return week.filter { $0["on"].yes && $0["day"].i >= from }.count }
+    private var can: Int { 6 - dow + (week.last?["on"].yes == true ? 0 : 1) }
+    private var left: String { if days - n > can { return "خذ ممّا بقي من الأسبوع ما استطعت، والأحد أسبوعٌ جديد" }; return "بقي " + count(days - n, "يومٌ واحد", "يومان", "أيّام", "يومًا") + "، وإن فاتك يومٌ فبعده آخر" }
     var body: some View { Card { if days == 0 || edit { choose } else { kept } } }
     @ViewBuilder private var choose: some View {
-        Head("عهد الأسبوع", "كم يومًا تعمل فيه؟ والقليل الدائم خير", "flag", true)
+        Head("عهد الأسبوع", g("كم يومًا تعمل فيه؟ والقليل الدائم خير", "كم يومًا تعملين فيه؟ والقليل الدائم خير"), "flag", true)
         Tiles((3...7).map { ($0, ar($0)) }, 5, on: { $0 == days }) { days = $0; UserDefaults.standard.set($0, forKey: "pact"); withAnimation { edit = false } }
     }
     private var kept: some View {

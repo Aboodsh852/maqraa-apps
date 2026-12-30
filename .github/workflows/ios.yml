@@ -8,7 +8,7 @@ concurrency: { group: "ios-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   ios:
     runs-on: ${{ contains(github.event.head_commit.message, '[arm]') && 'macos-15' || 'macos-15-intel' }} # say [arm] in the commit for the other kind. «not acquired by Runner» means no Mac was free, not a fault of the app: push again
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
       - working-directory: ios
@@ -21,7 +21,7 @@ jobs:
           grep -E "error:|BUILD" ../out/ios-full.txt | sort -u | sed "s#$PWD/##" > ../out/ios.txt || true; tail -40 ../out/ios-full.txt; exit $code
       - name: Pictures of the running app
         working-directory: ios
-        timeout-minutes: 25
+        timeout-minutes: 45
         run: bash ../scripts/ios-pictures.sh
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

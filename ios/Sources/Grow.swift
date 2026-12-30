@@ -229,14 +229,14 @@ struct StartCard: View {
     @State private var bell = false
     private var me: Me? { Store.shared.me }
     private var steps: [First] {
-        let b = First(id: "فعّل الإشعارات", sub: "ليصلك تذكير لقائك", icon: "bell", done: bell, href: "/app/alerts"), pairs: [J] = d["halaqat"].list
+        let b = First(id: "فعّل الإشعارات", sub: "ليصلك تذكير لقائك", icon: "bell", done: bell, href: "/app/alerts"), phone = First(id: g("جرّب هاتفك قبل اللقاء", "جرّبي هاتفك قبل اللقاء"), sub: "الشبكة والمايك والسمّاعة", icon: "phones", done: Readiness.at > 0, href: "/app/ready"), pairs: [J] = d["halaqat"].list
         if me?.student == true {
             let went: Bool = d["run"].i > 0 || d["week"].list.contains { $0["on"].yes }
-            return [b, First(id: "سجّل تلاوتك واسمعها", sub: "وقارنها بصوت القارئ", icon: "mic", done: !Takes.shared.list.isEmpty, href: "/app/voice"), First(id: "أتمّ خطوةً من يومك", sub: "تبدأ بها أيّامك المتواصلة", icon: "flame", done: went, href: "/app/session")]
+            return [b, phone, First(id: "سجّل تلاوتك واسمعها", sub: "وقارنها بصوت القارئ", icon: "mic", done: !Takes.shared.list.isEmpty, href: "/app/voice"), First(id: "أتمّ خطوةً من يومك", sub: "تبدأ بها أيّامك المتواصلة", icon: "flame", done: went, href: "/app/session")]
         }
         if me?.sheikh == true {
             let auto: Bool = !pairs.isEmpty && !pairs.contains { !$0["auto"].yes }
-            return [First(id: "حدّد أوقاتك", sub: "فتُقترح منها مواعيد الطلاب", icon: "clock", done: d["hours"].i > 0, href: "/app/hours"), b, First(id: "دع الأوراد توضع وحدها", sub: "بعد كلّ لقاء، بقدر كلّ طالب", icon: "spark", done: auto, href: "/app/plan")]
+            return [First(id: "حدّد أوقاتك", sub: "فتُقترح منها مواعيد الطلاب", icon: "clock", done: d["hours"].i > 0, href: "/app/hours"), b, phone, First(id: "دع الأوراد توضع وحدها", sub: "بعد كلّ لقاء، بقدر كلّ طالب", icon: "spark", done: auto, href: "/app/plan")]
         }
         let c = d["counts"], waits: Int = c["requests"].i + c["unplaced"].i
         return [First(id: "أضف مشايخك", sub: "ثم يحدّد كلٌّ أوقاته", icon: "people", done: c["supervisors"].i > 0, href: "/app/people"), b, First(id: "انظر ما ينتظر قرارك", sub: "بطاقةً بطاقة، والمقترح جاهز", icon: "bolt", done: waits == 0, href: "/app/deck")]

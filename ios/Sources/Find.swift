@@ -1,8 +1,8 @@
 import SwiftUI
 
 // ───── A word of the Quran, found on the phone itself, with no network (shared/words.txt, scripts/words.py) ─────
-/// `from`...`to`: the words of the verse that were asked for, counted from one. `exact`: written the very same way.
-struct Found: Identifiable { let ref: Ref, from: Int, to: Int, exact: Bool; var id: String { "\(ref.code)-\(from)" } }
+/// `from`...`to`: the words of the verse that were asked for, counted from one. `exact`: written the very same way; `near`: only like it.
+struct Found: Identifiable { let ref: Ref, from: Int, to: Int, exact: Bool, near: Bool; var id: String { "\(ref.code)-\(from)" } }
 enum Seeker {
     private static let book: [[[Substring]]] = {
         guard let u = Bundle.main.url(forResource: "words", withExtension: "txt"), let t = try? String(contentsOf: u, encoding: .utf8) else { return [] }
@@ -25,29 +25,41 @@ enum Seeker {
         return b.trimmingCharacters(in: .whitespaces)
     }
     private static func bone(_ s: String) -> String { s.filter { !"اوي".contains($0) } }
-    private struct Asked { let x: String, bone: String, first: Bool, last: Bool }
+    /// As the mushaf prints it: «يا» and «ها» joined to what follows, one lam in «الّيل» and «الّذان».
+    private static func printed(_ s: String) -> String {
+        var t = fold(s).replacingOccurrences(of: "(^| )(يا|ها) (?=\\S)", with: "$1$2", options: .regularExpression)
+        for (a, b) in [("الليل", "اليل"), ("اللذ", "الذ"), ("اللاتي", "الاتي"), ("اللايي", "الاي"), ("داوود", "داود")] { t = t.replacingOccurrences(of: a, with: b) }
+        return t
+    }
+    /// Four words that the page prints as one stand as two in the file: what follows them is counted one less.
+    private static let joined: [Int: Int] = [2181: 3, 8006: 4, 13037: 8, 37130: 3]
+    /// `alts`: the word as typed, and without the seat of a hamza that the mushaf leaves out («شيئا»).
+    private struct Asked { let x: String, alts: [String], bone: String, first: Bool, last: Bool }
     /// 2 the very word, 1 a part of it at the edge of what was asked, 0 the same letters spelled otherwise, -1 not it.
     private static func rank(_ w: [Substring], _ q: Asked) -> Int {
-        for f in w where f == q.x { return 2 }
-        for f in w {
-            if q.first && q.last { if q.x.count > 2 && f.contains(q.x) { return 1 } }
-            else if q.first { if q.x.count > 1 && f.hasSuffix(q.x) { return 1 } }
-            else if q.last { if f.hasPrefix(q.x) { return 1 } }
-        }
+        for f in w { for z in q.alts where f == z { return 2 } }
+        for f in w { for z in q.alts where z == q.x || z.count > 3 {
+            if q.first && q.last { if z.count > 2 && f.contains(z) { return 1 } }
+            else if q.first { if z.count > 1 && f.hasSuffix(z) { return 1 } }
+            else if q.last { if f.hasPrefix(z) { return 1 } }
+        } }
         if q.bone.count > 2 { for f in w where bone(String(f)) == q.bone { return 0 } }
         return -1
     }
     static func search(_ text: String, most: Int = 300) -> [Found] {
-        let parts: [String] = fold(text).split(separator: " ").map(String.init), n = parts.count
+        let parts: [String] = printed(text).split(separator: " ").map(String.init), n = parts.count
         if n == 0 || parts.joined().count < 2 { return [] }
-        let q: [Asked] = parts.enumerated().map { Asked(x: $0.element, bone: bone($0.element), first: $0.offset == 0, last: $0.offset == n - 1) }
+        let bare: String = text.replacingOccurrences(of: "(?<=[\\u0621-\\u065F])[أئؤ]", with: "", options: .regularExpression)
+        var other: [String] = printed(bare).split(separator: " ").map(String.init); if other.count != n { other = parts }
+        let q: [Asked] = (0..<n).map { i in Asked(x: parts[i], alts: parts[i] == other[i] ? [parts[i]] : [parts[i], other[i]], bone: bone(parts[i]), first: i == 0, last: i == n - 1) }
         var out: [Found] = [], near: [Found] = []
         for (v, w) in book.enumerated() where w.count >= n {
             for at in 0...(w.count - n) {
                 var s = 2
                 for i in 0..<n { s = min(s, rank(w[at + i], q[i])); if s < 0 { break } }
                 if s < 0 { continue }
-                let f = Found(ref: refAt(v), from: at + 1, to: at + n, exact: s == 2)
+                let r = refAt(v), two = joined[r.code] ?? 999, a = at + 1, b = at + n
+                let f = Found(ref: r, from: a > two ? a - 1 : a, to: b > two ? b - 1 : b, exact: s == 2, near: s == 0)
                 if s > 0 { out.append(f) } else { near.append(f) }
             }
             if out.count >= most * 4 { break }
@@ -55,21 +67,22 @@ enum Seeker {
         let l: [Found] = out.isEmpty ? near : out.filter { $0.exact } + out.filter { !$0.exact }
         return Array(l.prefix(most))
     }
-    struct Place: Identifiable { let id: String, page: Int }
+    struct Place: Identifiable { let id: String, page: Int; var ref: Ref? }
     /// A place written instead of a word: «الكهف», «البقرة ٢٥٥», «٢:٢٥٥», «صفحة ٣٠٠», «جزء ٥».
     static func place(_ text: String) -> [Place] {
         var nums: [Int] = [], now = "", rest = ""
         for c in text + " " { if let d = c.wholeNumberValue, d < 10 { now += "\(d)" } else { if let n = Int(now) { nums.append(n) }; now = ""; rest.append(c) } }
         var w = fold(rest), out: [Place] = []; if w.hasPrefix("سوره ") { w = String(w.dropFirst(5)) }
-        func aya(_ s: Int, _ a: Int) { if (1...114).contains(s), a >= 1, a <= AYAT[s - 1] { out.append(Place(id: SURAHS[s - 1] + "، الآية " + ar(a), page: pageOf(Ref(s, a)))) } }
+        for x in [" الايه", " ايه"] where w.hasSuffix(x) { w = String(w.dropLast(x.count)) }
+        func aya(_ s: Int, _ a: Int) { if (1...114).contains(s), a >= 1, a <= AYAT[s - 1] { out.append(Place(id: SURAHS[s - 1] + "، الآية " + ar(a), page: pageOf(Ref(s, a)), ref: Ref(s, a))) } }
         func page(_ n: Int?) { if let n, (1...604).contains(n) { out.append(Place(id: "صفحة " + ar(n), page: n)) } }
         func juz(_ n: Int?) { if let n, (1...30).contains(n) { out.append(Place(id: "الجزء " + ar(n), page: JUZ_PAGE[n - 1])) } }
         if w.isEmpty { if nums.count == 2 { aya(nums[0], nums[1]) } else if nums.count == 1 { page(nums[0]); juz(nums[0]) } }
         else if w == "صفحه" { page(nums.first) } else if w == "جز" || w == "الجز" { juz(nums.first) }
-        else if w.count > 1 {
+        else {
             for (i, s) in SURAHS.enumerated() {
                 let f = fold(s), begun: Bool = nums.isEmpty && w.count > 2 && f.hasPrefix(w)
-                if f == w || f == "ال" + w || begun { if let a = nums.first { aya(i + 1, a) } else { out.append(Place(id: "سورة " + s, page: SURAH_PAGE[i])) } }
+                if f == w || (w.count > 1 && f == "ال" + w) || begun { if let a = nums.first { aya(i + 1, a) } else { out.append(Place(id: "سورة " + s, page: SURAH_PAGE[i])) } }
             }
         }
         return Array(out.prefix(4))
@@ -104,12 +117,12 @@ struct FindScreen: View {
     }
     private func way(_ x: String, _ about: String) -> some View { Line(x, about, act: { t = x }) }
     @ViewBuilder private func places(_ p: [Seeker.Place]) -> some View {
-        if !p.isEmpty { Card(pad: 12) { ForEach(p) { x in Line(x.id, "صفحة " + ar(x.page), "mushaf", true, act: { open(x.page, nil) }) } } }
+        if !p.isEmpty { Card(pad: 12) { ForEach(p) { x in Line(x.id, "صفحة " + ar(x.page), "mushaf", true, act: { open(x.page, x.ref.map { Ref3($0.s, $0.a, 1) }) }) } } }
     }
     @ViewBuilder private var found: some View {
         if let l {
             if l.isEmpty { if Seeker.place(t).isEmpty { Card { Nothing("search", "لم نجدها", "جرّب كلمةً واحدة من الآية، أو اكتبها كما تنطقها.") } } }
-            else { let u = verses(l); Txt("في " + count(u.count, "آيةٍ واحدة", "آيتين", "آيات", "آيةً") + (l.count >= 300 ? " أو أكثر" : ""), .small); ForEach(u.prefix(most)) { f in FoundCard(f: f, same: l.filter { $0.ref == f.ref }) { open(pageOf(f.ref), Ref3(f.ref.s, f.ref.a, f.from)) } }; if u.count > most { Btn("المزيد", .soft, small: true) { most += 20 } } }
+            else { let u = verses(l); Txt(l[0].near ? "أقرب ما وجدنا" : "في " + count(u.count, "آيةٍ واحدة", "آيتين", "آيات", "آيةً") + (l.count >= 300 ? " أو أكثر" : ""), .small); ForEach(u.prefix(most)) { f in FoundCard(f: f, same: l.filter { $0.ref == f.ref }) { open(pageOf(f.ref), Ref3(f.ref.s, f.ref.a, f.from)) } }; if u.count > most { Btn("المزيد", .soft, small: true) { most += 20 } } }
         } else if Seeker.place(t).isEmpty { Wait() }
     }
     private func verses(_ l: [Found]) -> [Found] { var seen = Set<Int>(); return l.filter { seen.insert($0.ref.code).inserted } }
@@ -121,17 +134,17 @@ struct FindScreen: View {
 private struct FoundCard: View {
     let f: Found, same: [Found], act: () -> Void
     @State private var w: [Word] = []
+    @State private var failed = false
     /// A long verse is shown from a little before the word itself.
     private var part: [Word] { let from: Int = w.count <= 26 ? 0 : max(0, f.from - 9); return Array(w.dropFirst(from).prefix(26)) }
-    /// The words asked for, told to the page as marks beneath them.
-    private var notes: [J] { same.flatMap { x in (x.from...x.to).map { J(["s": f.ref.s, "a": f.ref.a, "w": $0] as [String: Any]) } } }
+    private var asked: Set<Int> { var s = Set<Int>(); for x in same { s.formUnion(x.from...max(x.from, x.to)) }; return s }
     var body: some View {
         Button { buzz(); act() } label: {
             Card(pad: 15) {
                 HStack(spacing: 9) { Pill(SURAHS[f.ref.s - 1] + " " + ar(f.ref.a), Tint, icon: "mushaf"); Spacer(); Txt("صفحة " + ar(pageOf(f.ref)), .tiny); Icon("next", 16) }
-                if w.isEmpty { Color.clear.frame(height: 46) } else { Glyphs(part, 25, notes: notes) }
+                if failed { Txt("تظهر كلماتها حين يتّصل هاتفك", .caption) } else if w.isEmpty { Color.clear.frame(height: 46) } else { Glyphs(part, 25, asked: asked) }
             }
-        }.buttonStyle(.plain).task { w = (try? await Quran.words(Span(f.ref, f.ref))) ?? [] }
+        }.buttonStyle(.plain).task { w = (try? await Quran.words(Span(f.ref, f.ref))) ?? []; failed = w.isEmpty && !Task.isCancelled }
     }
 }
 
@@ -196,15 +209,16 @@ struct MapGrid: View {
     private var said: String { let n = had(juz), all = pages(juz).count; return n == 0 ? "لم يُقرأ بعد" : n == all ? "قُرئ كلّه" : ar(n) + " من " + pagesText(all) }
     private func key(_ c: Color, _ t: String) -> some View { HStack(spacing: 6) { Circle().fill(c).frame(width: 11, height: 11); Txt(t, .tiny) } }
     private func tile(_ j: Int) -> some View {
-        let v: Double = Double(had(j)) / Double(pages(j).count), whole: Bool = v >= 1, on: Bool = j == juz
+        let good: Bool = !pages(j).contains { (read[$0] ?? 3) < 3 }
+        let v: Double = Double(had(j)) / Double(pages(j).count), whole: Bool = v >= 1 && good, on: Bool = j == juz
         let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
         return Button { buzz(); juz = j } label: {
             ZStack {
                 shape.fill(Tint)
-                if v > 0 { GeometryReader { b in VStack(spacing: 0) { Spacer(minLength: 0); Rectangle().fill(whole ? Leafy : pale).frame(height: b.size.height * CGFloat(max(0.12, v))) } }.clipShape(shape) }
+                if v > 0 { GeometryReader { b in VStack(spacing: 0) { Spacer(minLength: 0); Rectangle().fill(good ? Leafy : pale).frame(height: b.size.height * CGFloat(max(0.12, v))) } }.clipShape(shape) }
                 Txt(ar(j), .medium, whole ? .white : Purple, lines: 1)
             }.aspectRatio(1, contentMode: .fit).overlay { if on { shape.strokeBorder(Solid, lineWidth: 2.4) } }.contentShape(shape)
-        }.buttonStyle(.plain).accessibilityLabel("الجزء " + ar(j))
+        }.buttonStyle(.plain).accessibilityLabel("الجزء " + ar(j)).accessibilityAddTraits(on ? .isSelected : [])
     }
     private func leaf(_ p: Int) -> some View {
         let mine: Bool = wird?.pages.contains(p) == true, r: Int = read[p] ?? 0
