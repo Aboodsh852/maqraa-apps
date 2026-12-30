@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.alerteqaa.maqraa.CaptureTest" tests="98" skipped="0" failures="0" errors="0" timestamp="2026-12-30T22:15:14.039Z" hostname="ip-10-0-142-208" time="352.035">
+  <properties/>
+  <testcase name="student" classname="org.alerteqaa.maqraa.CaptureTest" time="30.049"/>
+  <testcase name="lowSkies" classname="org.alerteqaa.maqraa.CaptureTest" time="0.11"/>
+  <testcase name="innerSheikhHuge" classname="org.alerteqaa.maqraa.CaptureTest" time="7.026"/>
+  <testcase name="gameFill" classname="org.alerteqaa.maqraa.CaptureTest" time="2.806"/>
+  <testcase name="gameNext" classname="org.alerteqaa.maqraa.CaptureTest" time="2.804"/>
+  <testcase name="innerSheikhRolled" classname="org.alerteqaa.maqraa.CaptureTest" time="2.849"/>
+  <testcase name="yesterday" classname="org.alerteqaa.maqraa.CaptureTest" time="0.077"/>
+  <testcase name="alerts" classname="org.alerteqaa.maqraa.CaptureTest" time="1.032"/>
+  <testcase name="fading" classname="org.alerteqaa.maqraa.CaptureTest" time="0.107"/>
+  <testcase name="helper" classname="org.alerteqaa.maqraa.CaptureTest" time="1.232"/>
+  <testcase name="innerSheikha" classname="org.alerteqaa.maqraa.CaptureTest" time="6.876"/>
+  <testcase name="innerNothing" classname="org.alerteqaa.maqraa.CaptureTest" time="4.021"/>
+  <testcase name="gameSmallNext" classname="org.alerteqaa.maqraa.CaptureTest" time="2.739"/>
+  <testcase name="mirror" classname="org.alerteqaa.maqraa.CaptureTest" time="0.063"/>
+  <testcase name="mushaf" classname="org.alerteqaa.maqraa.CaptureTest" time="0.401"/>
+  <testcase name="gamesOnPages" classname="org.alerteqaa.maqraa.CaptureTest" time="0.273"/>
+  <testcase name="places" classname="org.alerteqaa.maqraa.CaptureTest" time="0.109"/>
+  <testcase name="sheikh" classname="org.alerteqaa.maqraa.CaptureTest" time="10.837"/>
+  <testcase name="tablet" classname="org.alerteqaa.maqraa.CaptureTest" time="2.124"/>
+  <testcase name="homeAdminSmall" classname="org.alerteqaa.maqraa.CaptureTest" time="2.737"/>
+  <testcase name="homeAdminSolid" classname="org.alerteqaa.maqraa.CaptureTest" time="2.781"/>
+  <testcase name="innerNudged" classname="org.alerteqaa.maqraa.CaptureTest" time="2.793"/>
+  <testcase name="innerRolled" classname="org.alerteqaa.maqraa.CaptureTest" time="8.136"/>
+  <testcase name="innerSheikh" classname="org.alerteqaa.maqraa.CaptureTest" time="13.197"/>
+  <testcase name="innerTablet" classname="org.alerteqaa.maqraa.CaptureTest" time="5.907"/>
+  <testcase name="homeSheikhNew" classname="org.alerteqaa.maqraa.CaptureTest" time="2.806"/>
+  <testcase name="innerGirl" classname="org.alerteqaa.maqraa.CaptureTest" time="17.138"/>
+  <testcase name="innerHuge" classname="org.alerteqaa.maqraa.CaptureTest" time="5.34"/>
+  <testcase name="innerLive" classname="org.alerteqaa.maqraa.CaptureTest" time="1.421"/>
+  <testcase name="innerOwed" classname="org.alerteqaa.maqraa.CaptureTest" time="1.392"/>
+  <testcase name="innerOffline" classname="org.alerteqaa.maqraa.CaptureTest" time="8.055"/>
+  <testcase name="homeEase" classname="org.alerteqaa.maqraa.CaptureTest" time="2.764"/>
+  <testcase name="homeFoot" classname="org.alerteqaa.maqraa.CaptureTest" time="2.712"/>
+  <testcase name="homeGirl" classname="org.alerteqaa.maqraa.CaptureTest" time="2.756"/>
+  <testcase name="homeHuge" classname="org.alerteqaa.maqraa.CaptureTest" time="2.725"/>
+  <testcase name="homeLive" classname="org.alerteqaa.maqraa.CaptureTest" time="2.742"/>
+  <testcase name="homeSolidNight" classname="org.alerteqaa.maqraa.CaptureTest" time="2.77"/>
+  <testcase name="homeSmallLarge" classname="org.alerteqaa.maqraa.CaptureTest" time="2.738"/>
+  <testcase name="gameEnd" classname="org.alerteqaa.maqraa.CaptureTest" time="2.719"/>
+  <testcase name="skiesYield" classname="org.alerteqaa.maqraa.CaptureTest" time="0.055"/>
+  <testcase name="innerAdminRolled" classname="org.alerteqaa.maqraa.CaptureTest" time="5.395"/>
+  <testcase name="key" classname="org.alerteqaa.maqraa.CaptureTest" time="1.115"/>
+  <testcase name="door" classname="org.alerteqaa.maqraa.CaptureTest" time="1.697"/>
+  <testcase name="ease" classname="org.alerteqaa.maqraa.CaptureTest" time="1.784"/>
+  <testcase name="find" classname="org.alerteqaa.maqraa.CaptureTest" time="1.237"/>
+  <testcase name="full" classname="org.alerteqaa.maqraa.CaptureTest" time="1.389"/>
+  <testcase name="hand" classname="org.alerteqaa.maqraa.CaptureTest" time="0.051"/>
+  <testcase name="admin" classname="org.alerteqaa.maqraa.CaptureTest" time="9.442"/>
+  <testcase name="brain" classname="org.alerteqaa.maqraa.CaptureTest" time="0.077"/>
+  <testcase name="cards" classname="org.alerteqaa.maqraa.CaptureTest" time="0.057"/>
+  <testcase name="games" classname="org.alerteqaa.maqraa.CaptureTest" time="0.313"/>
+  <testcase name="lines" classname="org.alerteqaa.maqraa.CaptureTest" time="0.068"/>
+  <testcase name="names" classname="org.alerteqaa.maqraa.CaptureTest" time="0.049"/>
+  <testcase name="night" classname="org.alerteqaa.maqraa.CaptureTest" time="4.52"/>
+  <testcase name="skies" classname="org.alerteqaa.maqraa.CaptureTest" time="0.056"/>
+  <testcase name="tools" classname="org.alerteqaa.maqraa.CaptureTest" time="0.042"/>
+  <testcase name="words" classname="org.alerteqaa.maqraa.CaptureTest" time="0.042"/>
+  <testcase name="homeSheikhFoot" classname="org.alerteqaa.maqraa.CaptureTest" time="2.76"/>
+  <testcase name="homeScrolled" classname="org.alerteqaa.maqraa.CaptureTest" time="2.738"/>
+  <testcase name="innerSheikhEmpty" classname="org.alerteqaa.maqraa.CaptureTest" time="6.481"/>
+  <testcase name="innerSheikhNight" classname="org.alerteqaa.maqraa.CaptureTest" time="6.618"/>
+  <testcase name="innerSheikhSmall" classname="org.alerteqaa.maqraa.CaptureTest" time="5.209"/>
+  <testcase name="chooser" classname="org.alerteqaa.maqraa.CaptureTest" time="0.946"/>
+  <testcase name="homeNudged" classname="org.alerteqaa.maqraa.CaptureTest" time="2.745"/>
+  <testcase name="innerAdmin" classname="org.alerteqaa.maqraa.CaptureTest" time="10.455"/>
+  <testcase name="innerEmpty" classname="org.alerteqaa.maqraa.CaptureTest" time="10.326"/>
+  <testcase name="innerNight" classname="org.alerteqaa.maqraa.CaptureTest" time="13.049"/>
+  <testcase name="innerTakes" classname="org.alerteqaa.maqraa.CaptureTest" time="1.397"/>
+  <testcase name="manager" classname="org.alerteqaa.maqraa.CaptureTest" time="0.049"/>
+  <testcase name="homeSheikh" classname="org.alerteqaa.maqraa.CaptureTest" time="2.789"/>
+  <testcase name="homeTablet" classname="org.alerteqaa.maqraa.CaptureTest" time="2.882"/>
+  <testcase name="gameNight" classname="org.alerteqaa.maqraa.CaptureTest" time="2.691"/>
+  <testcase name="gameOrder" classname="org.alerteqaa.maqraa.CaptureTest" time="2.694"/>
+  <testcase name="gameSmall" classname="org.alerteqaa.maqraa.CaptureTest" time="2.681"/>
+  <testcase name="innerRolledNight" classname="org.alerteqaa.maqraa.CaptureTest" time="2.712"/>
+  <testcase name="homeNew" classname="org.alerteqaa.maqraa.CaptureTest" time="2.723"/>
+  <testcase name="homeAdminNudged" classname="org.alerteqaa.maqraa.CaptureTest" time="2.729"/>
+  <testcase name="widgets" classname="org.alerteqaa.maqraa.CaptureTest" time="0.142"/>
+  <testcase name="innerAdminEmpty" classname="org.alerteqaa.maqraa.CaptureTest" time="1.466"/>
+  <testcase name="innerAdminNight" classname="org.alerteqaa.maqraa.CaptureTest" time="7.862"/>
+  <testcase name="innerAdminSmall" classname="org.alerteqaa.maqraa.CaptureTest" time="7.697"/>
+  <testcase name="sheikhSky" classname="org.alerteqaa.maqraa.CaptureTest" time="0.041"/>
+  <testcase name="homeNothing" classname="org.alerteqaa.maqraa.CaptureTest" time="2.707"/>
+  <testcase name="innerTakesRolled" classname="org.alerteqaa.maqraa.CaptureTest" time="2.718"/>
+  <testcase name="homeSheikhSmall" classname="org.alerteqaa.maqraa.CaptureTest" time="2.7"/>
+  <testcase name="homeSheikhSolid" classname="org.alerteqaa.maqraa.CaptureTest" time="2.786"/>
+  <testcase name="homeAdminOffline" classname="org.alerteqaa.maqraa.CaptureTest" time="2.739"/>
+  <testcase name="homeAdminFoot" classname="org.alerteqaa.maqraa.CaptureTest" time="2.697"/>
+  <testcase name="homeAdminHuge" classname="org.alerteqaa.maqraa.CaptureTest" time="2.704"/>
+  <testcase name="homeAdminLate" classname="org.alerteqaa.maqraa.CaptureTest" time="2.713"/>
+  <testcase name="innerSmallLarge" classname="org.alerteqaa.maqraa.CaptureTest" time="12.783"/>
+  <testcase name="homeGirlFoot" classname="org.alerteqaa.maqraa.CaptureTest" time="2.715"/>
+  <testcase name="homeAdmin" classname="org.alerteqaa.maqraa.CaptureTest" time="2.735"/>
+  <testcase name="homeLater" classname="org.alerteqaa.maqraa.CaptureTest" time="2.728"/>
+  <testcase name="homeNight" classname="org.alerteqaa.maqraa.CaptureTest" time="2.727"/>
+  <testcase name="homeSmall" classname="org.alerteqaa.maqraa.CaptureTest" time="2.699"/>
+  <testcase name="homeSolid" classname="org.alerteqaa.maqraa.CaptureTest" time="2.705"/>
+  <testcase name="homeSorry" classname="org.alerteqaa.maqraa.CaptureTest" time="2.734"/>
+  <system-out><![CDATA[333333 asked for what was not saved: []
+222222 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+222222 asked for what was not saved: []
+333333 asked for what was not saved: []
+222222 asked for what was not saved: []
+222222 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+222222 asked for what was not saved: [/live/h_scq7esyv4vc4eju5av/ticket]
+333333 asked for what was not saved: []
+111111 asked for what was not saved: []
+111111 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+222222 asked for what was not saved: [/supervisor/isnad]
+333333 asked for what was not saved: []
+222222 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+111111 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+111111 asked for what was not saved: [/admin/match?student=u_gt596sgja2gcx93sqa&kind=hifz, /admin/match?student=u_ht9uy2f2hruj6f9r75&kind=hifz, /push]
+لا بأس يا يوسف، نعيد الملك ١٩⁠–⁠٢٥ في اللقاء القادم. اقرأها نظرًا عشرًا، ثم آيةً آيةً من حفظك، وانتبه إلى مقادير المدود والغنّة في الآيات ١٩ و٢١.
+انتبه إلى مقادير المدود والغنّة في الآيات ١٩ و٢١. اسمع الآية بصوت قارئٍ متقن ثم أعدها كما سمعت.
+راجعها كلّ يومٍ قليلًا يا يوسف، فالقليل الدائم يثبت.
+جيّدٌ يا يوسف، والملك ١٩⁠–⁠٢٥ تحتاج مزيد تثبيت. انتبهي إلى مقادير المدود والغنّة في الآيات ١٩ و٢١. كرّريها نظرًا خمسًا، ثم من حفظكِ، قبل لقائنا.
+انتبهي إلى مقادير المدود والغنّة في الآيات ١٩ و٢١. اسمعي الآية بصوت قارئٍ متقن ثم أعيديها كما سمعتِ.
+راجعيها كلّ يومٍ قليلًا يا يوسف، فالقليل الدائم يثبت.
+أحسنت يا يوسف في الملك ١٩⁠–⁠٢٥. راجع مواضع الخطأ نظرًا، ثم أعدها مرّتين من حفظك.
+راجع مواضع الخطأ نظرًا. اسمع الآية بصوت قارئٍ متقن ثم أعدها كما سمعت.
+زادك الله حرصًا يا يوسف، ولقاؤنا القادم مع ما يليها.
+ما شاء الله يا يوسف، قرأت الملك ١٩⁠–⁠٢٥ قراءةً متقنة. ثبّتها في صلاتك.
+سُررت بقراءتك اليوم، زادك الله ثباتًا.
+زادك الله حرصًا يا يوسف، ولقاؤنا القادم مع ما يليها.
+
+333333 asked for what was not saved: []
+222222 asked for what was not saved: []
+333333 asked for what was not saved: []
+222222 asked for what was not saved: []
+222222 asked for what was not saved: []
+222222 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+111111 asked for what was not saved: [/admin/match?student=u_gt596sgja2gcx93sqa&kind=hifz, /admin/match?student=u_ht9uy2f2hruj6f9r75&kind=hifz]
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+222222 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+111111 asked for what was not saved: []
+111111 asked for what was not saved: []
+111111 asked for what was not saved: [/admin/match?student=u_gt596sgja2gcx93sqa&kind=hifz, /admin/match?student=u_ht9uy2f2hruj6f9r75&kind=hifz]
+111111 asked for what was not saved: [/admin/match?student=u_gt596sgja2gcx93sqa&kind=hifz, /admin/match?student=u_ht9uy2f2hruj6f9r75&kind=hifz]
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+222222 asked for what was not saved: []
+222222 asked for what was not saved: []
+111111 asked for what was not saved: []
+111111 asked for what was not saved: []
+111111 asked for what was not saved: []
+111111 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+111111 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+333333 asked for what was not saved: []
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
