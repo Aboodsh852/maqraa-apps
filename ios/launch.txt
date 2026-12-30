@@ -1,0 +1,109 @@
+org.alerteqaa.maqraa: 34381
+org.alerteqaa.maqraa: 35491
+first alive at 386
+org.alerteqaa.maqraa: 37750
+times alive at 422
+org.alerteqaa.maqraa: 39129
+turns alive at 445
+org.alerteqaa.maqraa: 39959
+path alive at 464
+org.alerteqaa.maqraa: 40948
+khatma alive at 482
+org.alerteqaa.maqraa: 42060
+voice alive at 498
+org.alerteqaa.maqraa: 42846
+practice alive at 514
+org.alerteqaa.maqraa: 43646
+words alive at 530
+org.alerteqaa.maqraa: 44382
+session alive at 547
+org.alerteqaa.maqraa: 45146
+mirror alive at 563
+org.alerteqaa.maqraa: 45866
+month alive at 578
+org.alerteqaa.maqraa: 46659
+review alive at 606
+org.alerteqaa.maqraa: 47867
+quiz alive at 627
+org.alerteqaa.maqraa: 48518
+alerts alive at 642
+org.alerteqaa.maqraa: 49586
+turns-down alive at 659
+org.alerteqaa.maqraa: 50431
+turns-end alive at 674
+org.alerteqaa.maqraa: 51207
+path-end alive at 694
+org.alerteqaa.maqraa: 52018
+session-heard alive at 709
+org.alerteqaa.maqraa: 52773
+mushaf alive at 725
+org.alerteqaa.maqraa: 53581
+recite alive at 741
+org.alerteqaa.maqraa: 54180
+room-door alive at 769
+org.alerteqaa.maqraa: 55064
+game-order alive at 788
+org.alerteqaa.maqraa: 55837
+tools alive at 808
+org.alerteqaa.maqraa: 56923
+night-path alive at 825
+org.alerteqaa.maqraa: 57910
+night-practice alive at 840
+org.alerteqaa.maqraa: 58680
+night-session alive at 854
+org.alerteqaa.maqraa: 59444
+night-report alive at 874
+org.alerteqaa.maqraa: 60254
+practice alive at 895
+org.alerteqaa.maqraa: 61427
+times alive at 910
+org.alerteqaa.maqraa: 65699
+small-turns alive at 1163
+org.alerteqaa.maqraa: 67975
+small-practice alive at 1195
+org.alerteqaa.maqraa: 69046
+small-session alive at 1230
+org.alerteqaa.maqraa: 70105
+small-khatma alive at 1267
+org.alerteqaa.maqraa: 71657
+small-more alive at 1282
+org.alerteqaa.maqraa: 72429
+small-deck alive at 1302
+org.alerteqaa.maqraa: 73251
+small-calendar alive at 1324
+org.alerteqaa.maqraa: 75410
+today alive at 1406
+org.alerteqaa.maqraa: 76068
+calendar alive at 1422
+org.alerteqaa.maqraa: 76680
+students alive at 1436
+org.alerteqaa.maqraa: 77284
+plan alive at 1451
+org.alerteqaa.maqraa: 78224
+deck alive at 1465
+org.alerteqaa.maqraa: 78993
+hours alive at 1481
+org.alerteqaa.maqraa: 79618
+log alive at 1497
+org.alerteqaa.maqraa: 80246
+letters alive at 1513
+org.alerteqaa.maqraa: 80894
+student alive at 1531
+org.alerteqaa.maqraa: 81843
+student-end alive at 1546
+org.alerteqaa.maqraa: 82688
+today alive at 1568
+org.alerteqaa.maqraa: 83417
+requests alive at 1583
+org.alerteqaa.maqraa: 84028
+calendar alive at 1597
+org.alerteqaa.maqraa: 84674
+people alive at 1612
+org.alerteqaa.maqraa: 85571
+report alive at 1627
+org.alerteqaa.maqraa: 86450
+board alive at 1641
+org.alerteqaa.maqraa: 87083
+deck alive at 1655
+org.alerteqaa.maqraa: 87718
+person alive at 1670
