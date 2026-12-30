@@ -110,7 +110,7 @@ object Quran {
 
 private fun glyph(size: TextUnit, font: FontFamily) = TextStyle(fontFamily = font, fontSize = size, lineHeight = TextUnit.Unspecified, textDirection = TextDirection.Rtl, platformStyle = PlatformTextStyle(includeFontPadding = false))
 /** The size is the page's own: it does not follow the phone's text size, or the lines would break. */
-@Composable private fun fixed(dp: Float) = with(LocalDensity.current) { dp.dp.toPx().toSp() }
+@Composable fun fixed(dp: Float) = with(LocalDensity.current) { dp.dp.toPx().toSp() }
 @Composable fun Glyph(w: Word, size: Float, hidden: Boolean = false, modifier: Modifier = Modifier) { val f = Quran.ready(Quran.fontKey(w.page)); if (f != null) Text(w.g, modifier.then(if (hidden) Modifier.clip(RoundedCornerShape(8.dp)).background(Tint2) else Modifier), color = if (hidden) Color.Transparent else Purple, style = glyph(fixed(size), f), softWrap = false) }
 @Composable fun WordAt(s: Int, a: Int, w: Int, size: Float = 34f) { val x by produceState<Word?>(null, s, a, w) { value = runCatching { Quran.word(s, a, w) }.getOrNull() }; Box(Modifier.heightIn(min = (size * 1.6f).dp), Alignment.Center) { x?.let { Glyph(it, size) } } }
 @OptIn(ExperimentalLayoutApi::class) @Composable

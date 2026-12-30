@@ -117,11 +117,11 @@ fun Modifier.deep() = drawWithCache {
 @Composable fun Modifier.press(src: MutableInteractionSource, to: Float = .975f): Modifier { val down by src.collectIsPressedAsState(); val s by animateFloatAsState(if (down) to else 1f, spring(.55f, 700f), label = ""); return scale(s) }
 
 // ───── Entering: the cards of a page rise one after another, once ─────
-class Opening { private val at = SystemClock.uptimeMillis(); var n = 0; val fresh get() = SystemClock.uptimeMillis() - at < 1200 && n < 9 }
+class Opening(/** How long the first of them waits, in milliseconds. */ val wait: Long = 0) { private val at = SystemClock.uptimeMillis(); var n = 0; val fresh get() = SystemClock.uptimeMillis() - at < 1200 && n < 9 }
 val LocalOpening = compositionLocalOf<Opening?> { null }
 @Composable fun Enter(content: @Composable () -> Unit) {
     val o = LocalOpening.current; val i = remember { if (o != null && o.fresh) o.n++ else -1 }; if (i < 0) { content(); return }
-    val a = remember { Animatable(0f) }; LaunchedEffect(Unit) { delay(i * 48L); a.animateTo(1f, tween(460, easing = CubicBezierEasing(.2f, .8f, .2f, 1f))) }
+    val a = remember { Animatable(0f) }; LaunchedEffect(Unit) { delay((o?.wait ?: 0L) + i * 48L); a.animateTo(1f, tween(460, easing = CubicBezierEasing(.2f, .8f, .2f, 1f))) }
     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = a.value; translationY = (1 - a.value) * 26.dp.toPx() }) { content() }
 }
 
@@ -133,6 +133,7 @@ val EXTRA = mapOf(
     "speed" to "M4.5 16.5 C3.8 15.2 3.5 14 3.5 12.6 C3.5 7.9 7.3 4.6 12 4.6 C16.7 4.6 20.5 7.9 20.5 12.6 C20.5 14 20.2 15.2 19.5 16.5 M12 13 L15.6 9",
     "sleep" to "M5.5 6 L12.5 6 L5.5 14 L12.5 14 M15 12 L19.5 12 L15 17.5 L19.5 17.5",
     "undo" to "M8.5 5 L4.5 9 L8.5 13 M4.8 9 L14.5 9 C17.5 9 19.5 11.2 19.5 14 C19.5 16.8 17.5 19 14.5 19 L9 19",
+    "tiles" to "M13.6 4 L18.6 4 C19.7 4 20.6 4.9 20.6 6 L20.6 8.6 C20.6 9.7 19.7 10.6 18.6 10.6 L13.6 10.6 C12.5 10.6 11.6 9.7 11.6 8.6 L11.6 6 C11.6 4.9 12.5 4 13.6 4 Z M5.4 4 L6.8 4 C7.9 4 8.8 4.9 8.8 6 L8.8 8.6 C8.8 9.7 7.9 10.6 6.8 10.6 L5.4 10.6 C4.3 10.6 3.4 9.7 3.4 8.6 L3.4 6 C3.4 4.9 4.3 4 5.4 4 Z M8.6 13.6 L15.4 13.6 C16.5 13.6 17.4 14.5 17.4 15.6 L17.4 18.2 C17.4 19.3 16.5 20.2 15.4 20.2 L8.6 20.2 C7.5 20.2 6.6 19.3 6.6 18.2 L6.6 15.6 C6.6 14.5 7.5 13.6 8.6 13.6 Z",
     "path" to "M6 19.5 C4.6 19.5 3.5 18.4 3.5 17 C3.5 15.6 4.6 14.5 6 14.5 L17.5 14.5 C19.2 14.5 20.5 13.2 20.5 11.5 C20.5 9.8 19.2 8.5 17.5 8.5 L7 8.5 M9.5 6 L7 8.5 L9.5 11",
 )
 private val paths = HashMap<String, Path>()

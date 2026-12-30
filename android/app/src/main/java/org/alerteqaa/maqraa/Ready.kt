@@ -65,9 +65,6 @@ object Readiness { val at get() = Api.plain.getLong("ready", 0L); fun fine(now: 
             else if (step == 0 || step == 3) Btn(if (step == 0) "ابدأ الفحص" else "أعد الفحص", if (good) Look.Light else Look.Go, if (step == 0) "play" else "refresh") { begin() } } } }
         one { Card { Rows(l) { x -> Line(x.t, x.say.ifEmpty { if (x.state == 1) "نجرّبها الآن…" else "لم تُجرَّب بعد" }, x.icon, x.state == 2) { when (x.state) { 2 -> Tick(true); 3 -> Box(Modifier.size(27.dp).clip(CircleShape).background(Tint2), Alignment.Center) { Icon("edit", 15.dp) }; 1 -> Wave({ .6f }, Modifier.size(34.dp, 22.dp), n = 7); else -> Tick(false) } } } } }
         if (step == 3 && !Notify.allowed(c)) one { Btn("افتح إعدادات الإشعارات", Look.Soft, "bell") { Nav.go("/app/alerts") } } } }
-/** Beside the first meetings, until the phone has been tried once. */
-@Composable fun ReadyLine(d: J) { val now = App.tick; val next = d["halaqat"].list.mapNotNull { it["next"].n.takeIf { n -> n > now } }.minOrNull() ?: return; if (next - now > DAY || Readiness.fine(now) || !Api.plain.getBoolean("started", false)) return // among the first steps until they are done
-    Card(12.dp, { Nav.go("/app/ready") }) { Line("هل هاتفك جاهزٌ للقاء؟", g("جرّب الشبكة والمايك والسمّاعة في نصف دقيقة", "جرّبي الشبكة والمايك والسمّاعة في نصف دقيقة"), "phones", true) { Icon("next", 17.dp) } } }
 
 // ───── «لوحة اليوم»: every sheikh a line, every meeting a block in its hour, and now a line across them ─────
 @Composable fun BoardScreen(q: Query) { val d = q.data; val now = App.tick; var at by remember { mutableIntStateOf(0) }; var led by remember { mutableStateOf(false) }; LaunchedEffect(d != null) { if (d != null && !led) { led = true; val a = agenda(d["halaqat"].list, midnight(now), midnight(now) + 7 * DAY, now, emptyList(), d["excuses"].list).filter { it.state != "off" }; at = a.firstOrNull()?.let { ((midnight(it.at) - midnight(now)) / DAY).toInt() } ?: 0 } }; val start = midnight(now) + at * DAY; var open by remember { mutableStateOf<Meet?>(null) }
@@ -92,7 +89,7 @@ fun lanes(l: List<Meet>): List<List<Meet>> { val out = ArrayList<ArrayList<Meet>
 // ───── Those with the sheikh, the ones who need him first ─────
 /** What stands in this student's way now, or nothing. */
 fun needOf(h: J): String = when { h["missed"].i > 0 -> g("غاب عن لقائه", "غابت عن لقائها"); h["rating"].i == 1 -> g("يعيد وِرده", "تعيد وِردها"); h["openMarks"].i > 2 -> count(h["openMarks"].i, "", "", "كلمات لم تثبت", "كلمةً لم تثبت"); h["practised"].i == 0 && h["portion"].span != null && h["kind"].s != "tafsir" -> g("لم يتدرّب هذا الأسبوع", "لم تتدرّب هذا الأسبوع"); else -> "" }
-@Composable fun StudentsScreen(q: Query) { var find by remember { mutableStateOf("") }; var only by remember { mutableStateOf("") }; val now = App.tick
+@Composable fun StudentsScreen(q: Query) { var find by remember { mutableStateOf("") }; var only by remember { mutableStateOf(if (Nav.text == "=need") "need" else "") }; LaunchedEffect(Unit) { if (Nav.text == "=need") Nav.text = "" }; val now = App.tick
     PageOf(q.load) { val whole = q.data?.get("halaqat")?.list?.filter { !it["student"].no }?.sortedBy { it["next"].n.takeIf { n -> n > 0 } ?: Long.MAX_VALUE }; if (whole == null) { one { Wait(q.error, q.load) }; return@PageOf }
         if (whole.isEmpty()) { one { Card { Empty("people", g("لا طلاب بعد", "لا طالبات بعد"), "يظهرون هنا حين تضعهم الإدارة معك.") } }; return@PageOf }
         fun fits(h: J, w: String) = when (w) { "today" -> h["next"].yes && amman(h["next"].n) == amman(now); "need" -> needOf(h).isNotEmpty(); "great" -> h["rating"].i == 4; else -> true }

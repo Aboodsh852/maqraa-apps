@@ -34,6 +34,8 @@ class Place(val name: String, val page: Int, val ref: Ref? = null)
 object Finder {
     private var book: Array<List<String>>? = null
     @Synchronized private fun all(c: Context) = book ?: c.assets.open("words.txt").bufferedReader().readLines().map { it.split(' ') }.toTypedArray().also { book = it }
+    /** How many words this verse has, known without its page. */
+    fun size(c: Context, r: Ref): Int = all(c).getOrNull(r.index)?.size ?: 0
     /** What is typed, folded as the words of the file were. */
     fun fold(s: String): String { val b = StringBuilder(); for (x in s) when (x) { 'ٱ', 'أ', 'إ', 'آ', 'ا' -> b.append('ا'); 'ى', 'ئ' -> b.append('ي'); 'ؤ' -> b.append('و'); 'ة' -> b.append('ه'); 'ء', 'ـ' -> { }; in 'ب'..'ي' -> b.append(x); in '\u064B'..'\u065F', '\u0670', in '\u06D6'..'\u06ED' -> { }; else -> if (b.isNotEmpty() && b.last() != ' ') b.append(' ') }; return b.toString().trim() }
     private fun bone(s: String) = s.filter { it !in "اوي" }

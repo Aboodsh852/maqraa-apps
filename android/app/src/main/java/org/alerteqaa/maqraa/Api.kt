@@ -137,6 +137,9 @@ object App {
     var tick by mutableStateOf(System.currentTimeMillis())
     var toast by mutableStateOf<Pair<String, Boolean>?>(null)
     val data = mutableStateMapOf<String, J>()
+    /** When each answer reached this phone, so that what is old is never told as new. */
+    private val born = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    fun bornAt(url: String): Long = born[url] ?: File(Api.dir, "kept/${url.replace('/', '_')}").lastModified()
     private val WORTH = Regex("^/(student|supervisor|admin)/(home|progress|notebook|lessons|turns)$|^/notices$")
 
     private fun meOf(u: J) = Me(u["name"].s, u["role"].s, u["gender"].s, u["code"].s, u["child"].yes)
@@ -150,13 +153,13 @@ object App {
         } catch (e: Exception) { offline = true }
         ready = true
     }
-    fun forget() { me = null; data.clear(); Api.secret("me", null); Api.secret("cookie", null); File(Api.dir, "kept").deleteRecursively(); Notify.clear(); Outside.clear() }
-    suspend fun signOut(c: Context) { Recite.stop(); Takes.forget(c); Push.off(); runCatching { Api.post("/auth/logout") }; forget(); Nav.reset(); Khatmas.save(null); Flags.clear(); Pact.choose(0); Api.plain.edit().remove("found").apply(); Nav.sought = ""; Daily.set("day", null, "", "", ""); Dates.on = false; Remind.clear(c) }
+    fun forget() { me = null; data.clear(); born.clear(); Api.secret("me", null); Api.secret("cookie", null); File(Api.dir, "kept").deleteRecursively(); Notify.clear(); Outside.clear() }
+    suspend fun signOut(c: Context) { Recite.stop(); Takes.forget(c); Push.off(); runCatching { Api.post("/auth/logout") }; forget(); Nav.reset(); Khatmas.save(null); Flags.clear(); Pact.choose(0); Api.plain.edit().remove("found").remove("recited").remove("looked").apply(); Handy.clear(); Nav.sought = ""; Daily.set("day", null, "", "", ""); Dates.on = false; Remind.clear(c) }
     fun tell(t: String, warn: Boolean = false) { toast = t to warn }
     fun fail(e: Throwable) { if (e is CancellationException) return; if (e is ApiError && e.status == 401 && e.code == "sign_in") forget(); tell(say(e), true) }
     fun kept(url: String): J? { data[url]?.let { return it }; if (!WORTH.matches(url)) return null; return runCatching { J(JSONObject(File(Api.dir, "kept/${url.replace('/', '_')}").readText())) }.getOrNull() }
     suspend fun load(url: String): J {
-        val d = Api.get(url); data[url] = d; offline = false
+        val d = Api.get(url); born[url] = System.currentTimeMillis(); data[url] = d; offline = false
         if (WORTH.matches(url)) withContext(Dispatchers.IO) { runCatching { File(Api.dir, "kept").mkdirs(); File(Api.dir, "kept/${url.replace('/', '_')}").writeText(d.toString()) } }
         return d
     }
