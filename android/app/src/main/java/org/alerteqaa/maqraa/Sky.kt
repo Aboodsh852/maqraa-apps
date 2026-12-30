@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -278,9 +279,9 @@ fun Home(roll: Roll, load: () -> Unit, me: Me, unread: Int, say: SkySay?, act: S
 }
 /** Who is here, the bell, and nothing else. Over the page it takes the paper, and its words turn to ink. */
 @Composable private fun SkyBar(p: SkyPlan, me: Me, unread: Int, title: String, roll: Roll, solid: Boolean) {
-    val ink by animateColorAsState(if (solid) Purple else Color.White, tween(160), label = ""); val ball by animateColorAsState(if (solid) SkyTint else Color.White.copy(alpha = .16f), tween(160), label = ""); val paper = SkyPaper; val s = roll.s; val style = face(17f, 28f, FontWeight.SemiBold)
+    val ink by animateColorAsState(if (solid) Purple else Color.White, tween(160), label = ""); val ball by animateColorAsState(if (solid) SkyTint else Color.White.copy(alpha = .16f), tween(160), label = ""); val paper = SkyPaper; val soft = with(LocalDensity.current) { 14.dp.toPx() }; val veil = remember(paper, soft) { Brush.verticalGradient(listOf(paper, paper.copy(alpha = 0f)), 0f, soft) }; val s = roll.s; val style = face(17f, 28f, FontWeight.SemiBold)
     val hello = if (me.admin) "السلام عليكم، ${DAYS[weekDay(App.tick)]} ${hijri(App.tick)}" else if (me.name.startsWith("ال")) "السلام عليكم، ${me.name}" else "السلام عليكم يا ${callName(me.name)}"
-    Row(Modifier.fillMaxWidth().drawBehind { val f = ((s.value - roll.paper) / 24.dp.toPx()).coerceIn(0f, 1f); if (f > 0f) drawRect(paper, alpha = .94f * f) }.padding(p.side.dp, p.bar.dp, p.side.dp, 7.dp).heightIn(min = p.barH.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().drawBehind { val f = ((s.value - roll.paper) / 24.dp.toPx()).coerceIn(0f, 1f); if (f > 0f) { drawRect(paper, alpha = f); translate(0f, size.height) { drawRect(veil, size = Size(size.width, soft), alpha = f) } } }.padding(p.side.dp, p.bar.dp, p.side.dp, 7.dp).heightIn(min = p.barH.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
         Box(Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color.White, Color(0xFFE4DCFB)))).clickable(role = Role.Button) { Nav.go("/app/me") }.clearAndSetSemantics { contentDescription = "حسابي"; traversalIndex = -1.9f }, Alignment.Center) { Text(initial(me.name), Modifier.padding(bottom = 3.dp), Color(0xFF4A3E97), style = held(18f, 27f, FontWeight.Bold)) }
         BoxWithConstraints(Modifier.weight(1f), Alignment.CenterStart) { val room = maxWidth
             OneLine(hello, style, ink, room, Modifier.graphicsLayer { alpha = 1 - ((s.value / density - 120) / 60).coerceIn(0f, 1f) }.semantics { traversalIndex = -5f })
