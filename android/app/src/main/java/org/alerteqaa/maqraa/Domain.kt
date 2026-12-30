@@ -27,6 +27,8 @@ class J(private val v: Any?) {
     val list: List<J> get() = (v as? JSONArray)?.let { a -> List(a.length()) { J(a.opt(it)) } } ?: emptyList()
     val orNull: J? get() = if (no) null else this
     override fun toString() = v?.toString() ?: ""
+    /** The same, with one thing in it changed. */
+    fun with(k: String, x: Any?): J { val o = v as? JSONObject ?: return this; return J(JSONObject().apply { o.keys().forEach { put(it, o.opt(it)) }; put(k, x ?: JSONObject.NULL) }) }
 }
 fun obj(vararg p: Pair<String, Any?>): JSONObject = JSONObject().apply { p.forEach { (k, x) -> if (x != null) put(k, when (x) { is Span -> x.json(); is Ref -> x.json(); is List<*> -> JSONArray().also { a -> x.forEach { e -> a.put(when (e) { is Span -> e.json(); is Time -> obj("d" to e.d, "m" to e.m); else -> e }) } }; else -> x }) } }
 
@@ -176,6 +178,9 @@ fun agenda(pairs: List<J>, from: Long, to: Long, now: Long, met: List<J> = empty
     }
     return out.sortedBy { it.at }
 }
+/** When he meets next, as the server said it. If that has gone by since the page was kept, then as his times say: an app opened with no network never waits for yesterday's meeting. */
+fun renewed(h: J, now: Long): J { val at = h["next"].n; if (at == 0L || h["liveAt"].yes || at + max(15, h["duration"].i) * MIN > now) return h
+    return h.with("next", agenda(listOf(h), now, now + 15 * DAY, now).firstOrNull { it.state == "next" }?.at) }
 fun upNext(l: List<Meet>) = l.firstOrNull { it.state == "live" } ?: l.firstOrNull { it.state == "late" } ?: l.firstOrNull { it.state == "next" }
 
 /** What is free in a week, or on real dates: windows filled with meetings side by side around the taken ones. */
