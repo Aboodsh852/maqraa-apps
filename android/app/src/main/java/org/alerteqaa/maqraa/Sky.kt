@@ -91,7 +91,7 @@ val EASE = CubicBezierEasing(.2f, .8f, .2f, 1f)
 
 /** The sky by the hour of the phone's own clock, always within the violet family. The dark look has the night sky, whatever the hour. */
 object Sky {
-    /** Tests choose the hour, and turn the page themselves. */ var only = -1; var roll: Roll? = null
+    /** Tests choose the hour, and turn the page themselves: of the home, and of the screens within. */ var only = -1; var roll: Roll? = null; var list: androidx.compose.foundation.lazy.LazyListState? = null
     /** What rises when the app opens rises once, not at every return to the tab. */ var risen = false
     /** 0 dawn, 1 day, 2 dusk (and the evening with it). */ fun at(minute: Int) = if (minute in 270 until 420) 0 else if (minute in 420 until 990) 1 else 2
     val now: Int get() = if (Shade.night) 3 else if (only >= 0) only else java.time.LocalTime.now().let { at(it.hour * 60 + it.minute) }
@@ -181,7 +181,7 @@ private fun Modifier.sheet(d: Float, half: () -> Float) = drawWithCache {
     onDrawBehind { drawImage(image, dstOffset = at, dstSize = whole); drawPath(path, fill) }
 }
 /** The light itself, still behind everything. When the hour turns, one sky passes slowly into the next. */
-@Composable private fun SkyBack(hour: Int, height: Float, pulled: () -> Float) {
+@Composable fun SkyBack(hour: Int, height: Float, pulled: () -> Float) {
     var was by remember { mutableIntStateOf(hour) }; var now by remember { mutableIntStateOf(hour) }; val a = remember { Animatable(1f) }; val ground = SkyGround
     LaunchedEffect(hour) { if (hour != now) { was = now; now = hour; a.snapTo(0f); a.animateTo(1f, tween(1200)); was = hour } }
     Box(Modifier.fillMaxSize().drawWithCache { val h = height.dp.toPx(); val old = Sky.brush(was, h); val new = Sky.brush(now, h); val whole = Size(size.width, h); onDrawBehind { drawRect(ground); scale(1f, 1 + pulled() / h, Offset.Zero) { if (a.value < 1f) drawRect(old, size = whole); drawRect(new, size = whole, alpha = a.value) } } })
@@ -193,13 +193,13 @@ private fun Modifier.sheet(d: Float, half: () -> Float) = drawWithCache {
 })
 
 /** The button on the seam: the one green thing of the first view. */
-@Composable fun SeamBtn(a: SkyAct, modifier: Modifier = Modifier, live: Boolean = true) {
+@Composable fun SeamBtn(a: SkyAct, modifier: Modifier = Modifier, live: Boolean = true, wide: Boolean = false) {
     val src = remember { MutableInteractionSource() }; val tap = rememberTap(); val night = Shade.night; val ink = if (night || rememberStrong()) Color(0xFF140F2E) else Color.White; val still = rememberStill(); val clock = rememberClock(a.ring && live && !still)
     val fill = if (night) Brush.verticalGradient(0f to Color(0xFFB4EA9C), .3f to Color(0xFF93D877), 1f to Color(0xFF7ECB62)) else GreenFill
-    Box(modifier, Alignment.Center) {
+    Box(if (wide) modifier.fillMaxWidth() else modifier, Alignment.Center) {
         if (a.ring) Canvas(Modifier.matchParentSize().graphicsLayer { }) { val v = if (still) .58f else (clock.value / 1.8f) % 1f; val g = 12.dp.toPx() * v; drawRoundRect(Color(0xFF78C45C), Offset(-g, -g), Size(size.width + 2 * g, size.height + 2 * g), CornerRadius(size.height / 2 + g), alpha = if (still) .32f else .32f * (1 - v)) }
         Row(Modifier.press(src, .97f).soft(29.dp, if (night) Color(0xFF7ECB62) else Leafy, if (night) .28f else .45f, if (night) 30.dp else 22.dp, if (night) 12.dp else 10.dp).clip(CircleShape).background(fill).drawBehind { drawRoundRect(Color.White.copy(alpha = if (night) .45f else .35f), Offset(size.height * .3f, 1.2.dp.toPx()), Size(max(0f, size.width - size.height * .6f), 1.3.dp.toPx()), CornerRadius(3f)) }
-            .clickable(src, ripple(), role = Role.Button) { tap(); a.act() }.semantics { traversalIndex = -3f }.widthIn(min = 252.dp).heightIn(min = 58.dp).padding(horizontal = 30.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            .clickable(src, ripple(), role = Role.Button) { tap(); a.act() }.then(if (wide) Modifier.fillMaxWidth() else Modifier.semantics { traversalIndex = -3f }.widthIn(min = 252.dp)).heightIn(min = 58.dp).padding(horizontal = 30.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             if (a.icon.isNotEmpty()) Icon(a.icon, 22.dp, ink, 2.1f); Txt(a.t, face(19f, 28f, FontWeight.Bold), ink, TextAlign.Center, modifier = Modifier.weight(1f, false)) }
     }
 }
