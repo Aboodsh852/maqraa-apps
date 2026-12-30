@@ -69,7 +69,7 @@ object Finder {
         rows(list.distinctBy { it.ref.code }.take(most), { it.ref.code }) { f -> FoundCard(f, list.filter { it.ref == f.ref }) { open(pageOf(f.ref), Triple(f.ref.s, f.ref.a, f.from)) } }
         if (n > most) one { Btn("المزيد", Look.Soft, small = true) { most += 20 } } } }
 @Composable private fun FoundCard(f: Found, same: List<Found>, act: () -> Unit) { val w by produceState<List<Word>?>(null, f.ref) { value = runCatching { Quran.words(Span(f.ref, f.ref)) }.getOrDefault(emptyList()) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = act).padding(vertical = 14.dp), Arrangement.spacedBy(8.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { Txt("${SURAHS[f.ref.s - 1]} ${ar(f.ref.a)}", face(15f, 24f, FontWeight.SemiBold), modifier = Modifier.weight(1f)); EndNote("صفحة ${ar(pageOf(f.ref))}") }
+    Column(Modifier.fillMaxWidth().reach(act).padding(vertical = 14.dp), Arrangement.spacedBy(8.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { Txt("${SURAHS[f.ref.s - 1]} ${ar(f.ref.a)}", face(15f, 24f, FontWeight.SemiBold), modifier = Modifier.weight(1f)); EndNote("صفحة ${ar(pageOf(f.ref))}") }
         val l = w; if (l == null) Spacer(Modifier.height(46.dp)) else if (l.isEmpty()) Txt("تظهر كلماتها حين يتّصل هاتفك", T.bodySmall) else { val from = if (l.size <= 26) 0 else maxOf(0, f.from - 9); Glyphs(l.drop(from).take(26), 25f, under = { x -> if (!x.end && same.any { x.w in it.from..it.to }) 2 else 0 }) } } }
 
 // ───── Marks he puts in the mushaf himself. They stay on the phone ─────

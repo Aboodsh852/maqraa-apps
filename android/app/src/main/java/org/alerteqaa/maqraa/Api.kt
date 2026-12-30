@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,6 +50,8 @@ object Api {
     lateinit var plain: SharedPreferences
     /** Tests answer from saved files instead of the network. */
     var fake: ((String, String, JSONObject?) -> String)? = null
+    /** Where the network and the files are waited for. */
+    var io: CoroutineDispatcher = Dispatchers.IO
 
     fun start(c: Context) {
         dir = c.filesDir
@@ -69,7 +72,7 @@ object Api {
 
     suspend fun get(path: String) = call("GET", path, null)
     suspend fun post(path: String, body: JSONObject = JSONObject()) = call("POST", path, body)
-    private suspend fun call(method: String, path: String, body: JSONObject?): J = withContext(Dispatchers.IO) {
+    private suspend fun call(method: String, path: String, body: JSONObject?): J = withContext(io) {
         fake?.let { return@withContext J(JSONObject(it(method, path, body))) }
         val r = Request.Builder().url("$site/api$path").header("user-agent", agent).header("accept", "application/json")
         cookie?.let { r.header("cookie", it) }
@@ -160,7 +163,7 @@ object App {
     fun kept(url: String): J? { data[url]?.let { return it }; if (!WORTH.matches(url)) return null; return runCatching { J(JSONObject(File(Api.dir, "kept/${url.replace('/', '_')}").readText())) }.getOrNull() }
     suspend fun load(url: String): J {
         val d = Api.get(url); born[url] = System.currentTimeMillis(); data[url] = d; offline = false
-        if (WORTH.matches(url)) withContext(Dispatchers.IO) { runCatching { File(Api.dir, "kept").mkdirs(); File(Api.dir, "kept/${url.replace('/', '_')}").writeText(d.toString()) } }
+        if (WORTH.matches(url)) withContext(Api.io) { runCatching { File(Api.dir, "kept").mkdirs(); File(Api.dir, "kept/${url.replace('/', '_')}").writeText(d.toString()) } }
         return d
     }
     fun refresh(vararg urls: String) = scope.launch { for (u in urls) runCatching { load(u) } }

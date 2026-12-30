@@ -119,7 +119,7 @@ fun spanText(x: Span): String {
 }
 fun minutes(n: Int) = count(n, "دقيقة", "دقيقتان", "دقائق", "دقيقة")
 fun meetings(n: Int) = if (n == 0) "لا لقاءات" else count(n, "لقاءٌ واحد", "لقاءان", "لقاءات", "لقاءً")
-fun students(n: Int) = if (n == 0) "لا أحد بعد" else count(n, "طالبٌ واحد", "طالبان", "طلاب", "طالبًا")
+fun students(n: Int, f: Boolean = false) = if (n == 0) "لا أحد بعد" else if (f) count(n, "طالبةٌ واحدة", "طالبتان", "طالبات", "طالبةً") else count(n, "طالبٌ واحد", "طالبان", "طلاب", "طالبًا")
 fun pagesText(n: Int) = count(n, "صفحةٌ واحدة", "صفحتان", "صفحات", "صفحة")
 fun initial(name: String) = name.replace(Regex("[\u064B-\u0670\u065F]"), "").removePrefix("ال").trim().take(1)
 fun callName(name: String): String { val w = name.trim().split(Regex("\\s+")); return if (w.size > 1 && w[0] in setOf("شيخ", "شيخة", "عبد", "أبو", "ابو", "أم", "ام", "نور", "سيف", "صلاح", "شمس", "ضياء", "عماد", "محيي", "تقي")) w[0] + " " + w[1] else w[0] }
@@ -139,6 +139,8 @@ fun fullDate(at: Long) = "${dayMonth(at)} ${ar(date(at).year)}"
 fun monthYear(at: Long) = date(at).let { "${MONTHS[it.monthValue - 1]} ${ar(it.year)}" }
 fun hijri(at: Long, year: Boolean = false) = HijrahDate.from(date(at).toLocalDate()).let { "${ar(it.get(ChronoField.DAY_OF_MONTH))} ${HIJRI[it.get(ChronoField.MONTH_OF_YEAR) - 1]}${if (year) " ${ar(it.get(ChronoField.YEAR))}" else ""}" }
 fun day(at: Long, now: Long = System.currentTimeMillis()): String = when (val d = dayIndex(at) - dayIndex(now)) { 0L -> "اليوم"; 1L -> "غدًا"; -1L -> "أمس"; -2L -> "أوّل أمس"; in 2L..6L -> DAYS[weekDay(at)]; else -> dayMonth(at) }
+/** The heading of a day gone by: when it is told by its date, by its name too. */
+fun dayHead(at: Long, now: Long = System.currentTimeMillis()): String { val t = day(at, now); return if (t == dayMonth(at)) "${DAYS[weekDay(at)]} $t" else t }
 fun whenText(at: Long, now: Long = System.currentTimeMillis()) = "${day(at, now)} ${clock(at)}"
 fun until(at: Long, now: Long): String { val m = ((at - now) / MIN.toDouble()).roundToInt(); if (m <= 0) return "حان وقته"; if (m < 60) return "بعد " + count(m, "دقيقة", "دقيقتين", "دقائق", "دقيقة"); val h = (m / 60.0).roundToInt(); return if (h < 24) "بعد " + count(h, "ساعة", "ساعتين", "ساعات", "ساعة") else "" }
 fun stopwatch(ms: Long): String { val s = max(0, ms / 1000); return ar(if (s >= 3600) "%d:%02d:%02d".format(java.util.Locale.ROOT, s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(java.util.Locale.ROOT, s / 60, s % 60)) }

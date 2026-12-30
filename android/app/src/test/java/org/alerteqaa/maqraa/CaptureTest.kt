@@ -31,7 +31,7 @@ class CaptureTest {
     @get:Rule val rule = createComposeRule()
     private val out = File("build/pictures").apply { mkdirs() }
     /** The phone is in Amman, as its people are. */
-    init { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Amman")) }
+    init { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Amman")); Api.io = kotlinx.coroutines.Dispatchers.IO }
     private fun answers(code: String) = JSONObject(javaClass.classLoader!!.getResource("answers/$code.json")!!.readText())
 
     /** The window as a phone gives it: without the test's own title over it, the sky under the clock, and the phone's three buttons, or its thin line, at the foot. */
@@ -40,6 +40,8 @@ class CaptureTest {
         androidx.core.view.ViewCompat.dispatchApplyWindowInsets(v, androidx.core.view.WindowInsetsCompat.Builder().setInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars(), androidx.core.graphics.Insets.of(0, clock, 0, 0)).setInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars(), androidx.core.graphics.Insets.of(0, 0, 0, foot)).build()) }
     /** [tick]: the hour it is on the phone; [hour]: the sky, 0 dawn, 1 day, 2 dusk; [roll]: how far the page is rolled, in pixels, once everything has come; [rests]: how many quarters of a second it is given; [net]: without it no answer ever comes; [change]: the saved answers made to say what this picture needs; [mid]: what happens while the page is open; [extra]: what stands over the screen. */
     private fun shoot(code: String, screens: List<Pair<String, String>>, night: Boolean = false, tick: Long = System.currentTimeMillis(), hour: Int = 1, roll: Int = 0, rests: Int = if (roll > 0) 56 else 16, net: Boolean = true, change: (JSONObject) -> Unit = { }, mid: () -> Unit = { }, extra: @androidx.compose.runtime.Composable () -> Unit = { }, look: (() -> Unit)? = null) {
+        // the answers come back on the main thread, as on a phone. The test's own dispatcher goes on with them wherever they arrive: on the network's thread, while the screen is being composed, and now and then Compose itself fell («scope is null»)
+        Api.io = kotlinx.coroutines.Dispatchers.Main
         val all = answers(code).also(change); val missing = LinkedHashSet<String>(); App.tick = tick; Sky.only = hour; Challenge.show = -1
         Api.fake = { _, path, _ -> if (!net) throw ApiError(0, "offline"); all.optJSONObject(path)?.toString() ?: run { missing += path; throw ApiError(404, "not_found") } }
         val c = RuntimeEnvironment.getApplication(); runCatching { androidx.work.WorkManager.initialize(c, androidx.work.Configuration.Builder().build()) }; Api.start(c); Notify.start(c); Ear.pretend = true; Ear.check(c); Shade.mode = if (night) 2 else 0; Pact.choose(if (code == "333333") 5 else 0); Khatmas.save(if (code == "333333") Khatma(amman(System.currentTimeMillis()) - 9, 60, 88, (1..9L).associate { amman(System.currentTimeMillis()) - it to (it * 5 % 13).toInt() }, 1200, 1) else null)
@@ -48,8 +50,10 @@ class CaptureTest {
         var view: android.view.View? = null; rule.mainClock.autoAdvance = false // what moves by itself never rests: the clock is ours
         rule.setContent { view = LocalView.current; MaqraaTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Surface(Modifier.fillMaxSize(), color = Ground, contentColor = Purple) { Root(); extra() } } } }
         for ((name, href) in screens) {
-            rule.runOnUiThread { Nav.asked = false; Nav.reset(); Nav.go(href); look?.invoke() }
-            val home = href == "/app"; repeat(if (name == "mushaf" || name.startsWith("home") || name.startsWith("game")) 56 else rests) { i -> rule.runOnUiThread { phone(view!!); if (i == 36) mid(); if (i == 40 && roll > 0 && !home) Sky.list!!.dispatchRawDelta(roll.toFloat()); if (i >= 36 && roll > 0 && home) Sky.roll!!.s.let { s -> s.dispatchRawDelta(roll - s.value.toFloat()) } }; rest() } // under fifteen seconds: then the clock of the phone turns by itself
+            rule.runOnUiThread { Sky.list = null; Nav.asked = false; Nav.reset(); Nav.go(href); look?.invoke() } // the list of the screen before is not this one's
+            val home = href == "/app"; repeat(if (name == "mushaf" || name.startsWith("home") || name.startsWith("game")) 56 else rests) { i -> rule.runOnUiThread { phone(view!!); App.tick = tick; if (i == 36) mid(); if (i == 40 && roll > 0 && !home) checkNotNull(Sky.list) { "$name has not told its list" }.dispatchRawDelta(roll.toFloat()); if (i >= 36 && roll > 0 && home) Sky.roll!!.s.let { s -> s.dispatchRawDelta(roll - s.value.toFloat()) } }; rest() } // the clock of the phone turns by itself every fifteen seconds: it is held at the hour of the picture
+            if (App.tick != tick) { rule.runOnUiThread { App.tick = tick }; rest() }
+            if (!home && !skyless(href) && href != "/app/deck") { assertTrue("$name has not told its list", Sky.list != null); assertTrue("$name: its sky takes ${Sky.peak} of the screen", Sky.peak in .05f..(.351f)) }
             if (roll > 0 && !home) assertTrue("$name did not roll", Sky.list!!.canScrollBackward); if (roll > 0 && home) Sky.roll!!.s.let { s -> assertTrue("$name has nothing to roll", s.maxValue > 400); assertTrue("$name did not roll: ${s.value} of ${s.maxValue}", s.value >= minOf(roll, s.maxValue) - 60) }
             val v = view!!.rootView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); rule.runOnUiThread { v.draw(Canvas(b)); over(b) }
             File(out, "$code-$name${if (night) "-night" else ""}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -128,6 +132,10 @@ class CaptureTest {
     /** Nothing in it yet: the sky says so, the page draws it. */
     @Test fun innerEmpty() = shoot("333333", listOf("empty-times" to "/app/times", "empty-turns" to "/app/turns", "empty-path" to "/app/path", "empty-notices" to "/app/notices", "empty-notebook" to "/app/notebook", "empty-review" to "/app/review", "empty-practice" to "/app/practice", "empty-khatma" to "/app/khatma"), tick = later(), rests = 26, look = { Khatmas.save(null) }, change = { o -> val no = org.json.JSONArray(); o.getJSONObject("/student/home").put("halaqat", no).put("last", JSONObject.NULL).put("words", 0).put("meetings", no).put("marks", no).put("run", 0)
         o.put("/student/turns", JSONObject().put("turns", no).put("more", false)); o.put("/student/mushaf", JSONObject().put("turns", no).put("marks", no)); o.getJSONObject("/student/days").put("days", no); o.put("/notices", JSONObject().put("notices", no).put("unread", 0).put("more", false)); o.put("/student/notebook", JSONObject().put("lessons", no).put("questions", no)); o.getJSONObject("/student/progress").getJSONObject("hifz").put("pages", 0).put("queue", no) })
+    /** Recordings of his own: the three circles on the seam, and the rows that a long touch deletes. */
+    @Test fun innerTakes() { val dir = File(RuntimeEnvironment.getApplication().filesDir, "takes").apply { mkdirs() }; for ((n, x) in listOf("67-19-67-25" to 42, "67-19-67-25" to 75, "66-1-66-7" to 11).withIndex()) { val f = "${x.first}-${System.currentTimeMillis() - (n + 1) * DAY}-${x.second}"; File(dir, "$f.m4a").writeBytes(ByteArray(64)); File(dir, "$f.wave").writeText(List(52) { i -> i * 7 % 10 / 10f }.joinToString(",")) }
+        try { shoot("333333", listOf("takes" to "/app/voice"), tick = later(), rests = 26, change = { student(it, later(), 180) }) } finally { dir.deleteRecursively() } }
+    @Test fun innerTakesRolled() { val dir = File(RuntimeEnvironment.getApplication().filesDir, "takes").apply { mkdirs() }; File(dir, "67-19-67-25-${System.currentTimeMillis() - DAY}-42.m4a").writeBytes(ByteArray(64)); try { shoot("333333", listOf("takes-rolled" to "/app/voice"), true, later(), roll = 900, change = { student(it, later(), 180) }) } finally { dir.deleteRecursively() } }
     /** The network goes while he looks; and it was never there. */
     @Test fun innerOffline() = shoot("333333", listOf("offline-notices" to "/app/notices", "offline-times" to "/app/times", "offline-me" to "/app/me"), tick = later(), hour = 2, rests = 56, change = { student(it, later(), 180) }, mid = { App.offline = true })
     @Test fun innerNothing() = shoot("333333", listOf("nothing-times" to "/app/times", "nothing-turns" to "/app/turns", "nothing-path" to "/app/path"), rests = 26, net = false)
@@ -138,6 +146,8 @@ class CaptureTest {
     /** She teaches, and her students are girls. */
     @Test fun innerSheikha() = shoot("222222", (staff + ("student" to "/app/students/${first("222222", "/supervisor/home")}")).map { (n, h) -> "she-$n" to h }, tick = clockAt(17, 28), hour = 2, rests = 26, change = { evening(it, clockAt(17, 28)); it.getJSONObject("/me").getJSONObject("user").put("name", "شيخة الحفظ").put("gender", "f") })
     @Config(sdk = [35], application = Application::class, qualifiers = "ar-w360dp-h640dp-xhdpi", fontScale = 1.3f) @Test fun innerSheikhSmall() = shoot("222222", staff.map { (n, h) -> "small-$n" to h }, tick = clockAt(17, 28), hour = 2, rests = 26, change = { evening(it, clockAt(17, 28)) })
+    /** With the largest words of the phone. */
+    @Config(sdk = [35], application = Application::class, qualifiers = "ar-w390dp-h844dp-xhdpi", fontScale = 1.8f) @Test fun innerSheikhHuge() = shoot("222222", (staff + ("student" to "/app/students/${first("222222", "/supervisor/home")}")).map { (n, h) -> "huge-$n" to h }, tick = clockAt(17, 28), hour = 2, rests = 26, change = { evening(it, clockAt(17, 28)) })
     @Test fun innerSheikhRolled() = shoot("222222", listOf("students-rolled" to "/app/students"), tick = clockAt(17, 28), hour = 2, roll = 500, change = { evening(it, clockAt(17, 28)) })
     @Test fun innerSheikhEmpty() = shoot("222222", (staff + ("questions" to "/app/questions")).map { (n, h) -> "empty-$n" to h }, rests = 26, change = { val no = org.json.JSONArray(); it.getJSONObject("/supervisor/home").put("halaqat", no).put("met", no).put("excuses", no); it.getJSONObject("/supervisor/plans").put("students", no); it.put("/supervisor/questions", JSONObject().put("questions", no)) })
     private val rule4 = listOf("requests" to "/app/requests", "calendar" to "/app/calendar", "people" to "/app/people", "report" to "/app/report", "board" to "/app/board", "deck" to "/app/deck")
@@ -147,6 +157,21 @@ class CaptureTest {
     @Config(sdk = [35], application = Application::class, qualifiers = "ar-w360dp-h640dp-xhdpi", fontScale = 1.3f) @Test fun innerAdminSmall() = shoot("111111", rule4.map { (n, h) -> "small-$n" to h }, tick = clockAt(15, 10), rests = 26, change = { afternoon(it, clockAt(15, 10)) })
     @Test fun innerAdminRolled() = shoot("111111", listOf("people-rolled" to "/app/people", "report-rolled" to "/app/report"), tick = clockAt(15, 10), roll = 700, change = { afternoon(it, clockAt(15, 10)) })
     @Test fun innerAdminEmpty() = shoot("111111", listOf("empty-requests" to "/app/requests"), rests = 26, change = { it.put("/admin/requests", JSONObject().put("requests", org.json.JSONArray())); it.put("/admin/wants", JSONObject().put("wants", org.json.JSONArray())) })
+    /** A sky keeps under a third and a little of the phone: the line leaves it first, then the sentence is smaller; and what must be said there stays. */
+    @Test fun skiesYield() { fun high(one: Boolean, whole: Boolean): Float { return LowPlan(360f, 640f, 24f, (if (whole) 49.4f else 41.6f) + (if (one) 27.3f else 0f), 62f, 0f).s }
+        assertEquals(true to true, yields(.35f * 844, false) { a, b -> high(a, b) }); assertEquals(false to true, yields(.35f * 640, false) { a, b -> high(a, b) }); assertEquals(true to false, yields(.35f * 640, true) { a, b -> high(a, b) }); assertEquals(false to false, yields(100f, false) { a, b -> high(a, b) })
+        // the steps of a course stand under the name: the sentence begins lower by as much
+        assertEquals(LowPlan(390f, 844f, 36f, 59f, 30f, 0f).s + 9, LowPlan(390f, 844f, 36f, 59f, 30f, 0f, 9f).s, .01f) }
+    /** The widget of an app that was not opened since yesterday: never yesterday's meeting as the next. */
+    @Test fun cards() { val now = clockAt(14, 0); fun line(vararg at: Long) = at.map { obj("at" to it, "end" to it + 30 * MIN, "id" to "h$it", "who" to "عمر") }
+        val d = J(obj("role" to "supervisor", "at" to now - 20 * HOUR, "id" to "old", "who" to "سعد", "done" to 3, "all" to 3, "day" to amman(now) - 1, "line" to line(now - 20 * HOUR, now + 2 * HOUR, now + 26 * HOUR)))
+        cardAt(d, now).let { assertEquals(now + 2 * HOUR, it["at"].n); assertEquals("عمر", it["who"].s); assertEquals(0, it["done"].i); assertEquals(1, it["all"].i) }; assertEquals(now - 20 * HOUR, cardAt(d, now - 20 * HOUR + 10 * MIN)["at"].n); assertEquals(0L, cardAt(d, now + 40 * HOUR)["at"].n)
+        assertEquals(0L, cardAt(J(obj("role" to "student", "at" to now - 20 * HOUR)), now)["at"].n); assertEquals(now + HOUR, cardAt(J(obj("role" to "student", "at" to now + HOUR)), now)["at"].n) }
+    /** What is said of days and of what there was none of. */
+    @Test fun words() { Zone.amman = true; App.me = Me("سعد", "student", "m", "1", false); val now = clockAt(14, 0); assertEquals("أمس", dayHead(now - DAY, now)); assertEquals("${DAYS[weekDay(now - 9 * DAY)]} ${dayMonth(now - 9 * DAY)}", dayHead(now - 9 * DAY, now))
+        val month = answers("333333").getJSONObject("/student/month"); month.put("reviewed", 0); monthText(J(month)).let { assertTrue(it, "وراجع" !in it && "\nحضر " in it) }; month.put("gender", "f").put("reviewed", 3); monthText(J(month)).let { assertTrue(it, "\nحضرت " in it && "وراجعت ٣ صفحات" in it) }
+        // yesterday's answer, opened today: the day that is ringed is today
+        assertEquals(amman(App.tick), Pact.today(listOf(J(obj("day" to amman(App.tick) - 3, "on" to true))))); assertEquals("طالبتان", students(2, true)); assertEquals("طالبان", students(2)) }
     /** What the low skies say, with one, two, three, eleven and none. */
     @Test fun lowSkies() { Zone.amman = true; val now = clockAt(14, 0); App.me = Me("يوسف", "student", "m", "1", false)
         timesSticks(listOf(now + 3 * HOUR, now + DAY), now + 3 * HOUR, now).let { assertEquals(28, it.size); assertEquals(listOf(2, 1, 0), it.take(3).map { x -> x.c }); assertEquals(listOf(30f, 24f, 8f), it.take(3).map { x -> x.h }) }; assertEquals(0, timesSticks(emptyList(), null, now).count { it.c > 0 })

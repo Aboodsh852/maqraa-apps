@@ -85,9 +85,10 @@ fun sheikhSeason(log: List<J>, s: J?, now: Long): List<Leafpage> { val since = n
 
 // ───── «عهد الأسبوع»: how many days he promises himself. It is kept even when one day slips ─────
 object Pact { var days by mutableIntStateOf(0); private set; fun start() { days = Api.plain.getInt("pact", 0) }; fun choose(n: Int) { days = n; Api.plain.edit().putInt("pact", n).apply() }
-    /** How many days of this week he has kept. Its week begins on Sunday. */ fun kept(week: List<J>): Int { val today = week.lastOrNull()?.get("day")?.n ?: 0L; val dow = Math.floorMod(today + 4, 7L); return week.count { it["on"].yes && it["day"].n >= today - dow } } }
+    /** The day it is, though what was kept is of yesterday. */ fun today(week: List<J>): Long = maxOf(week.lastOrNull()?.get("day")?.n ?: 0L, amman(App.tick))
+    /** How many days of this week he has kept. Its week begins on Sunday. */ fun kept(week: List<J>): Int { val today = Pact.today(week); val dow = Math.floorMod(today + 4, 7L); return week.count { it["on"].yes && it["day"].n >= today - dow } } }
 /** The pact and the week it is counted in, one part: seven seats from Sunday, today ringed. */
-@Composable fun PactCard(week: List<J>) { val today = week.lastOrNull()?.get("day")?.n ?: amman(App.tick); val dow = Math.floorMod(today + 4, 7L).toInt(); val n = Pact.kept(week); val can = 6 - dow + if (week.lastOrNull()?.get("on")?.yes == true) 0 else 1; val kept = Pact.days > 0 && n >= Pact.days
+@Composable fun PactCard(week: List<J>) { val today = Pact.today(week); val dow = Math.floorMod(today + 4, 7L).toInt(); val n = Pact.kept(week); val can = 6 - dow + if (week.any { it["day"].n == today && it["on"].yes }) 0 else 1; val kept = Pact.days > 0 && n >= Pact.days
     var edit by remember { mutableStateOf(false) }; val pick = Pact.days == 0 || edit; Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (pick) { Heading(g("كم يومًا تعمل فيه؟", "كم يومًا تعملين فيه؟"), if (edit) "كما كان" else "", act = if (edit) ({ edit = false }) else null); Tiles((3..7).map { it to ar(it) }, 5, { it == Pact.days }) { Pact.choose(it); edit = false } }
         else Heading("عهدك ${mapOf(3 to "ثلاثة أيّام", 4 to "أربعة أيّام", 5 to "خمسة أيّام", 6 to "ستّة أيّام", 7 to "الأسبوع كلّه")[Pact.days] ?: ar(Pact.days)}", g("غيّره", "غيّريه"), g("غيّر عهدك", "غيّري عهدك")) { edit = true }

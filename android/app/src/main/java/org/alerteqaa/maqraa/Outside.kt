@@ -44,14 +44,20 @@ import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
 
+/** What was kept for the widgets, told at this hour, though the app was not opened since: a meeting that has gone by gives its place to the one after it, and what was done yesterday is not today's. */
+fun cardAt(d: J, now: Long): J { val l = d["line"].list; val student = d["role"].s == "student"; var x = d
+    if (l.isNotEmpty()) { val m = l.firstOrNull { it["end"].n > now }; x = x.with("at", m?.get("at")?.n ?: 0L).with("id", m?.get("id")?.s).with("who", m?.get("who")?.s); if (!student) x = x.with("wird", m?.get("wird")?.s) } else if (d["at"].n > 0 && d["at"].n < now - 2 * HOUR) x = x.with("at", 0L)
+    if (d["day"].yes && d["day"].n != amman(now)) x = x.with("done", 0).with("all", if (student) d["all"].i else l.count { amman(it["at"].n) == amman(now) })
+    return x }
 /** What the maqraa shows outside its own window: on the home screen, in the phone's calendar, under the icon and in the quick settings. */
 object Outside {
     private lateinit var c: Context; fun start(x: Context) { c = x.applicationContext }
-    val card: J get() = J(runCatching { JSONObject(Api.secret("outside") ?: "{}") }.getOrDefault(JSONObject()))
+    val card: J get() = cardAt(J(runCatching { JSONObject(Api.secret("outside") ?: "{}") }.getOrDefault(JSONObject())), System.currentTimeMillis())
     /** From the last known home page: called whenever it changes. */
     fun keep(home: J, me: Me) { if (!::c.isInitialized) return; val now = System.currentTimeMillis(); val pairs = home["halaqat"].list; val sorry = if (me.student) pairs.flatMap { h -> h["excused"].list.map { J(obj("halaqa" to h["id"].s, "at" to it.n)) } } else home["excuses"].list
         val l = agenda(pairs, now - 30 * MIN, now + 14 * DAY, now, if (me.student) emptyList() else home["met"].list, sorry).filter { it.open }; val x = l.firstOrNull(); val steps = if (me.student) stepsOf(home, App.data["/student/progress"]) else emptyList(); val day = agenda(pairs, midnight(now), midnight(now) + DAY, now, home["met"].list, sorry)
-        Api.secret("outside", obj("role" to me.role, "f" to me.f, "at" to (x?.at ?: 0L), "id" to x?.h?.get("id")?.s, "who" to if (me.student) x?.h?.get("supervisor")?.s else x?.h?.get("student")?.get("name")?.s, "wird" to (if (me.student) pairs.filter { it["kind"].s != "tafsir" }.firstNotNullOfOrNull { it["portion"].span } else x?.h?.get("portion")?.span)?.let(::spanText), "done" to if (me.student) steps.count { it.done } else day.count { it.state == "done" || it.state == "away" }, "all" to if (me.student) steps.size else day.count { it.state != "off" }, "run" to home["run"].i).toString())
+        Api.secret("outside", obj("role" to me.role, "f" to me.f, "at" to (x?.at ?: 0L), "id" to x?.h?.get("id")?.s, "who" to if (me.student) x?.h?.get("supervisor")?.s else x?.h?.get("student")?.get("name")?.s, "wird" to (if (me.student) pairs.filter { it["kind"].s != "tafsir" }.firstNotNullOfOrNull { it["portion"].span } else x?.h?.get("portion")?.span)?.let(::spanText), "done" to if (me.student) steps.count { it.done } else day.count { it.state == "done" || it.state == "away" }, "all" to if (me.student) steps.size else day.count { it.state != "off" }, "run" to home["run"].i,
+            "day" to amman(now), "line" to l.take(20).map { m -> obj("at" to m.at, "end" to m.at + max(15, m.h["duration"].i) * MIN, "id" to m.h["id"].s, "who" to if (me.student) m.h["supervisor"].s else m.h["student"]["name"].s, "wird" to if (me.student) null else m.h["portion"].span?.let(::spanText)) }).toString())
         refresh(); shortcuts(me); if (Dates.on && !me.admin) App.scope.launchQuiet { withContext(Dispatchers.IO) { Dates.sync(c, l, me) } } }
     fun refresh() { if (!::c.isInitialized) return; val m = AppWidgetManager.getInstance(c) ?: return; for (k in listOf(MeetWidget::class.java, DayWidget::class.java)) runCatching { val ids = m.getAppWidgetIds(ComponentName(c, k)); if (ids.isNotEmpty()) c.sendBroadcast(Intent(c, k).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)) }; if (Build.VERSION.SDK_INT >= 24) runCatching { TileService.requestListeningState(c, ComponentName(c, MeetTile::class.java)) } }
     fun clear() { if (!::c.isInitialized) return; Api.secret("outside", null); refresh(); runCatching { ShortcutManagerCompat.removeAllDynamicShortcuts(c) }; App.scope.launchQuiet { withContext(Dispatchers.IO) { Dates.drop(c) } } }
