@@ -14,14 +14,14 @@ struct ReadSheet: View {
     let h: J, done: (Bool) -> Void
     @Environment(\.dismiss) private var dismiss
     private var lesson: Bool { h["kind"].s == "tafsir" }
-    private func leave(_ href: String, _ x: Span) { dismiss(); Task { try? await Task.sleep(for: .milliseconds(400)); if !lesson { Store.shared.span = x }; Store.shared.go(href) } }
+    private func leave(_ href: String, _ x: Span?) { dismiss(); Task { try? await Task.sleep(for: .milliseconds(400)); if let x { Store.shared.span = x }; Store.shared.go(href) } }
     var body: some View {
         let x: Span = h["portion"].span ?? Span(1, 1, 1, 7)
-        SheetBox(spanText(x), Shelf.shared.has(x) ? "صوته محفوظٌ على هاتفك، تسمعه بلا إنترنت" : "") {
-            Side { Listen(x, lesson ? "lesson" : "wird"); if !lesson { Chip(g("تدرّب على حفظه", "تدرّبي على حفظه"), icon: "phones") { leave("/app/practice", x) }; Chip(g("تحدَّ حفظك", "تحدَّي حفظكِ"), icon: "tiles") { leave("/app/challenge", x) } }; TwinLink(x, chip: true) }
+        SheetBox(spanText(x), Shelf.shared.has(x) ? g("صوته محفوظٌ على هاتفك، تسمعه بلا إنترنت", "صوته محفوظٌ على هاتفك، تسمعينه بلا إنترنت") : "") {
+            Side { Listen(x, lesson ? "lesson" : "wird"); if !lesson { Chip(g("تدرّب على حفظه", "تدرّبي على حفظه"), icon: "phones") { leave("/app/practice", x) }; Chip(g("تحدَّ حفظك", "تحدَّي حفظكِ"), icon: "tiles") { leave("/app/challenge", x) } }; Chip("في المصحف", icon: "page") { Store.shared.page = pageOf(x.from); leave("/app/mushaf", nil) }; TwinLink(x, chip: true) }
             Passage(x, 30)
-            if h["read"].yes { Check(g("قرأتَه اليوم", "قرأتِه اليوم"), "يراه " + g("شيخك", "معلّمتك"), on: true, set: { _ in done(false); dismiss() }) } else { Btn("قرأتُه", .go, icon: "check") { done(true); dismiss() } }
-            if let r = h["review"].span { Line("ومراجعتك: " + spanText(r), "في «مراجعة اليوم»", "swap", act: { dismiss(); Task { try? await Task.sleep(for: .milliseconds(400)); Store.shared.go("/app/review") } }) }
+            if h["read"].yes { Check(g("قرأتَه اليوم", "قرأتِه اليوم"), g("يراه شيخك", "تراه معلّمتك"), on: true, set: { _ in done(false); dismiss() }) } else { Btn("قرأتُه", .go, icon: "check") { done(true); dismiss() } }
+            if let r = h["review"].span { Line("ومراجعتك: " + spanText(r), "في «مراجعة اليوم»", "swap", act: { leave("/app/review", nil) }) }
         }
     }
 }
@@ -53,20 +53,23 @@ struct BookSheet: View {
     private var about: String { let who: String = h["supervisor"].s; return h["name"].s + (who.isEmpty ? "" : "، مع " + who) + "، " + minutes(h["duration"].i) }
     private var tight: Bool { at.map { $0 - Store.shared.tick < 2 * HOUR } ?? false }
     var body: some View {
-        SheetBox(at.map { whenText($0) } ?? "احجز لقاءً بديلًا", about) {
+        SheetBox(at.map { whenText($0) } ?? g("احجز لقاءً بديلًا", "احجزي لقاءً بديلًا"), about) {
             if !h["moved"].no, at == h["next"].i { Txt("نُقل عن " + whenText(h["moved"]["at"].i), .caption); if h["moved"]["note"].yes { Note(h["moved"]["note"].s) } }
             if at != nil { Seg([(false, g("انقله", "انقليه")), (true, g("اعتذر عنه", "اعتذري عنه"))], sorry) { sorry = $0 } }
-            if sorry { excuse } else if tight { Warn("بقي على موعده أقلّ من ساعتين، فلا يُنقل. اعتذر عنه، ثم احجز بديلًا.") } else { Load(base + "/free") { move($0) } }
+            if sorry { excuse } else if tight { Warn(g("بقي على موعده أقلّ من ساعتين، فلا يُنقل. اعتذر عنه، ثم احجز بديلًا.", "بقي على موعده أقلّ من ساعتين، فلا يُنقل. اعتذري عنه، ثم احجزي بديلًا.")) } else { Load(base + "/free") { move($0) } }
         }
     }
     @ViewBuilder private var excuse: some View {
-        Tiles(["سفر", "مرض", "عملٌ أو دراسة", "ظرفٌ عائليّ"].map { ($0, $0) }, 2, on: { $0 == why }, pick: { why = why == $0 ? "" : $0 }); Field("أو اكتبه (إن شئت)", $why)
-        Btn("أرسل الاعتذار", icon: "send", on: !w.busy) { w.run("وصل اعتذارك شيخك. ولك أن تحجز بديلًا.", then: close) { try await Api.post(base + "/excuse", ["at": at, "reason": why]) } }
+        Tiles(["سفر", "مرض", "عملٌ أو دراسة", "ظرفٌ عائليّ"].map { ($0, $0) }, 2, on: { $0 == why }, pick: { why = why == $0 ? "" : $0 }); Field(g("أو اكتبه (إن شئت)", "أو اكتبيه (إن شئتِ)"), $why)
+        Btn(g("أرسل الاعتذار", "أرسلي الاعتذار"), icon: "send", on: !w.busy) { w.run(g("وصل اعتذارك شيخك. ولك أن تحجز بديلًا.", "وصل اعتذارك معلّمتك. ولكِ أن تحجزي بديلًا."), then: close) { try await Api.post(base + "/excuse", ["at": at, "reason": why]) } }
     }
     private func close() { reloadHome(); dismiss() }
-    private var label: String { to.map { "\(at != nil ? "انقله إلى" : "احجز") \(whenText($0))" } ?? "اختر وقتًا" }
+    private var label: String {
+        guard let to else { return g("اختر وقتًا", "اختاري وقتًا") }
+        return (at != nil ? g("انقله إلى ", "انقليه إلى ") : g("احجز ", "احجزي ")) + whenText(to)
+    }
     @ViewBuilder private func move(_ d: J) -> some View {
-        if d["selfbook"].yes { VStack(alignment: .leading, spacing: 13) { DatesPick(d["soon"].list.map { $0.i }, to) { to = $0 }; Btn(label, .go, on: to != nil && !w.busy, act: save) } } else { Warn("الحجز عند \(g("شيخك", "معلّمتك")) باليد. راسله من «دفتري»، أو اطلب تغيير موعدك.") }
+        if d["selfbook"].yes { VStack(alignment: .leading, spacing: 13) { DatesPick(d["soon"].list.map { $0.i }, to) { to = $0 }; Btn(label, .go, on: to != nil && !w.busy, act: save) } } else { Warn(g("الحجز عند شيخك باليد. راسله من «دفتري»، أو اطلب تغيير موعدك.", "الحجز عند معلّمتك باليد. راسليها من «دفتري»، أو اطلبي تغيير موعدك.")) }
     }
     private func save() { w.run(at != nil ? "نُقل لقاؤك، ووصل الخبر." : "حُجز لقاؤك، ووصل الخبر.", then: close) { do { try await Api.post(base + "/book", ["at": to, "instead": at]) } catch { Store.shared.refresh(base + "/free"); throw error } } }
 }

@@ -12,7 +12,7 @@ shot() { # role screen name
 xcrun simctl launch "$phone" $id > ../out/launch.txt 2>&1; sleep 25; xcrun simctl io "$phone" screenshot $out/0-door.png > /dev/null 2>&1
 shot 333333 /app first 40; for s in session recite khatma path mushaf times practice notices me more alerts mirror voice season ready find turns; do shot 333333 /app/$s $s 11; done; shot 333333 /app/live/h_kygw35x5xy7gb6knx3 room-door 20
 # the home further down, its skies, the four tools being chosen, and the questions of the challenge
-for d in some end; do SIMCTL_CHILD_MQ_DOWN=$d shot 333333 /app home-$d 13; done; for h in dawn day dusk; do SIMCTL_CHILD_MQ_HOUR=$h shot 333333 /app sky-$h 10; done; SIMCTL_CHILD_MQ_SHEET=tools shot 333333 /app tools 13
+for d in nudge some end; do SIMCTL_CHILD_MQ_DOWN=$d shot 333333 /app home-$d 13; done; for h in dawn day dusk; do SIMCTL_CHILD_MQ_HOUR=$h shot 333333 /app sky-$h 10; done; SIMCTL_CHILD_MQ_SHEET=tools shot 333333 /app tools 13
 for k in order fill next end; do SIMCTL_CHILD_MQ_GAME=$k shot 333333 /app/challenge game-$k 13; done
 shot 555555 /app girl 22; SIMCTL_CHILD_MQ_DOWN=end shot 555555 /app girl-end 13
 shot 222222 /app today 22; SIMCTL_CHILD_MQ_DOWN=end shot 222222 /app today-end 13; for s in deck calendar students plan log hours letters season; do shot 222222 /app/$s $s 11; done; SIMCTL_CHILD_MQ_ASK="انقل لقاء أنس إلى الغد الساعة ٧ مساءً" shot 222222 /app/students helper 16

@@ -129,6 +129,14 @@ func questsOf<G: RandomNumberGenerator>(_ all: [Ayah], _ n: Int, _ twins: [Int: 
     return out
 }
 
+/// A long passage is asked about two or three pages of it, others each time: nothing far is fetched for nothing.
+func windowOf<G: RandomNumberGenerator>(_ x: Span, using g: inout G) -> Span {
+    let a: Int = pageOf(x.from), b: Int = pageOf(x.to)
+    if b - a < 3 { return x }
+    let p: Int = Int.random(in: a...(b - 2), using: &g), y: Span = spanOfPages(p, p + 2)
+    return Span(y.from.code < x.from.code ? x.from : y.from, y.to.code > x.to.code ? x.to : y.to)
+}
+
 // ───── Lines of a verse, even and whole ─────
 func linesOf(_ w: [CGFloat], _ gap: CGFloat, _ room: CGFloat) -> [[Int]] {
     var out: [[Int]] = [], now: [Int] = [], sum: CGFloat = 0
@@ -148,6 +156,55 @@ func evenRoom(_ w: [CGFloat], _ gap: CGFloat, _ room: CGFloat) -> CGFloat {
     for _ in 0..<14 { let mid: CGFloat = (low + high) / 2; if linesOf(w, gap, mid).count > n { low = mid } else { high = mid } }
     return high
 }
+/// The sizes of one question, all by one measure: the air grows less before the words do. What is touched is never under fifty high.
+struct Cut: Equatable {
+    let z: CGFloat
+    init(_ z: CGFloat) { self.z = z }
+    var word: CGFloat { 33 * z }
+    var line: CGFloat { 62 * z }
+    var gap: CGFloat { 9 * z }
+    var between: CGFloat { 12 * z * z }
+    var side: CGFloat { 7 * z }
+    var top: CGFloat { 26 * z * z }
+    var pad: CGFloat { 30 * z * z }
+    var least: CGFloat { 156 * z * z }
+    var above: CGFloat { 34 * z * z }
+    var tile: CGFloat { 30 * z }
+    var tall: CGFloat { max(50, 70 * z) }
+    var wide: CGFloat { max(56, 78 * z) }
+    var edge: CGFloat { 17 * z }
+    var apart: CGFloat { 12 * z }
+    var rows: CGFloat { 14 * z * z }
+    var pick: CGFloat { max(52, 72 * z) }
+    /// A verse that stands whole, by how many words it has.
+    func verse(_ n: Int) -> CGFloat { (n > 12 ? 26 : 33) * z }
+    static let all: [Cut] = [Cut(1), Cut(0.92), Cut(0.85), Cut(0.78), Cut(0.72), Cut(0.66)]
+}
+/// How high a line of a whole verse is, for a size of one.
+let VERSE_LINE: CGFloat = 1.88
+/// How high a question stands, from the foot of its title to its last tile, cut to `c` on a page `room` wide. `w`: how wide each word of its verse is for a size of one, its number the last of them.
+func highOf(_ q: Quest, _ w: [CGFloat], _ room: CGFloat, _ c: Cut) -> CGFloat {
+    let n: Int = q.verse.words.count
+    var l: [CGFloat] = [], panel: CGFloat = 0
+    if q.way == .next {
+        let z: CGFloat = c.verse(n)
+        for i in 0..<n { l.append(w[i] * z) }
+        if w.count > n && n > 0 { l[n - 1] += 7 + w[n] * z } // the number never leaves the word before it
+        let k: CGFloat = CGFloat(linesOf(l, 7, room - 40).count)
+        panel = k * z * VERSE_LINE + (k - 1) * 4
+    } else {
+        for i in 0..<n { l.append(w[i] * c.word + (q.way == .order || i == q.gap ? c.side * 2 : 0)) }
+        let k: CGFloat = CGFloat(linesOf(l, c.gap, room - 40).count)
+        panel = k * c.line + (k - 1) * c.between
+    }
+    let head: CGFloat = c.top + c.pad * 2 + max(c.least, panel) + c.above
+    if q.way != .order { return head + 3 * c.pick + 2 * c.rows }
+    let tiles: [CGFloat] = q.tiles.map { max(c.wide, w[$0] * c.tile + c.edge * 2 + 1) }
+    let k: CGFloat = CGFloat(linesOf(tiles, c.apart, room).count)
+    return head + k * c.tall + (k - 1) * c.rows
+}
+/// The largest cut in which all of it is seen at once.
+func cutOf(_ q: Quest, _ w: [CGFloat], _ room: CGFloat, _ tall: CGFloat) -> Cut { Cut.all.first { highOf(q, w, room, $0) <= tall } ?? Cut(0.66) }
 /// What a word is given over its own width when the lines are parted, so that they stay where they are while the places fill.
 private struct Spare: LayoutValueKey { static let defaultValue: CGFloat = 0 }
 struct Even: Layout {
@@ -209,8 +266,9 @@ struct VerseLine: View {
 }
 /// A verse whole, in even lines, its number never parted from the word before it.
 struct VerseWhole: View {
-    let l: [Word], size: CGFloat, gap: CGFloat, line: CGFloat, center: Bool
-    init(_ l: [Word], _ size: CGFloat, gap: CGFloat = 5, line: CGFloat = 0, center: Bool = true) { self.l = l; self.size = size; self.gap = gap; self.line = line; self.center = center }
+    let l: [Word], size: CGFloat, gap: CGFloat, line: CGFloat, center: Bool, high: CGFloat?
+    /// `high`: how high each of its lines is; nothing: as high as its letters ask.
+    init(_ l: [Word], _ size: CGFloat, gap: CGFloat = 5, line: CGFloat = 0, center: Bool = true, high: CGFloat? = nil) { self.l = l; self.size = size; self.gap = gap; self.line = line; self.center = center; self.high = high }
     private var knots: [[Word]] {
         var out: [[Word]] = []
         for w in l { if w.end && !out.isEmpty { out[out.count - 1].append(w) } else { out.append([w]) } }
@@ -218,7 +276,7 @@ struct VerseWhole: View {
     }
     var body: some View {
         Even(gap: gap, line: line, center: center) {
-            ForEach(Array(knots.enumerated()), id: \.offset) { x in HStack(spacing: gap) { ForEach(Array(x.element.enumerated()), id: \.offset) { w in Glyph(w.element, size) } } }
+            ForEach(Array(knots.enumerated()), id: \.offset) { x in HStack(spacing: gap) { ForEach(Array(x.element.enumerated()), id: \.offset) { w in Glyph(w.element, size) } }.frame(height: high) }
         }.environment(\.layoutDirection, .rightToLeft)
     }
 }
@@ -229,6 +287,8 @@ struct ChallengeScreen: View {
     @State private var now = Now.wait
     @State private var own: Span?
     @State private var span: Span?
+    /// The part of it that is asked about.
+    @State private var part: Span?
     @State private var all: [Ayah] = []
     @State private var twins: [Int: Set<Int>] = [:]
     @State private var quests: [Quest] = []
@@ -247,20 +307,25 @@ struct ChallengeScreen: View {
             case .wait: Wave(n: 13) { 0.5 }.frame(width: 120, height: 56).accessibilityLabel("لحظة…")
             case .bad: middle { Wait(ApiError(status: 0, code: "offline")) { turn += 1 } }
             case .pick, .short: PassagePick(short: now == .short, sources: sources, v: span ?? Span(78, 1, 78, 16), close: leave) { begin($0) }
-            case .play: if quests.indices.contains(at) { GamePlay(q: quests[at], at: at, of: quests.count, close: leave) { h in next(h) }.id("\(turn)-\(at)-\(quests[at].verse.code)") }
-            case .end: if let x = span { GameEnd(x: x, n: quests.count, second: second, hard: hardest, again: again, change: { picking = true }, close: leave) }
+            case .play: if quests.indices.contains(at) { play(quests[at], turn, at) }
+            case .end: if let x = part { GameEnd(x: x, n: quests.count, second: second, hard: hardest, again: again, change: { picking = true }, close: leave) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(Purple)
-        .onAppear { if let x = s.span { own = x; s.span = nil } }
+        .onAppear { if let x = s.span { own = x; s.span = nil }; Recite.shared.stop() } // nothing is heard here but what he asks for
         .task(id: turn) { await start() }
-        .onDisappear { if Recite.shared.key.hasPrefix("game") { Recite.shared.stop() } }
+        .onChange(of: s.offline) { _, off in if !off && now == .bad { turn += 1 } }
+        .onDisappear { hush() }
         .sheet(isPresented: $picking) { PassageSheet_(sources: sources, v: span ?? Span(78, 1, 78, 16)) { x in begin(x) } }
     }
     @ViewBuilder private func middle<V: View>(@ViewBuilder _ v: () -> V) -> some View {
         VStack(spacing: 0) { HStack { GameClose(act: leave); Spacer() }.padding(.horizontal, 20).padding(.top, 4); Spacer(); v().padding(.horizontal, 24).frame(maxWidth: 560); Spacer() }
     }
-    private func leave() { s.stepBack() }
+    /// What was said by a question that is gone is not heard.
+    private func play(_ q: Quest, _ t: Int, _ i: Int) -> some View {
+        GamePlay(q: q, at: i, of: quests.count, span: span, change: { picking = true }, close: leave) { h in if t == turn && i == at { next(h) } }.id("\(t)-\(i)-\(second)-\(q.verse.code)")
+    }
+    private func leave() { if s.here == "/app/challenge" { s.stepBack() } }
     /// His portion, what he reviews with it, and what he last read to his sheikh.
     private var sources: [(String, Span)] {
         guard s.me?.student == true else { return [] }
@@ -272,23 +337,25 @@ struct ChallengeScreen: View {
         if let t = home?["last"], t["kind"].s != "tafsir" { add("آخر ما قرأت", t["span"].span) }
         return out
     }
-    private func begin(_ x: Span) { own = x; turn += 1 }
+    private func begin(_ x: Span) { hush(); own = x; turn += 1 }
+    private func hush() { if Recite.shared.key.hasPrefix("game") { Recite.shared.stop() } }
     private func start() async {
         now = .wait; hard = []; at = 0; second = false
         let ways: [Span] = own.map { [$0] } ?? sources.map { $0.1 }
         if ways.isEmpty { now = .pick; return }
         if let own { span = own }
         var best: [Quest] = [], failed = false, any = false
-        for x in ways {
+        var g = SystemRandomNumberGenerator()
+        for whole in ways {
+            let x: Span = windowOf(whole, using: &g)
             var words: [Word] = []
             do { words = try await Quran.words(x) } catch { failed = true }
             if Task.isCancelled { return }
             var like: [Int: Set<Int>] = [:]
             for t in Quran.twins(x) { like[t.at.code] = Set(t.like.map { $0.code }) }
             let v: [Ayah] = versesOf(words)
-            var g = SystemRandomNumberGenerator()
             let q: [Quest] = questsOf(v, 5, like, using: &g)
-            if q.count > best.count || !any { any = true; best = q; all = v; twins = like; span = x }
+            if q.count > best.count || !any { any = true; best = q; all = v; twins = like; span = whole; part = x }
             if best.count >= 5 { break }
         }
         if best.isEmpty { now = failed ? .bad : .short; return }
@@ -305,13 +372,15 @@ struct ChallengeScreen: View {
     }
     private func next(_ was: Bool) {
         guard now == .play, quests.indices.contains(at) else { return }
-        if Recite.shared.key.hasPrefix("game") { Recite.shared.stop() }
+        hush()
         let c: Int = quests[at].verse.code
         if was && !hard.contains(c) { hard.append(c) }
         withAnimation(.easeInOut(duration: 0.3)) { if at + 1 < quests.count { at += 1 } else { now = .end } }
     }
     private var hardest: [Ayah] { hard.compactMap { (c: Int) -> Ayah? in all.first { $0.code == c } } }
+    /// Two quick touches ask for them once.
     private func again() {
+        guard now == .end, !hard.isEmpty else { return }
         var g = SystemRandomNumberGenerator()
         let q: [Quest] = questsOf(all, min(5, hard.count), twins, only: Set(hard), using: &g)
         if q.isEmpty { leave(); return }
@@ -390,18 +459,30 @@ private struct PassageSheet_: View {
 
 // ───── One question ─────
 private struct GamePlay: View {
-    let q: Quest, at: Int, of: Int, close: () -> Void, done: (Bool) -> Void
-    init(q: Quest, at: Int, of: Int, close: @escaping () -> Void, done: @escaping (Bool) -> Void) { self.q = q; self.at = at; self.of = of; self.close = close; self.done = done }
+    @Environment(\.dynamicTypeSize) private var type
+    let q: Quest, at: Int, of: Int, span: Span?, change: () -> Void, close: () -> Void, done: (Bool) -> Void
+    init(q: Quest, at: Int, of: Int, span: Span?, change: @escaping () -> Void, close: @escaping () -> Void, done: @escaping (Bool) -> Void) { self.q = q; self.at = at; self.of = of; self.span = span; self.change = change; self.close = close; self.done = done }
     private var title: String { switch q.way { case .order: return g("رتّب الآية", "رتّبي الآية"); case .fill: return g("أكمل الآية", "أكملي الآية"); case .next: return "ما التالية؟" } }
     private var sub: String { switch q.way { case .order: return g("المس كلماتها واحدةً بعد واحدة", "المسي كلماتها واحدةً بعد واحدة"); case .fill: return "أيُّ كلمةٍ مكانها هنا؟"; case .next: return "أيُّها يليها؟" } }
     var body: some View {
-        VStack(spacing: 0) {
-            top
-            switch q.way {
-            case .order: OrderGame(q: q, head: head, done: done)
-            case .fill, .next: ChoiceGame(q: q, head: head, done: done)
-            }
+        GeometryReader { b in
+            let small: Bool = b.size.height < 700, c: Cut = cut(b.size, small)
+            VStack(spacing: 0) {
+                top; passage
+                switch q.way {
+                case .order: OrderGame(q: q, c: c, head: head(small), done: done)
+                case .fill, .next: ChoiceGame(q: q, c: c, head: head(small), done: done)
+                }
+            }.frame(width: b.size.width, height: b.size.height)
         }
+    }
+    /// The largest sizes in which the whole question stands between its title and the link at its foot, so that every tile is under the thumb.
+    private func cut(_ z: CGSize, _ small: Bool) -> Cut {
+        var w: [CGFloat] = []
+        for x in q.verse.whole { w.append(wideOf(x, 100) / 100) }
+        let title: CGFloat = small ? 36 : 45, air: CGFloat = small ? 4 : 14, grow: CGFloat = SkyPlan.growth(type)
+        let words: CGFloat = (title + 24) * grow + air, bar: CGFloat = 78, foot: CGFloat = 72 // the bar and the passage over the question, the link under it
+        return cutOf(q, w, min(560, z.width) - 48, z.height - bar - words - foot)
     }
     private var top: some View {
         HStack(spacing: 0) {
@@ -409,8 +490,16 @@ private struct GamePlay: View {
             Words(ar(at + 1) + " من " + ar(of), 15, .semibold, lines: 1).minimumScaleFactor(0.6).frame(width: 56, alignment: .trailing)
         }.padding(.horizontal, 20).frame(height: 44).padding(.top, 4).frame(maxWidth: 620)
     }
-    private var head: AnyView {
-        AnyView(VStack(spacing: 0) { Words(title, 30, .bold, center: true).accessibilityAddTraits(.isHeader); Words(sub, 16, .regular, center: true) }.padding(.top, 20))
+    /// Which passage it is, and the way to another.
+    @ViewBuilder private var passage: some View {
+        if let x = span {
+            Button { buzz(); change() } label: {
+                HStack(spacing: 5) { Words(spanText(x), 14, .semibold, lines: 1).minimumScaleFactor(0.6); Icon("down", 14, weight: 2.1) }.frame(height: 30).padding(.horizontal, 14).padding(.vertical, 7).contentShape(Rectangle())
+            }.buttonStyle(Sunk()).padding(.vertical, -7).frame(maxWidth: 420).accessibilityHint(g("اختر مقطعًا آخر", "اختاري مقطعًا آخر"))
+        }
+    }
+    private func head(_ small: Bool) -> AnyView {
+        AnyView(VStack(spacing: 0) { Words(title, small ? 24 : 30, .bold, center: true).accessibilityAddTraits(.isHeader); Words(sub, 16, .regular, center: true) }.padding(.top, small ? 4 : 14))
     }
 }
 /// How many are behind him, in the voice's own ticks: five for each question.
@@ -447,21 +536,33 @@ private struct Wronged: ViewModifier {
     }
 }
 @MainActor private func softly() { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
-/// The white page the verse stands on.
+/// What is touched: white by day, and by night a step lighter than the page of the verse, or it would not be seen. An empty place, as clear.
+private let Slate: Color = dual(0xFFFFFF, 0x2D2559), Hollow: Color = dual(0xF3EFFD, 0x3D3373)
+/// The page the verse stands on. Its shadow is drawn apart (`Under`): the page stands over the tiles, since words fly to it across them, but its shadow lies beneath them.
 private struct VersePanel<C: View>: View {
-    let content: C
-    init(@ViewBuilder content: () -> C) { self.content = content() }
+    let c: Cut, content: C
+    init(_ c: Cut, @ViewBuilder content: () -> C) { self.c = c; self.content = content() }
     var body: some View {
-        content.padding(.vertical, 30).padding(.horizontal, 20).frame(maxWidth: .infinity, minHeight: 216)
-            .background { RoundedRectangle(cornerRadius: 34, style: .continuous).fill(SheetPaper).shadow(color: Below.opacity(0.13), radius: 20, y: 18) }
+        content.frame(minHeight: c.least).padding(.vertical, c.pad).padding(.horizontal, 20).frame(maxWidth: .infinity)
+            .background { RoundedRectangle(cornerRadius: 34, style: .continuous).fill(Paper) }
+    }
+}
+private struct Under: ViewModifier {
+    @State private var high: CGFloat = 0
+    let gap: CGFloat, panel: AnyView
+    func body(content: Content) -> some View {
+        VStack(spacing: gap) {
+            panel.background { GeometryReader { b in Color.clear.onChange(of: b.size.height, initial: true) { _, v in high = v } } }.zIndex(1)
+            content
+        }.background(alignment: .top) { RoundedRectangle(cornerRadius: 34, style: .continuous).fill(Paper).shadow(color: Below.opacity(0.13), radius: 20, y: 18).frame(height: high) }
     }
 }
 /// The questions scroll when they are longer than the phone; their one quiet link stays at its foot.
 private struct GameBody<C: View>: View {
-    let head: AnyView, link: String, icon: String, on: Bool, aid: () -> Void, content: C
-    init(head: AnyView, link: String, icon: String, on: Bool, aid: @escaping () -> Void, @ViewBuilder content: () -> C) { self.head = head; self.link = link; self.icon = icon; self.on = on; self.aid = aid; self.content = content() }
+    let head: AnyView, gap: CGFloat, link: String, icon: String, on: Bool, aid: () -> Void, content: C
+    init(head: AnyView, gap: CGFloat, link: String, icon: String, on: Bool, aid: @escaping () -> Void, @ViewBuilder content: () -> C) { self.head = head; self.gap = gap; self.link = link; self.icon = icon; self.on = on; self.aid = aid; self.content = content() }
     var body: some View {
-        ScrollView { VStack(spacing: 0) { head; content.padding(.top, 26) }.padding(.horizontal, 24).padding(.bottom, 24).frame(maxWidth: 560).frame(maxWidth: .infinity) }
+        ScrollView { VStack(spacing: 0) { head; content.padding(.top, gap) }.padding(.horizontal, 24).padding(.bottom, 12).frame(maxWidth: 560).frame(maxWidth: .infinity) }
             .scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden)
             .safeAreaInset(edge: .bottom, spacing: 0) { FootLink(t: link, icon: icon, act: aid).opacity(on ? 1 : 0).disabled(!on).frame(maxWidth: .infinity).padding(.top, 6).padding(.bottom, 10) }
     }
@@ -469,48 +570,52 @@ private struct GameBody<C: View>: View {
 private struct OrderGame: View {
     @Environment(\.accessibilityReduceMotion) private var calm
     @Namespace private var way
-    let q: Quest, head: AnyView, done: (Bool) -> Void
+    let q: Quest, c: Cut, head: AnyView, done: (Bool) -> Void
     /// Which tile stands in each place that is filled.
     @State private var laid: [Int]
     @State private var slips = 0
     @State private var wrong = 0
     @State private var helped = false
     @State private var shaken: [Int: Int] = [:]
-    init(q: Quest, head: AnyView, done: @escaping (Bool) -> Void) { self.q = q; self.head = head; self.done = done; _laid = State(initialValue: Array(0..<q.given)) }
+    init(q: Quest, c: Cut, head: AnyView, done: @escaping (Bool) -> Void) { self.q = q; self.c = c; self.head = head; self.done = done; _laid = State(initialValue: Array(0..<q.given)) }
     private var l: [Word] { q.verse.words }
     private var over: Bool { laid.count >= l.count }
     /// The same word twice in a verse: either of the two is right.
     private func fits(_ i: Int) -> Bool { !over && l[i].text == l[laid.count].text }
     private var next: Int? { q.tiles.first { !laid.contains($0) && fits($0) } }
     var body: some View {
-        GameBody(head: head, link: g("أرني الكلمة التالية", "أريني الكلمة التالية"), icon: "eye", on: !over, aid: aid) {
-            VStack(spacing: 34) { panel; hand }
+        GameBody(head: head, gap: c.top, link: g("أرني الكلمة التالية", "أريني الكلمة التالية"), icon: "eye", on: !over, aid: aid) {
+            hand.modifier(Under(gap: c.above, panel: AnyView(panel)))
         }
     }
     private var panel: some View {
-        VersePanel { Even(gap: 9, line: 12) { ForEach(l.indices, id: \.self) { i in seat(i) } }.environment(\.layoutDirection, .rightToLeft) }
+        VersePanel(c) { Even(gap: c.gap, line: c.between) { ForEach(l.indices, id: \.self) { i in seat(i) } }.environment(\.layoutDirection, .rightToLeft) }
             .accessibilityElement(children: .ignore).accessibilityLabel(soFar)
     }
-    private var soFar: String { laid.isEmpty ? "الآية خالية" : q.verse.said(laid.count) }
+    private var soFar: String {
+        let left: Int = l.count - laid.count
+        if laid.isEmpty { return "الآية فارغة، " + count(left, "كلمةٌ واحدة", "كلمتان", "كلمات", "كلمة") }
+        return q.verse.said(laid.count) + (left > 0 ? "، ثم " + ar(left) + " باقية" : "")
+    }
     private func seat(_ i: Int) -> some View {
         let full: Bool = i < laid.count, now: Bool = i == laid.count, shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         return ZStack {
-            Glyph(l[i], 33).opacity(0)
-            if full { Glyph(l[i], 33).matchedGeometryEffect(id: laid[i], in: way) }
+            Glyph(l[i], c.word).opacity(0)
+            if full { Glyph(l[i], c.word).matchedGeometryEffect(id: laid[i], in: way) }
         }
-        .padding(.horizontal, full ? 0 : 7).frame(height: 62)
-        .background { if !full { shape.fill(now ? SheetPaper : Tint).overlay { if now { shape.strokeBorder(Tones.violet, lineWidth: 2) } } } }
-        .layoutValue(key: Spare.self, value: full ? 14 : 0)
+        .padding(.horizontal, full ? 0 : c.side).frame(height: c.line)
+        .background { if !full { shape.fill(now ? Paper : Hollow).overlay { if now { shape.strokeBorder(Tones.violet, lineWidth: 2) } } } }
+        .layoutValue(key: Spare.self, value: full ? c.side * 2 : 0)
     }
-    private var hand: some View { Flow(gap: 12, line: 14, center: true) { ForEach(q.tiles, id: \.self) { i in tile(i) } } }
+    private var hand: some View { Flow(gap: c.apart, line: c.rows, center: true) { ForEach(q.tiles, id: \.self) { i in tile(i) } } }
     private func tile(_ i: Int) -> some View {
-        let gone: Bool = laid.contains(i), up: Bool = slips >= 2 && next == i, shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let gone: Bool = laid.contains(i), up: Bool = slips >= 2 && next == i, round: CGFloat = 22 * c.z, shape = RoundedRectangle(cornerRadius: round, style: .continuous)
         return Button { touch(i) } label: {
-            ZStack { Glyph(l[i], 30).opacity(0); if !gone { Glyph(l[i], 30).matchedGeometryEffect(id: i, in: way) } }
-                .padding(.horizontal, 17).frame(minWidth: 78).frame(height: 70)
-                .background { if !gone { shape.fill(SheetPaper).shadow(color: Below.opacity(0.15), radius: 11, y: 10) } }.contentShape(shape)
+            ZStack { Glyph(l[i], c.tile).opacity(0); if !gone { Glyph(l[i], c.tile).matchedGeometryEffect(id: i, in: way) } }
+                .padding(.horizontal, c.edge).frame(minWidth: c.wide).frame(height: c.tall)
+                .background { if !gone { shape.fill(Slate).shadow(color: Below.opacity(0.15), radius: 11, y: 10) } }.contentShape(shape)
         }
-        .buttonStyle(Sunk()).modifier(Wronged(n: shaken[i] ?? 0, r: 22)).offset(y: up ? -4 : 0).animation(.spring(response: 0.3, dampingFraction: 0.6), value: up)
+        .buttonStyle(Sunk()).modifier(Wronged(n: shaken[i] ?? 0, r: round)).offset(y: up ? -4 : 0).animation(.spring(response: 0.3, dampingFraction: 0.6), value: up)
         .disabled(gone).accessibilityHidden(gone).accessibilityLabel(l[i].text)
     }
     private func touch(_ i: Int) {
@@ -530,7 +635,7 @@ private struct OrderGame: View {
 private struct ChoiceGame: View {
     @Environment(\.accessibilityReduceMotion) private var calm
     @Namespace private var way
-    let q: Quest, head: AnyView, done: (Bool) -> Void
+    let q: Quest, c: Cut, head: AnyView, done: (Bool) -> Void
     @State private var bad: Set<Int> = []
     @State private var solved = false
     @State private var helped = false
@@ -538,18 +643,18 @@ private struct ChoiceGame: View {
     private var fill: Bool { q.way == .fill }
     private var on: Bool { Recite.shared.key == "game" && Recite.shared.playing }
     var body: some View {
-        GameBody(head: head, link: on ? g("أوقف", "أوقفي") : g("اسمع الآية", "اسمعي الآية"), icon: on ? "pause" : "sound", on: !solved, aid: aid) {
-            VStack(spacing: 30) { panel; choices }.background { GeometryReader { b in Color.clear.onChange(of: b.size.width, initial: true) { _, v in width = v } } }
+        GameBody(head: head, gap: c.top, link: on ? g("أوقف الصوت", "أوقفي الصوت") : g("اسمع الآية", "اسمعي الآية"), icon: on ? "pause" : "sound", on: !solved, aid: aid) {
+            choices.modifier(Under(gap: c.above, panel: AnyView(panel))).background { GeometryReader { b in Color.clear.onChange(of: b.size.width, initial: true) { _, v in width = v } } }
         }
     }
     @ViewBuilder private var panel: some View {
         let v: Ayah = q.verse
         if fill {
-            VersePanel { Even(gap: 9, line: 12) { ForEach(v.words.indices, id: \.self) { i in place(v.words[i], i == q.gap) } }.environment(\.layoutDirection, .rightToLeft) }
+            VersePanel(c) { Even(gap: c.gap, line: c.between) { ForEach(v.words.indices, id: \.self) { i in place(v.words[i], i == q.gap) } }.environment(\.layoutDirection, .rightToLeft) }
                 .accessibilityElement(children: .ignore).accessibilityLabel(missing)
         } else {
-            let long: Bool = v.words.count > 12
-            VersePanel { VerseWhole(v.whole, long ? 26 : 33, gap: long ? 7 : 9, line: 4) }.accessibilityElement(children: .ignore).accessibilityLabel(v.said())
+            let z: CGFloat = c.verse(v.words.count)
+            VersePanel(c) { VerseWhole(v.whole, z, gap: 7, line: 4, high: z * VERSE_LINE) }.accessibilityElement(children: .ignore).accessibilityLabel(v.said())
         }
     }
     /// The verse as it is heard, its empty place named.
@@ -561,32 +666,32 @@ private struct ChoiceGame: View {
     @ViewBuilder private func place(_ w: Word, _ gap: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         if gap {
-            ZStack { Glyph(w, 33).opacity(0); if solved { Glyph(w, 33).matchedGeometryEffect(id: "word", in: way) } }
-                .padding(.horizontal, solved ? 0 : 7).frame(height: 62)
-                .background { if !solved { shape.fill(SheetPaper).overlay { shape.strokeBorder(Tones.violet, lineWidth: 2) } } }.layoutValue(key: Spare.self, value: solved ? 14 : 0)
-        } else { Glyph(w, 33).frame(height: 62) }
+            ZStack { Glyph(w, c.word).opacity(0); if solved { Glyph(w, c.word).matchedGeometryEffect(id: "word", in: way) } }
+                .padding(.horizontal, solved ? 0 : c.side).frame(height: c.line)
+                .background { if !solved { shape.fill(Paper).overlay { shape.strokeBorder(Tones.violet, lineWidth: 2) } } }.layoutValue(key: Spare.self, value: solved ? c.side * 2 : 0)
+        } else { Glyph(w, c.word).frame(height: c.line) }
     }
-    private var choices: some View { VStack(spacing: 14) { ForEach(q.choices.indices, id: \.self) { i in choice(i) } } }
+    private var choices: some View { VStack(spacing: c.rows) { ForEach(q.choices.indices, id: \.self) { i in choice(i) } } }
     private func choice(_ i: Int) -> some View {
         let right: Bool = solved && i == q.right, out: Bool = bad.contains(i), shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         return Button { touch(i) } label: {
             ZStack {
-                if fill { if !right { Glyph(q.choices[i][0], 32).matchedGeometryEffect(id: i == q.right ? "word" : "no\(i)", in: way) } }
+                if fill { if !right { Glyph(q.choices[i][0], 32 * c.z).matchedGeometryEffect(id: i == q.right ? "word" : "no\(i)", in: way) } }
                 else { VerseLine(l: q.choices[i], more: !q.whole[i], size: size(i)) }
             }
-            .frame(maxWidth: .infinity).frame(height: 72)
-            .background { shape.fill(SheetPaper).shadow(color: Below.opacity(0.14), radius: 11, y: 10) }
-            .overlay { if right { shape.strokeBorder(Leafy, lineWidth: 2) } }
-            .overlay(alignment: .topLeading) { if right { Icon("check", 14, .white, weight: 3).frame(width: 25, height: 25).background(Leafy, in: Circle()).offset(x: 14, y: -9).transition(.scale.combined(with: .opacity)) } }
+            .frame(maxWidth: .infinity).frame(height: c.pick)
+            .background { shape.fill(Slate).shadow(color: Below.opacity(0.14), radius: 11, y: 10) }
+            .overlay { if right { shape.strokeBorder(Green, lineWidth: 2) } }
+            .overlay(alignment: .trailing) { if right { Icon("check", 18, Green, weight: 2.8).padding(.trailing, 16).transition(.opacity) } }
             .contentShape(shape)
         }
         .buttonStyle(Sunk(to: 0.98)).modifier(Wronged(n: out ? 1 : 0, r: 24)).opacity(out ? 0.45 : 1).animation(.easeOut(duration: 0.3), value: out).disabled(out || solved)
-        .accessibilityLabel(q.choices[i].map { $0.text }.joined(separator: " "))
+        .accessibilityLabel(q.choices[i].map { $0.text }.joined(separator: " ") + (right ? "، صحيح" : out ? "، ليست هي" : ""))
     }
     /// A beginning is never cut: when the phone is narrow it is written a little smaller.
     private func size(_ i: Int) -> CGFloat {
-        if width < 60 { return 24 }
-        var z: CGFloat = 24
+        var z: CGFloat = max(19, 24 * c.z)
+        if width < 60 { return z }
         while z > 15 {
             var sum: CGFloat = CGFloat(q.choices[i].count - 1) * 5 + (q.whole[i] ? 0 : 7 + z * 1.05)
             for w in q.choices[i] { sum += wideOf(w, z) }
@@ -611,8 +716,8 @@ private struct ChoiceGame: View {
 private struct GameEnd: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var type
-    @State private var slide = Slide()
     let x: Span, n: Int, second: Bool, hard: [Ayah], again: () -> Void, change: () -> Void, close: () -> Void
+    @State private var still = Slide()
     private var line: String {
         if second { return g("أعدتَ الصعب", "أعدتِ الصعب") }
         let many: [Int: String] = [1: "سؤالًا", 2: "سؤالين", 3: "ثلاثة", 4: "أربعة", 5: "خمسة"]
@@ -635,11 +740,15 @@ private struct GameEnd: View {
         GeometryReader { b in
             let p: SkyPlan = plan(b.size, b.safeAreaInsets), hour: SkyHour = SkyHour.now(scheme == .dark)
             ZStack(alignment: .top) {
-                SkyBack(p: p, hour: hour, slide: slide)
-                ScrollView { VStack(spacing: 0) { sky(p, hour).frame(width: p.W, height: p.S, alignment: .top); page(p) } }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden).ignoresSafeArea(.container, edges: .vertical)
+                SkyBack(p: p, hour: hour, slide: still)
+                ScrollView { VStack(spacing: 0) { sky(p, hour).frame(width: p.W, height: p.S, alignment: .top); page(p) }.background { above(p) } }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden).ignoresSafeArea(.container, edges: .vertical)
             }.frame(width: p.W, height: p.H, alignment: .top).ignoresSafeArea()
         }
-        .onAppear { Sight.shared.elsewhere = true }.onDisappear { Sight.shared.elsewhere = false }
+        .onDisappear { Sight.shared.elsewhere = false }
+    }
+    /// The clock is white while the sky is under it, and no longer once the page has risen that far.
+    private func above(_ p: SkyPlan) -> some View {
+        GeometryReader { b in Color.clear.onChange(of: b.frame(in: .scrollView(axis: .vertical)).minY > p.T / 2 - p.S, initial: true) { _, on in Sight.shared.elsewhere = on } }
     }
     private func sky(_ p: SkyPlan, _ hour: SkyHour) -> some View {
         let c: CGFloat = p.sy + 418 * p.k, r: CGFloat = 334 * p.k, book: CGFloat = 236 * p.sw / 344
@@ -649,10 +758,10 @@ private struct GameEnd: View {
             WholeArc(night: hour == .night).frame(width: p.sw).padding(.top, p.sy)
             Art("n-mushaf", bare: true).frame(width: book, height: book).padding(.top, c - book / 2 - 4)
             VStack(spacing: 0) {
-                Text(line).font(.custom(Plex.bold.rawValue, fixedSize: p.title)).lineLimit(1).minimumScaleFactor(0.6).frame(height: p.titleHigh).accessibilityAddTraits(.isHeader)
+                Text(line).font(.custom(Plex.bold.rawValue, fixedSize: p.title)).lineLimit(1).minimumScaleFactor(0.6).seated(p.titleHigh).accessibilityAddTraits(.isHeader)
                 Button { buzz(); change() } label: {
                     HStack(spacing: 6) { Text(from).font(.custom(Plex.medium.rawValue, fixedSize: p.sub)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.7); Icon("down", 16, .white, weight: 2.2) }.frame(minHeight: p.subHigh).padding(.bottom, 14).contentShape(Rectangle())
-                }.buttonStyle(Sunk()).accessibilityHint("تختار مقطعًا آخر")
+                }.buttonStyle(Sunk()).accessibilityHint(g("اختر مقطعًا آخر", "اختاري مقطعًا آخر"))
             }.foregroundStyle(.white).frame(maxWidth: p.W - 40).padding(.top, p.top)
         }
     }
@@ -661,7 +770,7 @@ private struct GameEnd: View {
             if hard.isEmpty { Words("كلّها من حفظك", 28, .bold).padding(.top, 6); Words(g("ثبّته الله في صدرك", "ثبّته الله في صدركِ"), 16, .regular).padding(.top, 2) }
             else { asks; ForEach(Array(hard.enumerated()), id: \.offset) { i, v in if i > 0 { Sep() }; row(v, p) } }
         }
-        .padding(.top, 54).padding(.bottom, 24).frame(width: p.col, alignment: .leading)
+        .padding(.top, 54).padding(.bottom, hard.isEmpty ? 24 : 100).frame(width: p.col, alignment: .leading) // what is under the link at the foot is never covered by it
         .frame(width: p.W).frame(minHeight: max(0, p.H - p.S), alignment: .top)
         .overlay(alignment: .bottom) { if !hard.isEmpty { FootLink(t: "يكفي اليوم", icon: "", act: close).padding(.bottom, 44) } }
         .background { SheetBack(d: p.D) }

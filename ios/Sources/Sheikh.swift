@@ -1,6 +1,5 @@
 import SwiftUI
 
-let SHEIKH_TOOLS: [(String, String, String)] = [("/app/hours", "clock", "أوقاتي وإجازاتي"), ("/app/questions", "talk", "الأسئلة"), ("/app/log", "table", "سجلّ اللقاءات"), ("/app/lessons", "bookmark", "الفوائد"), ("/app/announce", "horn", "رسالةٌ لهم"), ("/app/isnad", "star", "الختمات والإجازات"), ("/app/mushaf", "mushaf", "المصحف")]
 private struct Col<C: View>: View { @ViewBuilder var content: () -> C; var body: some View { VStack(alignment: .leading, spacing: 15) { content() } } }
 @MainActor private var iAmF: Bool { Store.shared.me?.f == true }
 @MainActor private func homeAgain() { Store.shared.refresh(Store.shared.home) }
@@ -47,15 +46,15 @@ struct DayOffSheet: View {
     @State private var w = Work()
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        SheetBox("تعتذر عن بقيّة اليوم؟", "يصل الخبر كلَّ من بقي، ولهم أن يحجزوا بديلًا") {
+        SheetBox(g("تعتذر عن بقيّة اليوم؟", "تعتذرين عن بقيّة اليوم؟"), g("يصل الخبر كلَّ من بقي، ولهم أن يحجزوا بديلًا", "يصل الخبر كلَّ من بقيت، ولهنّ أن يحجزن بديلًا")) {
             Txt(rest.map { $0.who }.joined(separator: "، "), .small)
-            Field("كلمةٌ لهم (إن شئت)", $why)
-            Btn("أخبرهم واعتذر", on: !w.busy, act: send)
+            Field(g("كلمةٌ لهم (إن شئت)", "كلمةٌ لهنّ (إن شئتِ)"), $why)
+            Btn(g("أخبرهم واعتذر", "أخبريهنّ واعتذري"), on: !w.busy, act: send)
         }
     }
     private func send() {
         let body: [String: Any?] = ["from": min(rest.first?.at ?? nowMs(), nowMs()) - MIN, "to": midnight(nowMs()) + DAY, "note": why]
-        w.run("اعتُذر عن بقيّة اليوم، ووصلهم الخبر.", then: { dismiss(); homeAgain() }) { try await Api.post("/supervisor/leaves", body) }
+        w.run(g("اعتُذر عن بقيّة اليوم، ووصلهم الخبر.", "اعتُذر عن بقيّة اليوم، ووصلهنّ الخبر."), then: { dismiss(); homeAgain() }) { try await Api.post("/supervisor/leaves", body) }
     }
 }
 
@@ -85,20 +84,20 @@ struct MeetSheet: View {
     }
     @ViewBuilder private var move: some View {
         Load("\(base)/free") { d in DatesPick(d["soon"].list.map { $0.i }, to, set: { to = $0 }) }
-        Field("كلمةٌ له (إن شئت)", $note)
-        Btn(to.map { "انقله إلى \(whenText($0, now))" } ?? "اختر وقتًا", .go, on: to != nil && !w.busy, act: doMove)
+        Field(g("كلمةٌ له (إن شئت)", "كلمةٌ لها (إن شئتِ)"), $note)
+        Btn(to.map { g("انقله إلى ", "انقليه إلى ") + whenText($0, now) } ?? g("اختر وقتًا", "اختاري وقتًا"), .go, on: to != nil && !w.busy, act: doMove)
     }
-    private func doMove() { let b = base, body: [String: Any?] = ["at": x.at, "to": to, "note": note]; run("نُقل اللقاء، ووصله الخبر.") { try await Api.post("\(b)/change", body) } }
+    private func doMove() { let b = base, body: [String: Any?] = ["at": x.at, "to": to, "note": note]; run(g("نُقل اللقاء، ووصله الخبر.", "نُقل اللقاء، ووصلها الخبر.")) { try await Api.post("\(b)/change", body) } }
     @ViewBuilder private var ready: some View {
         if x.open {
             if let s = h["portion"].span { Line(spanText(s), h["review"].span.map { "ومراجعة: \(spanText($0))" } ?? "", "mushaf", true) }
             Wrap {
-                Pill(RATING[h["rating"].i].map { "آخر تقدير: \($0)" } ?? "أوّل لقاءٍ له")
-                Pill(h["practised"].yes ? "تدرّب \(ar(h["practised"].i)) من سبعة أيام" : "لم يتدرّب هذا الأسبوع")
+                Pill(RATING[h["rating"].i].map { "آخر تقدير: \($0)" } ?? g("أوّل لقاءٍ له", "أوّل لقاءٍ لها"))
+                Pill(h["practised"].yes ? g("تدرّب ", "تدرّبت ") + ar(h["practised"].i) + " من سبعة أيام" : g("لم يتدرّب هذا الأسبوع", "لم تتدرّب هذا الأسبوع"))
                 if h["openMarks"].yes { Pill(count(h["openMarks"].i, "كلمةٌ لم تثبت بعد", "كلمتان لم تثبتا بعد", "كلمات لم تثبت بعد", "كلمةً لم تثبت بعد")) }
             }
             plan
-            Btn(x.state == "live" ? "عُد إلى اللقاء" : g("ابدأ اللقاء", "ابدئي اللقاء"), .go, icon: "live") { leave("/app/live/\(h["id"].s)") }
+            Btn(x.state == "live" ? g("عُد إلى اللقاء", "عودي إلى اللقاء") : g("ابدأ اللقاء", "ابدئي اللقاء"), .go, icon: "live") { leave("/app/live/\(h["id"].s)") }
         }
     }
     private var plan: some View {
@@ -113,20 +112,20 @@ struct MeetSheet: View {
     }
     private var outside: Bool { ["missed", "late", "sorry", "off"].contains(x.state) && x.at < now - 5 * MIN && x.at > now - 13 * DAY }
     @ViewBuilder private var acts: some View {
-        if outside { Btn("جرى خارج المقرأة؟ اكتبه", .soft, icon: "edit") { held = true } }
+        if outside { Btn(g("جرى خارج المقرأة؟ اكتبه", "جرى خارج المقرأة؟ اكتبيه"), .soft, icon: "edit") { held = true } }
         if x.state == "next" || x.state == "late" {
-            HStack(spacing: 9) { Btn("انقله", .soft, icon: "calendar", small: true) { moving = true }; Btn("ألغِه", .soft, icon: "close", small: true, on: !w.busy, act: cancel) }
+            HStack(spacing: 9) { Btn(g("انقله", "انقليه"), .soft, icon: "calendar", small: true) { moving = true }; Btn(g("ألغِه", "ألغيه"), .soft, icon: "close", small: true, on: !w.busy, act: cancel) }
         }
     }
     private var first: Int { x.was ?? x.at }
     @ViewBuilder private var more: some View {
-        if (x.was != nil || x.state == "off") && first > now - HOUR { Btn("أعده إلى موعده", .soft, icon: "refresh", small: true, on: !w.busy, act: undo) }
-        if !h["student"].no { LinkBtn("ملفّه", "people") { leave("/app/students/\(h["student"]["id"].s)") } }
+        if (x.was != nil || x.state == "off") && first > now - HOUR { Btn(g("أعده إلى موعده", "أعيديه إلى موعده"), .soft, icon: "refresh", small: true, on: !w.busy, act: undo) }
+        if !h["student"].no { LinkBtn(g("ملفّه", "ملفّها"), "people") { leave("/app/students/\(h["student"]["id"].s)") } }
     }
     private func undo() { let b = base, at = first; run("عاد اللقاء إلى موعده.") { try await Api.post("\(b)/change/undo", ["at": at]) } }
     private func cancel() {
         let b = base, at = x.at, extra = x.extra
-        asking = Asking("إلغاء هذا اللقاء وحده؟", "يصله الخبر، وله أن يحجز بدلًا منه.", "ألغِه") { run("أُلغي اللقاء، ووصله الخبر.") { try await Api.post(extra ? "\(b)/change/undo" : "\(b)/change", ["at": at]) } }
+        asking = Asking("إلغاء هذا اللقاء وحده؟", g("يصله الخبر، وله أن يحجز بدلًا منه.", "يصلها الخبر، ولها أن تحجز بدلًا منه."), g("ألغِه", "ألغيه")) { run(g("أُلغي اللقاء، ووصله الخبر.", "أُلغي اللقاء، ووصلها الخبر.")) { try await Api.post(extra ? "\(b)/change/undo" : "\(b)/change", ["at": at]) } }
     }
 }
 /// A meeting that took place by phone or face to face: written here, so it is not lost from the record.

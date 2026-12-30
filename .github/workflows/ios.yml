@@ -23,9 +23,12 @@ jobs:
         working-directory: ios
         timeout-minutes: 45
         run: bash ../scripts/ios-pictures.sh
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with: { name: ios, path: out }
+      # GitHub's store of files sometimes does not answer, and forty minutes of pictures were lost to it: ask up to three times.
+      - { id: up1, if: "${{ !cancelled() }}", continue-on-error: true, uses: actions/upload-artifact@v4, with: { name: ios, path: out, overwrite: true } }
+      - { if: "${{ !cancelled() && steps.up1.outcome == 'failure' }}", run: sleep 90 }
+      - { id: up2, if: "${{ !cancelled() && steps.up1.outcome == 'failure' }}", continue-on-error: true, uses: actions/upload-artifact@v4, with: { name: ios, path: out, overwrite: true } }
+      - { if: "${{ !cancelled() && steps.up2.outcome == 'failure' }}", run: sleep 240 }
+      - { if: "${{ !cancelled() && steps.up2.outcome == 'failure' }}", uses: actions/upload-artifact@v4, with: { name: ios, path: out, overwrite: true } }
   results:
     needs: [ios]
     if: ${{ !cancelled() }}

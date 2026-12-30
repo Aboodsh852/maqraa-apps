@@ -75,7 +75,7 @@ extension Store {
         guard h == "/app/live" else { return h }
         guard let m = me, !m.admin, let d = kept(home) else { return "/app" }
         let pairs: [J] = d["halaqat"].list, now = nowMs()
-        if let x = pairs.first(where: { $0["liveAt"].yes }) { return "/app/live/" + x["id"].s }
+        if let x = pairs.first(where: { openNow($0, now) }) { return "/app/live/" + x["id"].s }
         var sorry: [J] = d["excuses"].list
         if m.student { sorry = []; for x in pairs { for t in x["excused"].list { sorry.append(J(["halaqa": x["id"].s, "at": t.i] as [String: Any])) } } }
         let l: [Meet] = agenda(pairs, now - 30 * MIN, now + DAY, now, d["met"].list, sorry)
@@ -150,7 +150,10 @@ private struct Shell: View {
     /// At home the sky's own button leads to the meeting: while it is in sight the bar's middle stays «اطلب», so that one thing is green.
     private var hushed: Bool { atHome && Sight.shared.button && (near.map { $0["id"].s == Sight.shared.meet } ?? true) }
     /// By day the clock above is written in white over the sky, and the phone's way everywhere else.
-    private var overSky: Bool { scheme == .light && s.live == nil && (atHome ? Sight.shared.light : Sight.shared.elsewhere) }
+    private var overSky: Bool {
+        if scheme != .light || s.live != nil || phase == .background { return false }
+        return atHome ? Sight.shared.light : s.here == "/app/challenge" && Sight.shared.elsewhere
+    }
     private var doors: some View {
         TabView(selection: Binding<String>(get: { s.tab }, set: { s.tab = $0 })) {
             ForEach(tabs) { t in door(t).toolbar(.hidden, for: .tabBar).tag(t.href) }
@@ -181,10 +184,10 @@ private struct Shell: View {
         let l: [J] = d["halaqat"].list.filter { soon($0, d, me) }
         return l.min { rank($0) < rank($1) }
     }
-    private func rank(_ h: J) -> Int { h["liveAt"].yes ? 0 : h["next"].i }
+    private func rank(_ h: J) -> Int { openNow(h, s.tick) ? 0 : nextAt(h, s.tick) }
     private func soon(_ h: J, _ d: J, _ me: Me) -> Bool {
-        if h["liveAt"].yes { return true }
-        let at = h["next"].i; if at == 0 || at - s.tick >= 45 * MIN { return false }
+        if openNow(h, s.tick) { return true }
+        let at: Int = nextAt(h, s.tick); if at == 0 || at - s.tick >= 45 * MIN { return false }
         if me.student { return !h["excused"].list.contains { $0.i == at } }
         let id = h["id"].s; return !d["excuses"].list.contains { $0["halaqa"].s == id && $0["at"].i == at }
     }
@@ -246,7 +249,7 @@ private struct Head_: View {
     private var unread: Int { s.data["/notices"]?["unread"].i ?? 0 }
     var body: some View {
         HStack(spacing: 10) {
-            if root { face } else { Round("back", "رجوع") { s.stepBack() } }
+            if root { face } else { Round("back", "رجوع") { if s.here == href { s.stepBack() } } } // two quick touches go back once
             Txt(titleOf(href), .headline, lines: 1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
             if root { Round("list", "كلّ الأدوات") { s.go("/app/more") }; bell }
         }.padding(.horizontal, 16).padding(.vertical, 7)
@@ -288,7 +291,7 @@ private struct Footing: View {
 private struct Dock: View {
     let tabs: [Tab], near: J?
     private var s: Store { Store.shared }
-    private var live: Bool { near?["liveAt"].yes == true }
+    private var live: Bool { near.map { openNow($0, s.tick) } == true }
     /// By night the page of the home is deeper than the cards of the others, and the bar with it.
     private var home: Bool { s.here == "/app" }
     private let dusk = Color(.sRGB, red: 0.17, green: 0.13, blue: 0.38)
@@ -303,7 +306,7 @@ private struct Dock: View {
     }
     private func door(_ t: Tab) -> some View {
         let on = s.tab == t.href, n = waiting(t.href)
-        return Button { buzz(); if on { s.paths[t.href] = [] } else { s.tab = t.href } } label: {
+        return Button { buzz(); if !on { s.tab = t.href } else if s.here == "/app" { Sight.shared.again += 1 } else { s.paths[t.href] = [] } } label: {
             VStack(spacing: 2) {
                 ZStack { Capsule().fill(Tint2).scaleEffect(on ? 1 : 0.2).opacity(on ? 1 : 0); Icon(t.icon, 23, Purple, weight: on ? 2.25 : 1.75) }.frame(width: 46, height: 30)
                     .overlay(alignment: .topLeading) { if n > 0 { Txt(ar(n), .tiny, .white, lines: 1).minimumScaleFactor(0.7).frame(width: 17, height: 17).background(Leafy, in: Circle()) } }
@@ -320,23 +323,24 @@ private struct Dock: View {
     private var sign: String { live ? "live" : near != nil ? "mic" : "voice" }
     private var word: String { live ? g("ادخل", "ادخلي") : near != nil ? "اللقاء" : "اطلب" }
     private var centre: some View {
-        Button { buzz(); if let h = near { s.go("/app/live/" + h["id"].s) } else { s.asked = true } } label: { VStack(spacing: 1) { bead; Txt(word, .tiny, Purple, lines: 1) }.contentShape(Rectangle()) }
-            .buttonStyle(DockPress()).accessibilityLabel(near != nil ? "اللقاء" : "قل ما تريد")
+        Button { buzz(); if let h = near { s.go("/app/live/" + h["id"].s) } else { s.asked = true } } label: { VStack(spacing: 1) { bead; Txt(word, .tiny, Purple, lines: 1).minimumScaleFactor(0.7).frame(width: 72) }.contentShape(Rectangle()) }
+            .buttonStyle(DockPress()).accessibilityLabel(near != nil ? (live ? g("ادخل اللقاء", "ادخلي اللقاء") : "اللقاء") : g("قل ما تريد", "قولي ما تريدين"))
     }
     private var bead: some View {
         ZStack {
             if near != nil { Breath(color: live ? Leafy : Solid) }
             Circle().fill(live ? GreenFill : PurpleFill).shadow(color: (live ? Leafy : Solid).opacity(0.5), radius: 8, y: 7)
-            Circle().strokeBorder(Paper, lineWidth: 3); Icon(sign, 26, .white, weight: 2.1)
+            Circle().strokeBorder(home ? SheetPaper : Paper, lineWidth: 3); Icon(sign, 26, .white, weight: 2.1)
         }.frame(width: 58, height: 58)
     }
 }
 private struct DockPress: ButtonStyle { func makeBody(configuration c: Configuration) -> some View { c.label.scaleEffect(c.isPressed ? 0.92 : 1).animation(.spring(duration: 0.25, bounce: 0.4), value: c.isPressed) } }
 /// The meeting is near: its button breathes.
 private struct Breath: View {
+    @Environment(\.accessibilityReduceMotion) private var calm
     let color: Color
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30)) { t in ring((t.date.timeIntervalSinceReferenceDate * 0.55).truncatingRemainder(dividingBy: 1)) }.allowsHitTesting(false)
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: calm)) { t in ring(calm ? 0.5 : (t.date.timeIntervalSinceReferenceDate * 0.55).truncatingRemainder(dividingBy: 1)) }.allowsHitTesting(false)
     }
     private func ring(_ v: Double) -> some View { Circle().fill(color.opacity((1 - v) * 0.32)).scaleEffect(1 + v * 0.42) }
 }

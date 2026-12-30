@@ -1,6 +1,5 @@
 import SwiftUI
 
-let ADMIN_TOOLS: [(String, String, String)] = [("/app/report", "chart", "نبض المقرأة"), ("/app/announce", "horn", "الرسائل"), ("/app/automation", "bolt", "العمل التلقائي")]
 private struct Col<C: View>: View { @ViewBuilder var content: () -> C; var body: some View { VStack(alignment: .leading, spacing: 15) { content() } } }
 @MainActor private func homeAgain() { Store.shared.refresh(Store.shared.home) }
 private func hoursText(_ ms: Int) -> String { ar(Double(ms / 360_000) / 10) }

@@ -232,13 +232,13 @@ struct FirstStep: Identifiable { let id: String, t: String, full: String, sub: S
         let book = FirstStep(id: "book", t: "فتح المصحف", full: g("افتح المصحف", "افتحي المصحف"), sub: "ويفتح لك بعدها حيث وقفت", icon: "mushaf", done: keep.integer(forKey: "page") > 0, href: "/app/mushaf")
         let said: FirstStep = Ear.shared.able
             ? FirstStep(id: "said", t: g("سمّع آية", "سمّعي آية"), full: g("سمّع آية", "سمّعي آية"), sub: "يستمع هاتفك ويتابعك كلمةً كلمة", icon: "mic", done: keep.bool(forKey: "recited"), href: "/app/recite")
-            : FirstStep(id: "said", t: g("سجّل آية", "سجّلي آية"), full: g("سجّل آية", "سجّلي آية"), sub: "وقارنها بصوت القارئ", icon: "mic", done: !Takes.shared.list.isEmpty, href: "/app/voice")
+            : FirstStep(id: "said", t: g("سجّل آية", "سجّلي آية"), full: g("سجّل آية", "سجّلي آية"), sub: g("وقارنها بصوت القارئ", "وقارنيها بصوت القارئ"), icon: "mic", done: !Takes.shared.list.isEmpty, href: "/app/voice")
         return [ring, book, phone, said]
     }
     if me.sheikh {
         let pairs: [J] = d?["halaqat"].list ?? [], auto: Bool = !pairs.isEmpty && !pairs.contains { !$0["auto"].yes }
-        let hours = FirstStep(id: "hours", t: "أوقاتك", full: g("حدّد أوقاتك", "حدّدي أوقاتك"), sub: "فتُقترح منها المواعيد، ويحجز طلابك البديل بأنفسهم", icon: "clock", done: (d?["hours"].i ?? 0) > 0, href: "/app/hours")
-        let plan = FirstStep(id: "plan", t: "الأوراد", full: g("دع الأوراد توضع وحدها", "دعي الأوراد توضع وحدها"), sub: "بعد كلّ لقاء، بقدر كلّ طالب", icon: "spark", done: auto, href: "/app/plan")
+        let hours = FirstStep(id: "hours", t: "أوقاتك", full: g("حدّد أوقاتك", "حدّدي أوقاتك"), sub: g("فتُقترح منها المواعيد، ويحجز طلابك البديل بأنفسهم", "فتُقترح منها المواعيد، وتحجز طالباتك البديل بأنفسهنّ"), icon: "clock", done: (d?["hours"].i ?? 0) > 0, href: "/app/hours")
+        let plan = FirstStep(id: "plan", t: "الأوراد", full: g("دع الأوراد توضع وحدها", "دعي الأوراد توضع وحدها"), sub: g("بعد كلّ لقاء، بقدر كلّ طالب", "بعد كلّ لقاء، بقدر كلّ طالبة"), icon: "spark", done: auto, href: "/app/plan")
         return [hours, ring, phone, plan]
     }
     let c: J = d?["counts"] ?? J(nil), waits: Int = c["requests"].i + c["unplaced"].i
@@ -253,7 +253,7 @@ struct FirstSheet: View {
     var body: some View {
         SheetBox("خطواتك الأولى", "تُعلَّم وحدها كلّما أتممت واحدة") {
             VStack(spacing: 0) { ForEach(Array(l.enumerated()), id: \.element.id) { i, x in if i > 0 { Sep() }; row(x) } }
-            LinkBtn("أخفِها", "", Purple) { hide(); dismiss() }
+            LinkBtn(g("أخفِها", "أخفيها"), "", Purple) { hide(); dismiss() }
         }
     }
     private func row(_ x: FirstStep) -> some View {

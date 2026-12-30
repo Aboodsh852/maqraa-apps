@@ -27,9 +27,13 @@ struct Words: View {
     }
 }
 /// How wide a line is when it is written: the sky is measured before it is drawn, so nothing in it jumps.
-private func wideOf(_ t: String, _ face: Plex, _ size: CGFloat) -> CGFloat {
+func wideOf(_ t: String, _ face: Plex, _ size: CGFloat) -> CGFloat {
     guard let f = UIFont(name: face.rawValue, size: size) else { return CGFloat(t.count) * size * 0.5 }
     return ceil((t as NSString).size(withAttributes: [.font: f]).width)
+}
+extension View {
+    /// The line takes the height the drawing gives it. These letters ask for one and a half times their size, and are never made smaller for that.
+    func seated(_ high: CGFloat) -> some View { fixedSize(horizontal: false, vertical: true).frame(height: high) }
 }
 /// What is pressed gives way a little.
 struct Sunk: ButtonStyle {
@@ -122,6 +126,8 @@ enum SkyMid: Equatable {
 /// One sentence, the line under it, what stands inside the arc, and the one thing to do.
 struct SkySay {
     var line = "", sub = ""
+    /// The line under the sentence in fewer words, for when a link stands beside it and there is no room for the whole.
+    var brief = ""
     /// The small title of the bar once the sky is scrolled away; the sentence itself when nothing is given.
     var title = ""
     var mid = SkyMid.none
@@ -157,6 +163,8 @@ struct SkyPlan: Equatable {
     var side: CGFloat = 18, barTop: CGFloat = 49, barHigh: CGFloat = 46
     var top: CGFloat = 97, title: CGFloat = 32, lines = 1, titleHigh: CGFloat = 42
     var sub: CGFloat = 16, subHigh: CGFloat = 24, linkHigh: CGFloat = 0
+    /// What is written under the sentence, and whether the link stands beside it on the same line.
+    var under = "", beside = false
     var scene = true
     var sy: CGFloat = 169, sw: CGFloat = 344
     /// The manager's ring instead of a scene.
@@ -170,6 +178,17 @@ struct SkyPlan: Equatable {
         let three: CGFloat = !scene && round ? 14 + 48 * grow : 0, end: CGFloat = top + titleHigh + subHigh + linkHigh + three
         return min(0.86, max(0.36, end / (S + D) - (scene ? 0.04 : 0)))
     }
+    /// What is free over the sentence, up to the greeting, and under its words, down to the strokes of the arc or the ring.
+    private var free: CGFloat { max(8, top - 2 - (barTop + barHigh / 2 + 10 * min(grow, 1.3))) }
+    private var below: CGFloat {
+        if !scene { return 40 }
+        let foot: CGFloat = top + titleHigh + subHigh + linkHigh - 4, art: CGFloat = round ? cy - R - 8 : sy + 20 * k
+        return max(6, art - foot)
+    }
+    /// The words climb slower than the scene, which climbs at half the page's way: so much slower, that they are gone just before they would touch the greeting, or the arc would touch them. When nothing may move by itself they go with the page, and are gone all the sooner.
+    func climb(_ calm: Bool) -> CGFloat { calm ? 1 : 0.5 * free / (free + below) }
+    /// How far the page has rolled when they are gone.
+    func fade(_ calm: Bool) -> CGFloat { calm ? free : min(90, 2 * (free + below)) }
     /// The width of what is written on the page; two columns when the window is wide.
     var col: CGFloat = 342, columns = false
     /// Where the floating bar begins, and how much the foot of the page leaves for it.
@@ -178,7 +197,7 @@ struct SkyPlan: Equatable {
     @MainActor var over: CGFloat { dock - (Recite.shared.mini ? 74 : 0) }
     var foot: CGFloat { H - dock + 52 }
 
-    private static func growth(_ t: DynamicTypeSize) -> CGFloat {
+    static func growth(_ t: DynamicTypeSize) -> CGFloat {
         switch t {
         case .xSmall: return 0.88
         case .small: return 0.92
@@ -204,7 +223,7 @@ struct SkyPlan: Equatable {
             let end: CGFloat = p.top + p.titleHigh + p.subHigh + p.linkHigh, three: CGFloat = p.round ? 78 * p.grow : 0
             p.scene = false; p.S = end + three + 53
         }
-        else if p.round { p.circle() } else { p.seats(say) }
+        else if p.round { p.circle() } else { p.seats() }
         return p
     }
     private mutating func page() {
@@ -222,19 +241,32 @@ struct SkyPlan: Equatable {
         lines = now > room ? min(3, Int((now * 1.08 / room).rounded(.up))) : 1
         titleHigh = lines == 1 ? title * 1.3125 : title * 1.5 * CGFloat(lines)
         sub = (wide ? 19 : small ? 14.5 : 16) * grow
-        let one: CGFloat = sub * 1.5 + 1, across: CGFloat = say.sub.isEmpty ? 0 : wideOf(say.sub, .medium, sub) + (say.many ? 24 : 0)
-        subHigh = say.sub.isEmpty ? 0 : across > room ? one * min(3, (across * 1.08 / room).rounded(.up)) : one
-        linkHigh = say.link.isEmpty ? 0 : 20 * grow
+        second(say, room)
+    }
+    /// The size of the link's own words.
+    var linkSize: CGFloat { (wide ? 15 : 13) * grow }
+    /// The line under the sentence. A link stands beside it when both have room; if not, its shorter form does; and if even that has none, the link stands alone.
+    private mutating func second(_ say: SkySay, _ room: CGFloat) {
+        let one: CGFloat = sub * 1.5 + 1, mark: CGFloat = say.many ? 24 : 0
+        under = say.sub
+        if say.busy { subHigh = round ? 0 : one; return } // the scene stands where it will stand when the answer comes
+        if !say.link.isEmpty {
+            let left: CGFloat = room - 16 - wideOf(say.link, .semibold, linkSize) - linkSize * 1.15 - 6
+            let short: [String] = [say.sub, say.brief].filter { !$0.isEmpty }
+            let fits: String? = short.first { wideOf($0, .medium, sub) + mark <= left }
+            if let fits { under = fits; beside = true } else if !big && !say.many { under = ""; beside = true }
+            if beside { subHigh = one; return }
+            linkHigh = 20 * grow // very large words: one under the other
+        }
+        let across: CGFloat = under.isEmpty ? 0 : wideOf(under, .medium, sub) + mark
+        subHigh = under.isEmpty ? 0 : across > room ? one * min(3, (across * 1.08 / room).rounded(.up)) : one
     }
     /// The two and their arc take what the words leave them, so that the seam keeps its place.
-    private mutating func seats(_ say: SkySay) {
+    private mutating func seats() {
         let foot: CGFloat = wide ? 74 : small ? 39 : 45, gap: CGFloat = wide ? 11 : small ? 2 : 5
         let least: CGFloat = small ? 230 : 250, most: CGFloat = wide ? 440 : min(W - 46, 384)
         let aim: CGFloat = (wide ? 0.6 : small ? 0.55 : 0.53) * H
-        func measure() { sy = top + titleHigh + subHigh + linkHigh + gap; sw = (aim - sy - foot) / 0.66 }
-        measure()
-        if sw < least && linkHigh > 0 && subHigh > 0 && !say.many { subHigh = 0; measure() } // no room for both: the line gives way to the link
-        sw = min(most, max(least, sw)); S = sy + 726 * k + foot
+        sy = top + titleHigh + subHigh + linkHigh + gap; sw = min(most, max(least, (aim - sy - foot) / 0.66)); S = sy + 726 * k + foot
     }
     private mutating func circle() {
         let more: CGFloat = max(0, titleHigh - (wide ? 52 : small ? 34 : 42)) + subHigh
@@ -253,7 +285,8 @@ struct SkyPlan: Equatable {
     /// 0 the sky under the bar, 1 the page.
     private(set) var paper: CGFloat = 0
     private(set) var solid = false
-    /// The words of the sky are gone, then its scene.
+    /// The words of the sky are gone; then the greeting gives way; then the scene is gone.
+    private(set) var mute = false
     private(set) var far = false
     private(set) var gone = false
     /// The sky's button is still in sight.
@@ -261,7 +294,7 @@ struct SkyPlan: Equatable {
     /// Pulled past ninety: ask again.
     private(set) var pulls = 0
     @ObservationIgnored private var ready = true
-    func put(_ y: CGFloat, _ p: SkyPlan) {
+    func put(_ y: CGFloat, _ p: SkyPlan, _ calm: Bool) {
         let s: CGFloat = max(0, y), up: CGFloat = max(0, -y), edge: CGFloat = max(20, p.S - p.T - 60), from: CGFloat = min(120, max(8, edge - 70))
         let t: CGFloat = min(1, max(0, (s - from) / 60)), q: CGFloat = min(1, max(0, (s - edge) / 24))
         if up != pull { pull = up }
@@ -269,6 +302,8 @@ struct SkyPlan: Equatable {
         if q != paper { paper = q }
         let a: Bool = q > 0.5, b: Bool = s > from, c: Bool = s >= 200, d: Bool = s < p.S + 29 - p.T - p.barHigh
         if a != solid { solid = a }
+        let m: Bool = s >= p.fade(calm)
+        if m != mute { mute = m }
         if b != far { far = b }
         if c != gone { gone = c }
         if d != button { button = d }
@@ -283,6 +318,8 @@ struct SkyPlan: Equatable {
     var light = true
     /// A sky somewhere else than at home: the end of a challenge.
     var elsewhere = false
+    /// His own tab touched once more: the page rolls back to its sky.
+    var again = 0
     func say(_ button: Bool, _ meet: String, _ light: Bool) {
         if self.button != button { self.button = button }
         if self.meet != meet { self.meet = meet }
@@ -298,18 +335,30 @@ struct SkyPlan: Equatable {
     }
     private var window: UIWindow?
     private let bare = Bare()
+    /// The window's place among what the phone shows now. It may be another than last time: the phone takes back the place of an app that slept long, and gives it a new one.
+    private var scene: UIWindowScene? {
+        let l: [UIWindowScene] = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return l.first { $0.activationState == .foregroundActive } ?? l.first { $0.activationState == .foregroundInactive } ?? l.first
+    }
     /// Nothing: the app's own window decides, as on every other page.
     func set(_ style: UIStatusBarStyle?) {
-        guard let style else { window?.isHidden = true; return }
-        if window == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
-            let w = UIWindow(windowScene: scene)
-            bare.view.backgroundColor = .clear; bare.view.isUserInteractionEnabled = false
-            w.rootViewController = bare; w.backgroundColor = .clear; w.isUserInteractionEnabled = false; w.accessibilityElementsHidden = true
-            w.windowLevel = .statusBar; window = w
-        }
+        guard let style, let place = scene else { drop(); return }
+        if window?.windowScene !== place { drop(); open(place) }
         bare.style = style
         if window?.isHidden == true { window?.isHidden = false }
         UIView.animate(withDuration: 0.2) { self.bare.setNeedsStatusBarAppearanceUpdate() }
+    }
+    private func open(_ place: UIWindowScene) {
+        let w = UIWindow(windowScene: place)
+        bare.view.backgroundColor = .clear; bare.view.isUserInteractionEnabled = false
+        w.rootViewController = bare; w.backgroundColor = .clear; w.isUserInteractionEnabled = false; w.accessibilityElementsHidden = true
+        w.windowLevel = .statusBar; window = w
+    }
+    /// It is let go altogether, not only hidden: nothing of it stays over another page.
+    private func drop() {
+        guard let w = window else { return }
+        w.isHidden = true; w.rootViewController = nil; w.windowScene = nil; window = nil
+        topController()?.setNeedsStatusBarAppearanceUpdate()
     }
 }
 
@@ -346,6 +395,7 @@ extension View {
 struct HomeFrame<P: View>: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var calm
     @State private var slide = Slide()
     @State private var asking = false
     let say: SkySay, hello: String, again: () async -> Void, page: (SkyPlan) -> P
@@ -376,7 +426,7 @@ struct HomeFrame<P: View>: View {
         ScrollViewReader { r in
             ScrollView {
                 VStack(spacing: 0) {
-                    SkyFront(p: p, say: say, hour: hour, slide: slide, calls: asking || say.calls).frame(width: p.W, height: p.S, alignment: .top)
+                    SkyFront(p: p, say: say, hour: hour, slide: slide, calls: asking || say.calls).frame(width: p.W, height: p.S, alignment: .top).id("top")
                     sheet(p)
                     if Studio.demo { Color.clear.frame(height: 1).id("end") }
                 }
@@ -384,11 +434,13 @@ struct HomeFrame<P: View>: View {
             }
             .scrollIndicators(.hidden).ignoresSafeArea(.container, edges: .vertical)
             .task { await pose(r) }
+            .onChange(of: Sight.shared.again) { withAnimation(calm ? nil : .easeOut(duration: 0.35)) { r.scrollTo("top", anchor: .top) } }
         }
     }
     private func meter(_ p: SkyPlan) -> some View {
         GeometryReader { b in
-            Color.clear.onChange(of: b.frame(in: .scrollView(axis: .vertical)).minY, initial: true) { _, y in slide.put(-y, p) }.onChange(of: p.S) { slide.put(-b.frame(in: .scrollView(axis: .vertical)).minY, p) }
+            Color.clear.onChange(of: b.frame(in: .scrollView(axis: .vertical)).minY, initial: true) { _, y in slide.put(-y, p, calm) }
+                .onChange(of: p) { slide.put(-b.frame(in: .scrollView(axis: .vertical)).minY, p, calm) }
         }
     }
     private func sheet(_ p: SkyPlan) -> some View {
@@ -428,10 +480,10 @@ private struct SkyFront: View {
     private var night: Bool { hour == .night }
     private var ink: Color { night ? .white : Tones.ink }
     var body: some View {
-        let slow: CGFloat = calm ? 0 : 0.5
+        let slow: CGFloat = calm ? 0 : 0.5, held: CGFloat = 1 - p.climb(calm), way: CGFloat = p.fade(calm)
         ZStack(alignment: .top) {
             if p.scene { deep.modifier(Arrive()).visualEffect { c, g in c.offset(y: gone(g) * slow).opacity(left(g, 200)) } }
-            words.visualEffect { c, g in c.offset(y: gone(g) * slow).opacity(left(g, 140)) }
+            words.visualEffect { c, g in c.offset(y: gone(g) * held).opacity(left(g, way)) }
             bell
             if !Studio.look("MQ_DOWN").isEmpty { marks }
         }
@@ -457,7 +509,7 @@ private struct SkyFront: View {
     /// The sizes inside the arc follow the arc, and the phone's text a little.
     private var z: CGFloat { (p.wide ? 1.24 : p.small ? 0.74 : 1) * min(1.24, max(1, p.grow)) }
     private func inside(_ t: String, _ size: CGFloat, _ high: CGFloat) -> some View {
-        Text(t).font(.custom(Plex.semibold.rawValue, fixedSize: size)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.5).frame(height: high).contentTransition(.opacity).animation(.easeInOut(duration: 0.25), value: t)
+        Text(t).font(.custom(Plex.semibold.rawValue, fixedSize: size)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.5).seated(high).contentTransition(.opacity).animation(.easeInOut(duration: 0.25), value: t)
     }
     @ViewBuilder private var middle: some View {
         switch say.mid {
@@ -470,7 +522,7 @@ private struct SkyFront: View {
     private func column(_ a: String, _ n: String, _ b: String, _ size: CGFloat) -> some View {
         let word: CGFloat = 14 * (p.small ? 0.9 : p.wide ? 1.28 : 1) * min(1.24, max(1, p.grow))
         return VStack(spacing: 0) {
-            if p.grow <= 1.15 { inside(a, word, word * 1.29) } // in large text the number and its unit are enough
+            if p.grow <= 1.2 { inside(a, word, word * 1.29) } // in large text the number and its unit are enough
             inside(n, size * z, 54 * z * (size < 50 ? 0.9 : 1))
             if !b.isEmpty { inside(b, word, word * 1.29) }
         }.frame(width: p.sw * 0.44).padding(.top, p.sy + 122 * p.k)
@@ -482,35 +534,44 @@ private struct SkyFront: View {
             if say.busy { bars } else { sentence }
             if !p.scene, p.round { ThreeFigures(l: circle.three, ink: .white, grow: p.grow).padding(.top, 14) }
         }
-        .frame(width: p.W).padding(.top, p.top).allowsHitTesting(!slide.far).accessibilityHidden(slide.far)
+        .frame(width: p.W).padding(.top, p.top).allowsHitTesting(!slide.mute).accessibilityHidden(slide.mute)
     }
     private var bars: some View {
         VStack(spacing: 14) { Capsule().fill(.white.opacity(0.16)).frame(width: 190, height: 26); Capsule().fill(.white.opacity(0.16)).frame(width: 130, height: 14) }
             .padding(.top, 8).accessibilityElement().accessibilityLabel("لحظة…").accessibilitySortPriority(8)
     }
+    /// To the ear the sentence and what is under it are one thing.
+    private var whole: String { say.sub.isEmpty || say.many ? say.line : say.line + "، " + say.sub }
     @ViewBuilder private var sentence: some View {
-        let sub: Bool = p.subHigh > 0
-        touch(say.open) { VStack(spacing: 0) { line; if sub && !say.many { under } } }.accessibilityAddTraits(.isHeader).accessibilityHint(say.open == nil ? "" : say.hint).accessibilitySortPriority(8)
-        if sub && say.many { touch(say.turn) { under }.accessibilityHint("مواعيدك الأخرى").accessibilitySortPriority(8) }
-        if !say.link.isEmpty { quiet }
+        touch(say.open) { line }.accessibilityLabel(whole).accessibilityAddTraits(.isHeader).accessibilityHint(say.open == nil ? "" : say.hint).accessibilitySortPriority(8)
+        if p.beside { HStack(spacing: 16) { under; quiet }.frame(height: p.subHigh) }
+        else { under; if !say.link.isEmpty { quiet.frame(height: p.linkHigh) } }
     }
     private var line: some View {
         Text(say.line).font(.custom(Plex.bold.rawValue, fixedSize: p.title)).foregroundStyle(.white).lineLimit(p.lines).minimumScaleFactor(0.7).multilineTextAlignment(.center)
-            .frame(maxWidth: p.W - 40).frame(height: p.titleHigh).contentTransition(.opacity).animation(.easeInOut(duration: 0.25), value: say.line)
+            .frame(maxWidth: p.W - 40).seated(p.titleHigh).contentTransition(.opacity).animation(.easeInOut(duration: 0.25), value: say.line)
     }
-    private var under: some View {
-        HStack(spacing: 6) {
-            Text(say.sub).font(.custom(Plex.medium.rawValue, fixedSize: p.sub)).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.8)
+    /// Touched, it opens the list of his sheikhs when he has more than one; else it is the sentence's own door.
+    @ViewBuilder private var under: some View {
+        if p.under.isEmpty { EmptyView() }
+        else if say.many { tall(touch(say.turn) { below }).accessibilityHint(g("اختر لقاءً آخر", "اختاري لقاءً آخر")).accessibilitySortPriority(8) }
+        else { tall(touch(say.open) { below }).accessibilityHidden(true) }
+    }
+    private var below: some View {
+        let most: CGFloat? = p.beside ? nil : p.W - 40
+        return HStack(spacing: 6) {
+            Text(p.under).font(.custom(Plex.medium.rawValue, fixedSize: p.sub)).multilineTextAlignment(.center).lineLimit(p.beside ? 1 : 3).minimumScaleFactor(0.8)
             if say.many { Icon("down", 16, .white, weight: 2.2) }
-        }.foregroundStyle(.white).frame(maxWidth: p.W - 40).frame(height: p.subHigh).contentShape(Rectangle())
+        }.foregroundStyle(.white).frame(maxWidth: most).frame(height: p.subHigh).padding(.vertical, 10)
     }
-    /// «انقله أو اعتذر»: small to the eye, and wide enough for the finger.
+    /// Small to the eye, and wide enough for the finger: what is around it is touched with it, and takes no room.
+    private func tall<V: View>(_ v: V) -> some View { v.padding(.vertical, -10) }
+    /// «انقله أو اعتذر», «خطّته»: a quiet door with its sign.
     private var quiet: some View {
-        let size: CGFloat = 13 * p.grow
-        return Button { buzz(); say.ease?() } label: {
-            HStack(spacing: 6) { Icon(say.linkIcon, 15 * p.grow, .white, weight: 2.1); Text(say.link).font(.custom(Plex.semibold.rawValue, fixedSize: size)).foregroundStyle(.white).lineLimit(1) }
-                .padding(.horizontal, 16).frame(height: p.linkHigh).padding(.bottom, max(0, 44 - p.linkHigh)).contentShape(Rectangle())
-        }.buttonStyle(Sunk()).padding(.bottom, -max(0, 44 - p.linkHigh)).accessibilitySortPriority(7)
+        tall(Button { buzz(); say.ease?() } label: {
+            HStack(spacing: 6) { Icon(say.linkIcon, p.linkSize * 1.15, .white, weight: 2.1); Text(say.link).font(.custom(Plex.semibold.rawValue, fixedSize: p.linkSize)).foregroundStyle(.white).lineLimit(1) }
+                .frame(height: max(24, p.linkSize * 1.5)).padding(.vertical, 10).contentShape(Rectangle())
+        }.buttonStyle(Sunk())).accessibilitySortPriority(7)
     }
     @ViewBuilder private func touch<V: View>(_ act: (() -> Void)?, @ViewBuilder _ v: () -> V) -> some View {
         if let act { Button { buzz(); act() } label: { v().contentShape(Rectangle()) }.buttonStyle(Sunk(to: 0.98)) } else { v().accessibilityElement(children: .combine) }
@@ -522,7 +583,10 @@ private struct SkyFront: View {
             .accessibilityHidden(slide.far).accessibilitySortPriority(6).allowsHitTesting(false).padding(.top, p.barTop + 1).padding(.trailing, p.side).frame(width: p.W, alignment: .trailing)
     }
     private var marks: some View {
-        VStack(spacing: 0) { Color.clear.frame(width: 1, height: min(300, p.S - 2)); Color.clear.frame(width: 1, height: 1).id("some") }.allowsHitTesting(false).accessibilityHidden(true)
+        VStack(spacing: 0) {
+            Color.clear.frame(width: 1, height: 26); Color.clear.frame(width: 1, height: 1).id("nudge")
+            Color.clear.frame(width: 1, height: max(0, min(300, p.S - 2) - 27)); Color.clear.frame(width: 1, height: 1).id("some")
+        }.allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 /// Three rings of light around the middle of the arc.
@@ -548,8 +612,8 @@ private struct DayRing: View {
         ZStack(alignment: .top) {
             Canvas { c, z in ticks(c, z) }.frame(width: p.R * 2 + 24, height: p.R * 2 + 24).environment(\.layoutDirection, .leftToRight).padding(.top, p.cy - p.R - 12)
             VStack(spacing: 0) {
-                Text(x.n).font(.custom(Plex.semibold.rawValue, fixedSize: size)).frame(height: size * 0.98)
-                Text(x.under).font(.custom(Plex.semibold.rawValue, fixedSize: (p.wide ? 18 : p.small ? 13 : 15) * min(1.2, p.grow))).frame(height: 22).minimumScaleFactor(0.6)
+                Text(x.n).font(.custom(Plex.semibold.rawValue, fixedSize: size)).minimumScaleFactor(0.5).seated(size * 0.98)
+                Text(x.under).font(.custom(Plex.semibold.rawValue, fixedSize: (p.wide ? 18 : p.small ? 13 : 15) * min(1.2, p.grow))).minimumScaleFactor(0.6).seated(22)
             }.foregroundStyle(ink).lineLimit(1).frame(width: p.disc * 1.8, height: p.disc * 2).padding(.top, p.cy - p.disc).contentTransition(.opacity).animation(.easeInOut(duration: 0.25), value: x)
             ThreeFigures(l: x.three, ink: ink, grow: p.grow).padding(.horizontal, 26).frame(maxWidth: 560).padding(.top, p.threeTop)
         }
@@ -572,8 +636,8 @@ private struct ThreeFigures: View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(l) { x in
                 VStack(spacing: 0) {
-                    Text(x.n).font(.custom(Plex.bold.rawValue, fixedSize: 24 * grow)).frame(height: 28 * grow)
-                    Text(x.t).font(.custom(Plex.semibold.rawValue, fixedSize: 13.5 * grow)).minimumScaleFactor(0.6).frame(height: 18 * grow)
+                    Text(x.n).font(.custom(Plex.bold.rawValue, fixedSize: 24 * grow)).minimumScaleFactor(0.6).seated(28 * grow)
+                    Text(x.t).font(.custom(Plex.semibold.rawValue, fixedSize: 13.5 * grow)).minimumScaleFactor(0.6).seated(18 * grow)
                 }.foregroundStyle(ink).lineLimit(1).frame(maxWidth: .infinity).accessibilityElement(children: .combine)
             }
         }
@@ -590,8 +654,12 @@ private struct SkyBar: View {
     var body: some View {
         HStack(spacing: 11) { face; hi.frame(maxWidth: .infinity, alignment: .leading); bell }
             .padding(.horizontal, p.side).frame(height: p.barHigh).padding(.top, p.barTop).padding(.bottom, 8)
-            .background { Rectangle().fill(.thinMaterial).overlay { SheetPaper.opacity(0.72) }.opacity(Double(slide.paper)).allowsHitTesting(false) }
+            .background { paper.opacity(Double(slide.paper)).allowsHitTesting(slide.solid).accessibilityHidden(true) } // what is hidden under it is not touched through it
             .animation(.easeOut(duration: 0.18), value: slide.solid).accessibilityElement(children: .contain)
+    }
+    /// Whole, so that no word of the page is half seen behind the name, and soft at its edge.
+    private var paper: some View {
+        VStack(spacing: 0) { SheetPaper; LinearGradient(colors: [SheetPaper, SheetPaper.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 14) }.padding(.bottom, -14)
     }
     private var face: some View {
         let fill = LinearGradient(colors: [.white, rgbOf(0xE4DCFB)], startPoint: UnitPoint(x: 0, y: 0), endPoint: UnitPoint(x: 1, y: 1))
@@ -599,16 +667,13 @@ private struct SkyBar: View {
             Text(initial(s.me?.name ?? "")).font(.custom(Plex.bold.rawValue, fixedSize: 18)).foregroundStyle(Tones.ink).frame(width: 42, height: 42).background(fill, in: Circle()).padding(3).contentShape(Circle())
         }.buttonStyle(Sunk(to: 0.92)).padding(-3).accessibilityLabel("حسابي")
     }
-    /// With no network the greeting gives way: what is seen is the last that was kept.
     private var hi: some View {
         ZStack(alignment: .leading) {
-            Group {
-                if s.offline { HStack(spacing: 7) { Icon("bell-off", 18, ink, weight: 2); text("بلا اتصال. ترى آخر ما حُفظ على جهازك", 13.5) } } else { text(hello, size) }
-            }.opacity(Double(1 - slide.turn)).accessibilityHidden(slide.far)
+            text(hello, size).opacity(Double(1 - slide.turn)).accessibilityHidden(slide.far)
             text(title, size).opacity(Double(slide.turn)).accessibilityHidden(!slide.far)
         }.allowsHitTesting(false) // a finger that begins here scrolls the page
     }
-    private func text(_ t: String, _ z: CGFloat) -> some View { Text(t).font(.custom(Plex.semibold.rawValue, fixedSize: z)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.75).truncationMode(.tail) }
+    private func text(_ t: String, _ z: CGFloat) -> some View { Text(t).font(.custom(Plex.semibold.rawValue, fixedSize: z)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.6).truncationMode(.tail) }
     private var bell: some View {
         Button { buzz(); s.go("/app/notices") } label: {
             Icon("bell", 22, ink, weight: 1.9).frame(width: 44, height: 44).background { Circle().fill(slide.solid ? Tint : .white.opacity(0.16)) }.overlay(alignment: .topTrailing) { if unread > 0 { count_ } }.contentShape(Circle())

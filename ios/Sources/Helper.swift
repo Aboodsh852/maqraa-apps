@@ -601,12 +601,10 @@ struct HelperSheet: View {
         return l
     }
     private var tools: [HelperHit] {
-        var l: [(String, String, String)] = [("/app/deck", "bolt", "ما ينتظر قرارك")]
-        if me?.student == true {
-            l = [("/app/session", "play", "جلسة اليوم"), ("/app/recite", "mic", "المُسمِّع"), ("/app/path", "path", "مسيرتي"), ("/app/khatma", "mushaf", "ختمة التلاوة"), ("/app/words", "ear", "كلماتي")]
-            l += [("/app/review", "swap", "مراجعة اليوم"), ("/app/practice", "phones", "مدرّب الحفظ"), ("/app/quiz", "spark", "اختبر نفسك"), ("/app/challenge", "tiles", "تحدّي الحفظ"), ("/app/notebook", "bookmark", "دفتري وأسئلتي"), ("/app/month", "table", "تقرير الشهر")]
-        } else { l += me?.admin == true ? ADMIN_TOOLS : SHEIKH_TOOLS }
-        return l.map { HelperHit($0.2, "", $0.1, $0.0) }
+        guard let me else { return [] }
+        var l: [HelperHit] = [me.student ? HelperHit("جلسة اليوم", "", "play", "/app/session") : HelperHit("ما ينتظر قرارك", "", "bolt", "/app/deck")]
+        for d in hallsOf(me, home).flatMap({ $0.doors }) where d.id != "/app/deck" { l.append(HelperHit(d.title, "", d.icon, d.id)) }
+        return l
     }
 }
 /// The big microphone, the voice on both its sides.

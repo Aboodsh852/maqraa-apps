@@ -9,11 +9,11 @@ struct Handle: Identifiable, Equatable { let id: String, icon: String, t: String
     private static func key(_ me: Me) -> String { "tools." + me.role + "." + me.code }
     static func forget() { for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix("tools.") { UserDefaults.standard.removeObject(forKey: k) }; shared.turn += 1 }
 
-    /// Everything that can be kept near, the first four being those he begins with. What the list of tools has and this one does not is added after it.
+    /// Everything that can be kept near, under its short name, each with the drawing it bears in the list of all tools (`hallsOf`): what is in one is in the other. Before his first page is known nothing is left out.
     static func all(_ me: Me, _ home: J?) -> [Handle] {
         var l: [Handle] = me.student ? student : me.sheikh ? sheikh : admin
         if me.student && !Ear.shared.able { l.removeAll { $0.id == "/app/recite" } }
-        if me.sheikh && !(home?["halaqat"].list ?? []).contains(where: { $0["kind"].s == "ijazah" }) { l.removeAll { $0.id == "/app/isnad" } }
+        if me.sheikh, let d = home, !d["halaqat"].list.contains(where: { $0["kind"].s == "ijazah" }) { l.removeAll { $0.id == "/app/isnad" } }
         for d in hallsOf(me, home).flatMap({ $0.doors }) where !l.contains(where: { $0.id == d.id }) { l.append(Handle(d.id, d.icon, d.title)) }
         return l
     }
@@ -21,47 +21,48 @@ struct Handle: Identifiable, Equatable { let id: String, icon: String, t: String
         [Handle("/app/mushaf", "mushaf", "المصحف"), Handle("/app/voice", "voice", g("سجّل صوتك", "سجّلي صوتك")), Handle("/app/find", "search", g("ابحث", "ابحثي")), Handle("/app/challenge", "tiles", "تحدّي الحفظ"),
          Handle("/app/recite", "mic", "المُسمِّع"), Handle("/app/practice", "phones", "مدرّب الحفظ"), Handle("/app/review", "swap", "المراجعة"), Handle("/app/words", "ear", "كلماتك"),
          Handle("/app/khatma", "day", "ختمتك"), Handle("/app/path", "path", "مسيرتك"), Handle("/app/notebook", "bookmark", "دفترك"), Handle("/app/mirror", "eye", "مرآة التلاوة"),
-         Handle("/app/season", "chart", "حصاد الشهر"), Handle("/app/quiz", "spark", g("اختبر نفسك", "اختبري نفسك")), Handle("/app/ready", "phone", "هل هاتفي جاهز؟"), Handle("/app/month", "table", "تقرير الشهر"), Handle("/app/train", "flame", "تدريب اليوم")]
+         Handle("/app/season", "spark", "حصاد الشهر"), Handle("/app/ready", "phone", "هل هاتفي جاهز؟"), Handle("/app/month", "table", "تقرير الشهر"), Handle("/app/quiz", "star", g("اختبر نفسك", "اختبري نفسك")), Handle("/app/train", "bolt", "تدريب اليوم")]
     }
     private static var sheikh: [Handle] {
-        [Handle("/app/hours", "clock", "أوقاتي"), Handle("/app/questions", "talk", "الأسئلة"), Handle("/app/announce", "horn", "رسالةٌ لهم"), Handle("/app/mushaf", "mushaf", "المصحف"),
-         Handle("/app/deck", "bolt", "القرارات"), Handle("/app/log", "table", "سجلّ اللقاءات"), Handle("/app/lessons", "bookmark", "الفوائد"), Handle("/app/letters", "send", "رسائل جاهزة"),
-         Handle("/app/isnad", "star", "الختمات"), Handle("/app/season", "chart", "حصاد الشهر"), Handle("/app/find", "search", g("ابحث", "ابحثي")), Handle("/app/challenge", "tiles", "تحدّي الحفظ"),
-         Handle("/app/khatma", "day", "ختمتك"), Handle("/app/ready", "phones", "هل هاتفي جاهز؟")]
+        [Handle("/app/hours", "clock", "أوقاتي"), Handle("/app/questions", "talk", "الأسئلة"), Handle("/app/announce", "horn", g("رسالةٌ لهم", "رسالةٌ لهنّ")), Handle("/app/mushaf", "mushaf", "المصحف"),
+         Handle("/app/log", "table", "سجلّ اللقاءات"), Handle("/app/lessons", "bookmark", "الفوائد"), Handle("/app/letters", "send", "رسائل جاهزة"),
+         Handle("/app/isnad", "star", "الختمات"), Handle("/app/find", "search", g("ابحث", "ابحثي")), Handle("/app/season", "spark", "حصاد الشهر"), Handle("/app/khatma", "day", "ختمتك"),
+         Handle("/app/challenge", "tiles", "تحدّي الحفظ"), Handle("/app/ready", "phones", "هل هاتفي جاهز؟")]
     }
     private static var admin: [Handle] {
         [Handle("/app/report", "chart", "نبض المقرأة"), Handle("/app/announce", "horn", "الرسائل"), Handle("/app/people", "people", "الناس"), Handle("/app/board", "table", "لوحة اليوم"),
-         Handle("/app/deck", "bolt", "القرارات"), Handle("/app/letters", "send", "رسائل جاهزة"), Handle("/app/automation", "swap", "العمل التلقائي"), Handle("/app/mushaf", "mushaf", "المصحف"), Handle("/app/find", "search", g("ابحث", "ابحثي"))]
+         Handle("/app/letters", "send", "رسائل جاهزة"), Handle("/app/deck", "bolt", "ما ينتظر قرارك"), Handle("/app/automation", "swap", "العمل التلقائي"), Handle("/app/mushaf", "mushaf", "المصحف"), Handle("/app/find", "search", g("ابحث", "ابحثي"))]
     }
-    /// What he chose, or `first`, or the first four.
-    func near(_ me: Me, _ home: J?, _ first: [String] = []) -> [Handle] {
+    /// Always four seats, and nothing written in one he left empty. Before he chooses they are the first four; in his very first days, when he has no sheikh yet, the trainer serves him more than his own recordings.
+    func seats(_ me: Me, _ home: J?) -> [String] {
         _ = turn
-        let l: [Handle] = Handy.all(me, home), kept: String = UserDefaults.standard.string(forKey: Handy.key(me)) ?? ""
-        let mine: [Handle] = kept.split(separator: ",").compactMap { (k: Substring) -> Handle? in l.first { $0.id == String(k) } }
-        if !mine.isEmpty { return Array(mine.prefix(4)) }
-        let given: [Handle] = first.compactMap { (k: String) -> Handle? in l.first { $0.id == k } }
-        return given.isEmpty ? Array(l.prefix(4)) : given
+        let all: [String] = Handy.all(me, home).map { $0.id }
+        var l: [String] = Array(all.prefix(4))
+        if me.student, let d = home, d["halaqat"].list.isEmpty { l = ["/app/mushaf", "/app/practice", "/app/find", "/app/challenge"] }
+        if let kept = UserDefaults.standard.string(forKey: Handy.key(me)) { l = kept.split(separator: ",", omittingEmptySubsequences: false).map(String.init) }
+        var out: [String] = []
+        for k in l.prefix(4) { out.append(all.contains(k) && !out.contains(k) ? k : "") }
+        while out.count < 4 { out.append("") }
+        return out
     }
-    func keep(_ l: [String], _ me: Me) {
-        if l.isEmpty { UserDefaults.standard.removeObject(forKey: Handy.key(me)) } else { UserDefaults.standard.set(l.joined(separator: ","), forKey: Handy.key(me)) }
-        turn += 1
-    }
+    func near(_ me: Me, _ home: J?) -> [Handle] { let l: [Handle] = Handy.all(me, home); return seats(me, home).compactMap { (k: String) -> Handle? in l.first { $0.id == k } } }
+    func keep(_ l: [String], _ me: Me) { UserDefaults.standard.set(l.joined(separator: ","), forKey: Handy.key(me)); turn += 1 }
 }
 
 /// The section of a home: four round tools. A touch opens, a long touch lets him choose others.
 struct HandySection: View {
-    let p: SkyPlan, title: String, first: [String], badge: (String) -> Int
+    let p: SkyPlan, title: String, badge: (String) -> Int
     @State private var choosing = false
-    init(_ p: SkyPlan, title: String = "اختصاراتك", first: [String] = [], badge: @escaping (String) -> Int = { _ in 0 }) { self.p = p; self.title = title; self.first = first; self.badge = badge }
+    init(_ p: SkyPlan, title: String = "اختصاراتك", badge: @escaping (String) -> Int = { _ in 0 }) { self.p = p; self.title = title; self.badge = badge }
     var body: some View {
         let s: Store = Store.shared
         if let me = s.me {
-            let l: [Handle] = Handy.shared.near(me, s.data[s.home], first)
+            let l: [Handle] = Handy.shared.near(me, s.kept(s.home))
             VStack(alignment: .leading, spacing: 14) {
                 Heading(title, "كلّ الأدوات") { s.go("/app/more") }
-                if p.big { stack(l) } else { row(l) }
+                if l.isEmpty { Btn(g("اختر اختصاراتك", "اختاري اختصاراتك"), .soft, icon: "grid") { choosing = true } } else if p.big { stack(l) } else { row(l) }
             }
-            .sheet(isPresented: $choosing) { HandySheet(me: me, first: first) }
+            .sheet(isPresented: $choosing) { HandySheet(me: me) }
             .task { if Studio.look("MQ_SHEET") == "tools" { try? await Task.sleep(for: .seconds(4)); choosing = true } }
         }
     }
@@ -100,7 +101,7 @@ private struct ToolSeat: View {
             .onTapGesture { open() }
             .onLongPressGesture(minimumDuration: 0.42, maximumDistance: 12, perform: { choose() }, onPressingChanged: { (on: Bool) in down = on })
             .accessibilityElement(children: .ignore).accessibilityLabel(n > 0 ? x.t + "، " + ar(n) : x.t).accessibilityAddTraits(.isButton)
-            .accessibilityAction { open() }.accessibilityAction(named: Text("غيّر اختصاراتك")) { choose() }
+            .accessibilityAction { open() }.accessibilityAction(named: Text(g("غيّر اختصاراتك", "غيّري اختصاراتك"))) { choose() }
     }
 }
 
@@ -110,15 +111,14 @@ struct HandySheet: View {
     let me: Me
     /// The four seats; nothing written in one that is empty.
     @State private var seats: [String]
-    init(me: Me, first: [String] = []) {
+    init(me: Me) {
         self.me = me
-        let l: [String] = Handy.shared.near(me, Store.shared.data[Store.shared.home], first).map { $0.id }
-        _seats = State(initialValue: l + [String](repeating: "", count: max(0, 4 - l.count)))
+        _seats = State(initialValue: Handy.shared.seats(me, Store.shared.kept(Store.shared.home)))
     }
-    private var all: [Handle] { Handy.all(me, Store.shared.data[Store.shared.home]) }
+    private var all: [Handle] { Handy.all(me, Store.shared.kept(Store.shared.home)) }
     private var rest: [Handle] { all.filter { !seats.contains($0.id) } }
     var body: some View {
-        SheetBox("اختصاراتك", g("أربعٌ تبقى قريبةً منك. المس لتضيف أو تُزيل", "أربعٌ تبقى قريبةً منكِ. المسي لتضيفي أو تُزيلي"), tall: true) {
+        SheetBox("اختصاراتك", "أربعٌ تبقى قريبةً منك. " + g("المس لتضيف أو تُزيل", "المسي لتضيفي أو تُزيلي"), tall: true) {
             tray
             Txt("كلّ الأدوات", .medium).padding(.top, 8).accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: [GridItem](repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 18) { ForEach(rest) { tool($0) } }
@@ -130,7 +130,7 @@ struct HandySheet: View {
     private func change(_ f: (inout [String]) -> Void) {
         buzz(); var l: [String] = seats; f(&l)
         withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) { seats = l }
-        Handy.shared.keep(l.filter { !$0.isEmpty }, me)
+        Handy.shared.keep(l, me)
     }
     /// It takes the first empty seat; when none is empty, the last one's.
     private func put(_ id: String) { change { l in if let i = l.firstIndex(of: "") { l[i] = id } else { l[l.count - 1] = id } } }
@@ -158,12 +158,12 @@ struct HandySheet: View {
                 .overlay(alignment: .topLeading) { Icon("minus", 13, Purple, weight: 3).frame(width: 22, height: 22).background { Circle().fill(SheetPaper).shadow(color: Below.opacity(0.3), radius: 3, y: 2) }.offset(x: -3, y: -3) }
                 .contentShape(Circle())
         }
-        .buttonStyle(Sunk()).draggable(x.id).accessibilityLabel(x.t).accessibilityHint("المس لتزيلها")
-        .accessibilityAction(named: Text("قدّمها")) { if i > 0 { move(x.id, i - 1) } }.accessibilityAction(named: Text("أخّرها")) { if i < 3 { move(x.id, i + 1) } }
+        .buttonStyle(Sunk()).draggable(x.id).accessibilityLabel(x.t).accessibilityHint(g("المس لتزيلها", "المسي لتزيليها"))
+        .accessibilityAction(named: Text(g("قدّمها", "قدّميها"))) { if i > 0 { move(x.id, i - 1) } }.accessibilityAction(named: Text(g("أخّرها", "أخّريها"))) { if i < 3 { move(x.id, i + 1) } }
     }
     private func tool(_ x: Handle) -> some View {
         Button { put(x.id) } label: {
             VStack(spacing: 7) { Icon(x.icon, 23).frame(width: 56, height: 56).background(Tint, in: Circle()); Words(x.t, 13, .medium, lines: 2, center: true).minimumScaleFactor(0.75) }.frame(maxWidth: .infinity).contentShape(Rectangle())
-        }.buttonStyle(Sunk()).accessibilityHint("المس لتضيفها")
+        }.buttonStyle(Sunk()).accessibilityHint(g("المس لتضيفها", "المسي لتضيفيها"))
     }
 }
